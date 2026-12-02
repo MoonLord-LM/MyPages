@@ -1051,6 +1051,18 @@ CLIPS:
   tm_scope: source.clips
   ace_mode: text
   language_id: 46
+CLLE:
+  type: programming
+  ace_mode: text
+  color: "#00C0C0"
+  aliases:
+  - control language
+  - ile cl
+  extensions:
+  - ".clle"
+  - ".clp"
+  tm_scope: source.cl
+  language_id: 128466777
 CMake:
   type: programming
   color: "#DA3434"
@@ -2481,6 +2493,8 @@ Fortran Free Form:
   group: Fortran
   color: "#4d41b1"
   type: programming
+  aliases:
+  - f90
   extensions:
   - ".f90"
   - ".f03"
@@ -3190,6 +3204,14 @@ HIP:
   codemirror_mode: clike
   codemirror_mime_type: text/x-c++src
   language_id: 674379998
+HLASM:
+  type: programming
+  color: "#2ba84a"
+  extensions:
+  - ".asm"
+  tm_scope: source.hlasm
+  ace_mode: text
+  language_id: 266785623
 HLSL:
   type: programming
   color: "#aace60"
@@ -7836,10 +7858,10 @@ Singularity:
   language_id: 987024632
 Skip:
   type: programming
-  color: "#9b278f"
+  color: "#dea584"
   extensions:
   - ".sk"
-  tm_scope: none
+  tm_scope: source.skip
   ace_mode: text
   language_id: 574768600
 Skript:
@@ -8689,6 +8711,7 @@ Unity3D Asset:
   - ".meta"
   - ".prefab"
   - ".unity"
+  - ".wlt"
   tm_scope: source.yaml
   language_id: 380
 Unix Assembly:
@@ -8939,7 +8962,7 @@ Vim script:
 Vim9 Script:
   type: programming
   color: "#007030"
-  tm_scope: source.vim
+  tm_scope: source.vim9
   aliases:
   - vim9
   - vim9script
