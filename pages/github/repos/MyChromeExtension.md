@@ -1,4 +1,4 @@
-2026-11-25 02:01:37 +08:00  
+2026-12-08 09:31:22 +08:00  
 https://github.com/MoonLord-LM/MyChromeExtension  
 
 ---
@@ -18,6 +18,7 @@ A Chrome extension for improving the web browsing experience
 | 所有网站 | 无图模式 | 隐藏图片，包含背景图、边框图 |
 | www.bilibili.com | 复制视频链接按钮 | 在页面右下角显示按钮，一键复制当前页面所有视频链接 |
 | www.youtube.com | 复制视频链接按钮 | 在页面右下角显示按钮，一键复制当前页面所有视频链接 |
+| message.bilibili.com | 互动消息右侧预览加宽 | 将互动消息右侧预览宽度从 60px 加宽到 300px |
 | www.v2ex.com | 隐藏 Logo | 隐藏页面顶部 Logo |
 
 ## [工程结构]
