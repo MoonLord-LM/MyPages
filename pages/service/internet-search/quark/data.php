@@ -9,19 +9,24 @@ const BATCH_SIZE = 100;
 const RUN_LOCK   = '/var/www/deploy/MoonLord-LM/quark.data.lock';
 
 function check_quark_batch($db, $rows) {
-    $valid_records = [];
-    $invalid_ids = [];
-    foreach ($rows as $row) {
-        $result = validate_quark_url($row['share_url']);
+    $urls = [];
+    foreach ($rows as $index => $row) {
+        $urls[$index] = $row['share_url'];
+    }
+    $results = validate_quark_urls($urls);
+    $validRecords = [];
+    $invalidIds = [];
+    foreach ($rows as $index => $row) {
+        $result = $results[$index];
         if ($result['state'] === 'valid') {
             $result['record']['id'] = $row['id'];
-            $valid_records[] = $result['record'];
+            $validRecords[] = $result['record'];
         }
         elseif ($result['state'] === 'invalid') {
-            $invalid_ids[] = $row['id'];
+            $invalidIds[] = $row['id'];
         }
     }
-    save_quark_records($db, $valid_records, $invalid_ids);
+    save_quark_records($db, $validRecords, $invalidIds);
 }
 
 function run_quark_check_tasks($db) {
