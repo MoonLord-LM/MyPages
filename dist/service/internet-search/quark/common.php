@@ -82,7 +82,7 @@ const CREATE_QUARK_SHARE_TABLE = <<<'SQL'
 CREATE TABLE IF NOT EXISTS quark_share (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     share_url VARCHAR(64) NOT NULL COMMENT '分享链接',
-    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0 未验证, 1 有效, 2 失效, 3 验证失败',
+    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0 未验证, 1 有效, 2 失效',
     check_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查时间, 毫秒时间戳',
     share_title VARCHAR(255) NULL DEFAULT NULL COMMENT '分享标题: 取 detail 接口 data.share.title 字段',
     share_desc TEXT NULL COMMENT '分享描述: 取 detail 接口 data.list 中顶层文件夹的下一层子文件夹的 file_name 字段, 去重排序后, 用换行符拼接',
@@ -110,7 +110,7 @@ SQL;
 
 const UPDATE_QUARK_VALID_LINK = <<<'SQL'
 UPDATE quark_share
-SET check_valid = :check_valid,
+SET check_valid = 1,
     check_time = :check_time,
     share_title = :share_title,
     share_desc = :share_desc,
@@ -124,15 +124,21 @@ SET check_valid = :check_valid,
     share_created_time = :share_created_time,
     share_updated_time = :share_updated_time,
     share_first_file_updated_time = :share_first_file_updated_time
-WHERE id = :id
+WHERE id = :id AND check_valid <= 1
 SQL;
 
 const UPDATE_QUARK_INVALID_LINK = <<<'SQL'
-UPDATE quark_share SET check_valid = 2, check_time = :check_time WHERE id = :id
+UPDATE quark_share
+SET check_valid = 2,
+    check_time = :check_time
+WHERE id = :id AND check_valid <= 2
 SQL;
 
 const UPDATE_QUARK_FAILED_LINK = <<<'SQL'
-UPDATE quark_share SET check_valid = 3, check_time = :check_time WHERE id = :id
+UPDATE quark_share
+SET check_valid = 0,
+    check_time = :check_time
+WHERE id = :id AND check_valid <= 0
 SQL;
 
 function save_quark_records($db, $valid_records, $invalid_ids, $failed_ids) {
@@ -145,7 +151,6 @@ function save_quark_records($db, $valid_records, $invalid_ids, $failed_ids) {
         foreach ($valid_records as $record) {
             $valid_statement->execute([
                 'id' => $record['id'],
-                'check_valid' => 1,
                 'check_time' => $check_time,
                 'share_title' => $record['share_title'],
                 'share_desc' => $record['share_desc'] === '' ? null : $record['share_desc'],
@@ -416,10 +421,6 @@ function validate_quark_urls($urls) {
     $details = [];
     $now = (int)(microtime(true) * 1000);
     foreach (request_quark_api_multi($requests) as $index => $response) {
-        if ($response !== null && $response['status'] === 404) {
-            $results[$index] = ['state' => 'invalid'];
-            continue;
-        }
         if ($response === null || $response['status'] >= 400) {
             $results[$index] = ['state' => 'skip'];
             continue;

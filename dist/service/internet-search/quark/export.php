@@ -85,7 +85,7 @@ function build_quark_html($items, $total, $checkValidCounts) {
         '</head>',
         '<body>',
         '<p>总行数：' . (int)$total . '，显示最近 ' . count($items) . ' 条</p>',
-        '<p>状态统计：未验证 ' . $checkValidCounts[0] . '，验证有效 ' . $checkValidCounts[1] . '，验证失效 ' . $checkValidCounts[2] . '，验证失败 ' . $checkValidCounts[3] . '</p>',
+        '<p>状态统计：未验证 ' . $checkValidCounts[0] . '，验证有效 ' . $checkValidCounts[1] . '，验证失效 ' . $checkValidCounts[2] . '</p>',
         '<nav><a href="?format=json">下载 JSON 格式</a><a href="?format=csv">下载 CSV 格式</a><a href="?format=sql">下载 SQL 格式</a></nav>',
         '<table>',
         '<thead><tr>',
@@ -206,7 +206,7 @@ try {
         set_time_limit(0);
     }
     if ($format === 'html') {
-        $checkValidCounts = [0 => 0, 1 => 0, 2 => 0, 3 => 0];
+        $checkValidCounts = [0 => 0, 1 => 0, 2 => 0];
         $statement = $db->query('SELECT check_valid, COUNT(*) AS row_count FROM quark_share GROUP BY check_valid');
         foreach ($statement->fetchAll() as $row) {
             $checkValidCounts[(int)$row['check_valid']] = (int)$row['row_count'];

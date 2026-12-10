@@ -36,12 +36,9 @@ function check_quark_batch($db, $rows) {
 }
 
 function run_quark_check_tasks($db) {
-    $statement = $db->prepare('SELECT id, share_url FROM quark_share WHERE check_valid = :check_valid ORDER BY check_time ASC LIMIT ' . BATCH_SIZE);
-    foreach ([1, 2, 3] as $check_valid) {
-        $statement->bindValue(':check_valid', $check_valid, PDO::PARAM_INT);
-        $statement->execute();
-        check_quark_batch($db, $statement->fetchAll());
-    }
+    $statement = $db->prepare('SELECT id, share_url FROM quark_share WHERE check_valid = 1 ORDER BY check_time ASC LIMIT ' . BATCH_SIZE);
+    $statement->execute();
+    check_quark_batch($db, $statement->fetchAll());
 
     $last_id = 0;
     while (true) {
