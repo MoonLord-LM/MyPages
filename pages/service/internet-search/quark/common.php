@@ -172,24 +172,34 @@ function save_quark_records($db, $valid_records, $invalid_urls) {
     }
 }
 
-function output_quark_row($row) {
+function format_date_time($value, $keep_raw_time = false) {
+    if ($keep_raw_time) {
+        return $value === null ? null : (int)$value;
+    }
+    if ($value === null || (int)$value === 0) {
+        return null;
+    }
+    return date('Y-m-d H:i:s', (int)floor((int)$value / 1000));
+}
+
+function output_quark_row($row, $keep_raw_time = false) {
     return [
         'id' => (int)$row['id'],
         'share_url' => $row['share_url'],
         'check_valid' => (int)$row['check_valid'],
-        'check_time' => $row['check_time'] === null ? null : (int)$row['check_time'],
+        'check_time' => format_date_time($row['check_time'], $keep_raw_time),
         'share_title' => $row['share_title'],
         'share_desc' => $row['share_desc'],
-        'share_time' => $row['share_time'] === null ? null : (int)$row['share_time'],
+        'share_time' => format_date_time($row['share_time'], $keep_raw_time),
         'author' => $row['author'],
         'file_entry_count' => $row['file_entry_count'] === null ? null : (int)$row['file_entry_count'],
         'file_count' => $row['file_count'] === null ? null : (int)$row['file_count'],
         'file_size' => $row['file_size'] === null ? null : (int)$row['file_size'],
         'share_status' => $row['share_status'] === null ? null : (int)$row['share_status'],
-        'share_expired_time' => $row['share_expired_time'] === null ? null : (int)$row['share_expired_time'],
-        'share_created_time' => $row['share_created_time'] === null ? null : (int)$row['share_created_time'],
-        'share_updated_time' => $row['share_updated_time'] === null ? null : (int)$row['share_updated_time'],
-        'share_first_file_updated_time' => $row['share_first_file_updated_time'] === null ? null : (int)$row['share_first_file_updated_time'],
+        'share_expired_time' => format_date_time($row['share_expired_time'], $keep_raw_time),
+        'share_created_time' => format_date_time($row['share_created_time'], $keep_raw_time),
+        'share_updated_time' => format_date_time($row['share_updated_time'], $keep_raw_time),
+        'share_first_file_updated_time' => format_date_time($row['share_first_file_updated_time'], $keep_raw_time),
         'created_time' => $row['created_time'],
         'updated_time' => $row['updated_time'],
     ];
