@@ -73,6 +73,44 @@ function open_quark_db() {
     return $db;
 }
 
+const CREATE_QUARK_SHARE_TABLE = <<<'SQL'
+CREATE TABLE IF NOT EXISTS quark_share (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    share_url VARCHAR(64) NOT NULL COMMENT '分享链接',
+    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0 未验证, 1 有效, 2 失效',
+    check_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查时间, 毫秒时间戳',
+    share_title VARCHAR(255) NULL DEFAULT NULL COMMENT '分享标题: 取 detail 接口 data.share.title 字段',
+    share_desc TEXT NULL COMMENT '分享描述: 取 detail 接口 data.list 中顶层文件夹的下一层子文件夹的 file_name 字段, 去重排序后, 用换行符拼接',
+    share_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享时间, 毫秒时间戳: 取 detail 接口 data.share.first_file.updated_at 字段, 值为 0 时取 data.share.created_at 字段',
+    author VARCHAR(64) NULL DEFAULT NULL COMMENT '分享用户昵称: 取 token 接口 data.author.nick_name 字段',
+    file_entry_count BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '文件条目数, 含文件夹: 取 detail 接口 data.share.all_file_num 字段',
+    file_count BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '文件数量, 不含文件夹: 取 detail 接口 data.share.file_only_num 字段',
+    file_size BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '文件总大小, 单位字节: 取 detail 接口 data.share.size 字段',
+    share_status BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享状态, 1 正常, 3 失效: 取 detail 接口 data.share.status 字段',
+    share_expired_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享到期时间, 毫秒时间戳: 取 detail 接口 data.share.expired_at 字段',
+    share_created_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享创建时间, 毫秒时间戳: 取 detail 接口 data.share.created_at 字段',
+    share_updated_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享更新时间, 毫秒时间戳: 取 detail 接口 data.share.updated_at 字段',
+    share_first_file_updated_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '首个文件或文件夹的更新时间, 毫秒时间戳: 取 detail 接口 data.share.first_file.updated_at 字段',
+    created_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '记录创建时间',
+    updated_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) COMMENT '记录更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_quark_share_url (share_url),
+    KEY idx_quark_share_author (author),
+    KEY idx_quark_share_order (share_time DESC, share_url ASC),
+    KEY idx_quark_share_valid_time (check_valid, share_time DESC, share_url ASC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='夸克分享链接表';
+SQL;
+
+function prepare_quark_share_table($db) {
+    $statement = $db->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'quark_share'");
+    $statement->execute();
+    if ((int)$statement->fetchColumn() > 0) {
+        return false;
+    }
+    $db->exec(CREATE_QUARK_SHARE_TABLE);
+    return true;
+}
+
 function read_quark_urls() {
     $input = file_get_contents('php://input');
     if ($input === false) {
