@@ -18,6 +18,7 @@ function check_quark_batch($db, $rows) {
     $results = validate_quark_urls($urls);
     $validRecords = [];
     $invalidIds = [];
+    $failedIds = [];
     foreach ($rows as $index => $row) {
         $result = $results[$index];
         if ($result['state'] === 'valid') {
@@ -27,13 +28,16 @@ function check_quark_batch($db, $rows) {
         elseif ($result['state'] === 'invalid') {
             $invalidIds[] = $row['id'];
         }
+        else {
+            $failedIds[] = $row['id'];
+        }
     }
-    save_quark_records($db, $validRecords, $invalidIds);
+    save_quark_records($db, $validRecords, $invalidIds, $failedIds);
 }
 
 function run_quark_check_tasks($db) {
     $statement = $db->prepare('SELECT id, share_url FROM quark_share WHERE check_valid = :check_valid ORDER BY check_time ASC LIMIT ' . BATCH_SIZE);
-    foreach ([1, 2] as $check_valid) {
+    foreach ([1, 2, 3] as $check_valid) {
         $statement->bindValue(':check_valid', $check_valid, PDO::PARAM_INT);
         $statement->execute();
         check_quark_batch($db, $statement->fetchAll());

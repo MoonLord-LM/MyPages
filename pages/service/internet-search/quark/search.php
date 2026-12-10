@@ -78,6 +78,9 @@ if (isset($_GET['valid'])) {
     elseif ($_GET['valid'] === '2' || $_GET['valid'] === 'false') {
         $valid = 2;
     }
+    elseif ($_GET['valid'] === '3') {
+        $valid = 3;
+    }
     else {
         output_error(400, 'invalid parameter');
     }
