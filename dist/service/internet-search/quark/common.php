@@ -8,6 +8,7 @@
 const LOCAL_CONFIG_FILE = '/var/www/config/local.json';
 const QUARK_DB_NAME = 'moonlord_cc';
 const QUARK_API = 'https://drive-h.quark.cn/1/clouddrive/share/sharepage';
+const QUARK_API_CONCURRENCY = 50;
 
 date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
@@ -214,10 +215,7 @@ function read_quark_urls() {
     return array_values(array_unique($matches[0]));
 }
 
-function request_quark_api($url, $body = null) {
-    if (!function_exists('curl_init')) {
-        return null;
-    }
+function build_quark_api_options($body = null) {
     $headers = [
         'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
         'Referer: https://pan.quark.cn/',
@@ -235,47 +233,181 @@ function request_quark_api($url, $body = null) {
         $options[CURLOPT_POSTFIELDS] = $body;
         $options[CURLOPT_HTTPHEADER][] = 'Content-Type: application/json';
     }
+    return $options;
+}
+
+function request_quark_api($url, $body = null) {
+    if (!function_exists('curl_init')) {
+        return null;
+    }
     $curl = curl_init($url);
     if ($curl === false) {
         return null;
     }
-    curl_setopt_array($curl, $options);
+    curl_setopt_array($curl, build_quark_api_options($body));
     $response = curl_exec($curl);
-    $status_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $statusCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
     curl_close($curl);
     if ($response === false) {
         return null;
     }
-    return ['status' => $status_code, 'body' => $response];
+    return ['status' => $statusCode, 'body' => $response];
 }
 
-function read_quark_desc($pwd_id, $stoken, $root_list) {
-    $names = [];
-    foreach ($root_list as $root) {
-        if (!is_array($root) || empty($root['dir']) || !isset($root['fid'])) {
+function request_quark_api_multi($requests) {
+    $responses = [];
+    if (count($requests) === 0) {
+        return $responses;
+    }
+    if (!function_exists('curl_multi_init')) {
+        foreach ($requests as $index => $request) {
+            $responses[$index] = request_quark_api($request['url'], isset($request['body']) ? $request['body'] : null);
+        }
+        return $responses;
+    }
+    foreach (array_chunk($requests, QUARK_API_CONCURRENCY, true) as $chunk) {
+        $multi = curl_multi_init();
+        $handles = [];
+        foreach ($chunk as $index => $request) {
+            $curl = curl_init($request['url']);
+            if ($curl === false) {
+                $responses[$index] = null;
+                continue;
+            }
+            curl_setopt_array($curl, build_quark_api_options(isset($request['body']) ? $request['body'] : null));
+            curl_multi_add_handle($multi, $curl);
+            $handles[$index] = $curl;
+        }
+        if (count($handles) > 0) {
+            do {
+                $status = curl_multi_exec($multi, $running);
+                if ($running && $status === CURLM_OK) {
+                    curl_multi_select($multi, 1.0);
+                }
+            } while ($running && $status === CURLM_OK);
+        }
+        foreach ($handles as $index => $curl) {
+            $body = curl_multi_getcontent($curl);
+            $statusCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            $responses[$index] = (curl_errno($curl) === 0 && is_string($body)) ? ['status' => $statusCode, 'body' => $body] : null;
+            curl_multi_remove_handle($multi, $curl);
+            curl_close($curl);
+        }
+        curl_multi_close($multi);
+    }
+    return $responses;
+}
+
+function build_quark_detail_url($shareId, $shareToken, $parentId, $page) {
+    return QUARK_API . '/detail?' . http_build_query([
+        'pr' => 'ucd',
+        'fr' => 'pc',
+        'pwd_id' => $shareId,
+        'stoken' => $shareToken,
+        'pdir_fid' => (string)$parentId,
+        'force' => 0,
+        '_page' => $page,
+        '_size' => 50,
+        '_fetch_banner' => 1,
+        '_fetch_share' => 1,
+    ]);
+}
+
+function validate_quark_urls($urls) {
+    $results = [];
+    $shareIds = [];
+    foreach ($urls as $index => $url) {
+        if (!preg_match('~^https://pan\.quark\.cn/s/([A-Za-z0-9]+)~', $url, $matches)) {
+            $results[$index] = ['state' => 'invalid'];
             continue;
         }
-        $page = 1;
-        while (true) {
-            $url = QUARK_API . '/detail?' . http_build_query([
-                'pr' => 'ucd',
-                'fr' => 'pc',
-                'pwd_id' => $pwd_id,
-                'stoken' => $stoken,
-                'pdir_fid' => (string)$root['fid'],
-                'force' => 0,
-                '_page' => $page,
-                '_size' => 50,
-                '_fetch_banner' => 1,
-                '_fetch_share' => 1,
-            ]);
-            $response = request_quark_api($url);
+        $shareIds[$index] = $matches[1];
+    }
+
+    $requests = [];
+    foreach ($shareIds as $index => $shareId) {
+        $requests[$index] = [
+            'url' => QUARK_API . '/token?pr=ucd&fr=pc',
+            'body' => json_encode(['pwd_id' => $shareId, 'passcode' => '']),
+        ];
+    }
+    $tokens = [];
+    $shareTokens = [];
+    foreach (request_quark_api_multi($requests) as $index => $response) {
+        if ($response === null || $response['status'] >= 400) {
+            $results[$index] = ['state' => 'skip'];
+            continue;
+        }
+        $token = json_decode($response['body'], true);
+        if (!is_array($token) || !isset($token['code']) || (int)$token['code'] !== 0 || !isset($token['data']['stoken'])) {
+            $results[$index] = ['state' => 'skip'];
+            continue;
+        }
+        $tokens[$index] = $token;
+        $shareTokens[$index] = (string)$token['data']['stoken'];
+    }
+
+    $requests = [];
+    foreach ($shareTokens as $index => $shareToken) {
+        $requests[$index] = ['url' => build_quark_detail_url($shareIds[$index], $shareToken, '0', 1)];
+    }
+    $details = [];
+    foreach (request_quark_api_multi($requests) as $index => $response) {
+        if ($response !== null && $response['status'] === 404) {
+            $results[$index] = ['state' => 'invalid'];
+            continue;
+        }
+        if ($response === null || $response['status'] >= 400) {
+            $results[$index] = ['state' => 'skip'];
+            continue;
+        }
+        $detail = json_decode($response['body'], true);
+        if (!is_array($detail) || !isset($detail['code']) || (int)$detail['code'] !== 0 || !isset($detail['data']['share']) || !is_array($detail['data']['share'])) {
+            $results[$index] = ['state' => 'skip'];
+            continue;
+        }
+        $share = $detail['data']['share'];
+        if (!isset($share['status'], $share['expired_at'])) {
+            $results[$index] = ['state' => 'skip'];
+            continue;
+        }
+        $expiredTime = (int)$share['expired_at'];
+        if (($expiredTime > 0 && $expiredTime < (int)(microtime(true) * 1000)) || (int)$share['status'] !== 1) {
+            $results[$index] = ['state' => 'invalid'];
+            continue;
+        }
+        $details[$index] = $detail;
+    }
+
+    $descNames = [];
+    $pageRequests = [];
+    foreach ($details as $index => $detail) {
+        $rootList = isset($detail['data']['list']) ? $detail['data']['list'] : [];
+        foreach ($rootList as $rootPosition => $root) {
+            if (!is_array($root) || empty($root['dir']) || !isset($root['fid'])) {
+                continue;
+            }
+            $pageRequests[$index . '_' . $rootPosition] = [
+                'index' => $index,
+                'parentId' => (string)$root['fid'],
+                'page' => 1,
+            ];
+        }
+    }
+    while (count($pageRequests) > 0) {
+        $requests = [];
+        foreach ($pageRequests as $key => $pageRequest) {
+            $requests[$key] = ['url' => build_quark_detail_url($shareIds[$pageRequest['index']], $shareTokens[$pageRequest['index']], $pageRequest['parentId'], $pageRequest['page'])];
+        }
+        $nextPageRequests = [];
+        foreach (request_quark_api_multi($requests) as $key => $response) {
+            $pageRequest = $pageRequests[$key];
             if ($response === null || $response['status'] >= 400) {
-                break;
+                continue;
             }
             $data = json_decode($response['body'], true);
             if (!is_array($data) || !isset($data['code']) || (int)$data['code'] !== 0 || !isset($data['data']['list']) || !is_array($data['data']['list'])) {
-                break;
+                continue;
             }
             foreach ($data['data']['list'] as $item) {
                 if (!is_array($item) || empty($item['dir'])) {
@@ -283,87 +415,48 @@ function read_quark_desc($pwd_id, $stoken, $root_list) {
                 }
                 $name = isset($item['file_name']) && is_string($item['file_name']) ? trim($item['file_name']) : '';
                 if ($name !== '') {
-                    $names[$name] = true;
+                    $descNames[$pageRequest['index']][$name] = true;
                 }
             }
             $total = isset($data['metadata']['_total']) ? (int)$data['metadata']['_total'] : 0;
-            if (count($data['data']['list']) === 0 || $page * 50 >= $total) {
-                break;
+            if (count($data['data']['list']) > 0 && $pageRequest['page'] * 50 < $total) {
+                $nextPageRequests[$key] = [
+                    'index' => $pageRequest['index'],
+                    'parentId' => $pageRequest['parentId'],
+                    'page' => $pageRequest['page'] + 1,
+                ];
             }
-            $page++;
         }
+        $pageRequests = $nextPageRequests;
     }
-    $sorted = array_keys($names);
-    sort($sorted, SORT_STRING);
-    return implode("\r\n", $sorted);
-}
 
-function validate_quark_url($url) {
-    if (!preg_match('~^https://pan\.quark\.cn/s/([A-Za-z0-9]+)~', $url, $matches)) {
-        return ['state' => 'invalid', 'url' => $url];
+    foreach ($details as $index => $detail) {
+        $share = $detail['data']['share'];
+        $firstFileUpdatedTime = isset($share['first_file']) && is_array($share['first_file']) && isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null;
+        $fileTime = $firstFileUpdatedTime !== null && $firstFileUpdatedTime > 0 ? $firstFileUpdatedTime : 0;
+        if ($fileTime <= 0) {
+            $fileTime = isset($share['created_at']) ? (int)$share['created_at'] : 0;
+        }
+        $sortedNames = isset($descNames[$index]) ? array_keys($descNames[$index]) : [];
+        sort($sortedNames, SORT_STRING);
+        $results[$index] = [
+            'state' => 'valid',
+            'record' => [
+                'share_url' => $urls[$index],
+                'share_title' => isset($share['title']) && is_string($share['title']) ? $share['title'] : null,
+                'share_desc' => implode("\r\n", $sortedNames),
+                'share_time' => $fileTime > 0 ? $fileTime : null,
+                'author' => isset($tokens[$index]['data']['author']['nick_name']) && is_string($tokens[$index]['data']['author']['nick_name']) ? $tokens[$index]['data']['author']['nick_name'] : null,
+                'file_entry_count' => isset($share['all_file_num']) ? (int)$share['all_file_num'] : null,
+                'file_count' => isset($share['file_only_num']) ? (int)$share['file_only_num'] : null,
+                'file_size' => isset($share['size']) ? (int)$share['size'] : null,
+                'share_status' => isset($share['status']) ? (int)$share['status'] : null,
+                'share_expired_time' => isset($share['expired_at']) ? (int)$share['expired_at'] : null,
+                'share_created_time' => isset($share['created_at']) ? (int)$share['created_at'] : null,
+                'share_updated_time' => isset($share['updated_at']) ? (int)$share['updated_at'] : null,
+                'share_first_file_updated_time' => $firstFileUpdatedTime,
+            ],
+        ];
     }
-    $pwd_id = $matches[1];
-    $token_response = request_quark_api(QUARK_API . '/token?pr=ucd&fr=pc', json_encode(['pwd_id' => $pwd_id, 'passcode' => '']));
-    if ($token_response === null || $token_response['status'] >= 400) {
-        return ['state' => 'skip', 'url' => $url];
-    }
-    $token = json_decode($token_response['body'], true);
-    if (!is_array($token) || !isset($token['code']) || (int)$token['code'] !== 0 || !isset($token['data']['stoken'])) {
-        return ['state' => 'skip', 'url' => $url];
-    }
-    $stoken = (string)$token['data']['stoken'];
-    $detail_url = QUARK_API . '/detail?' . http_build_query([
-        'pr' => 'ucd',
-        'fr' => 'pc',
-        'pwd_id' => $pwd_id,
-        'stoken' => $stoken,
-        'pdir_fid' => '0',
-        'force' => 0,
-        '_page' => 1,
-        '_size' => 50,
-        '_fetch_banner' => 1,
-        '_fetch_share' => 1,
-    ]);
-    $detail_response = request_quark_api($detail_url);
-    if ($detail_response !== null && $detail_response['status'] === 404) {
-        return ['state' => 'invalid', 'url' => $url];
-    }
-    if ($detail_response === null || $detail_response['status'] >= 400) {
-        return ['state' => 'skip', 'url' => $url];
-    }
-    $detail = json_decode($detail_response['body'], true);
-    if (!is_array($detail) || !isset($detail['code']) || (int)$detail['code'] !== 0 || !isset($detail['data']['share']) || !is_array($detail['data']['share'])) {
-        return ['state' => 'skip', 'url' => $url];
-    }
-    $share = $detail['data']['share'];
-    if (!isset($share['status'], $share['expired_at'])) {
-        return ['state' => 'skip', 'url' => $url];
-    }
-    $expired_at = (int)$share['expired_at'];
-    if (($expired_at > 0 && $expired_at < (int)(microtime(true) * 1000)) || (int)$share['status'] !== 1) {
-        return ['state' => 'invalid', 'url' => $url];
-    }
-    $first_file_updated_time = isset($share['first_file']) && is_array($share['first_file']) && isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null;
-    $file_time = $first_file_updated_time !== null && $first_file_updated_time > 0 ? $first_file_updated_time : 0;
-    if ($file_time <= 0) {
-        $file_time = isset($share['created_at']) ? (int)$share['created_at'] : 0;
-    }
-    return [
-        'state' => 'valid',
-        'record' => [
-            'share_url' => $url,
-            'share_title' => isset($share['title']) && is_string($share['title']) ? $share['title'] : null,
-            'share_desc' => read_quark_desc($pwd_id, $stoken, isset($detail['data']['list']) ? $detail['data']['list'] : []),
-            'share_time' => $file_time > 0 ? $file_time : null,
-            'author' => isset($token['data']['author']['nick_name']) && is_string($token['data']['author']['nick_name']) ? $token['data']['author']['nick_name'] : null,
-            'file_entry_count' => isset($share['all_file_num']) ? (int)$share['all_file_num'] : null,
-            'file_count' => isset($share['file_only_num']) ? (int)$share['file_only_num'] : null,
-            'file_size' => isset($share['size']) ? (int)$share['size'] : null,
-            'share_status' => isset($share['status']) ? (int)$share['status'] : null,
-            'share_expired_time' => isset($share['expired_at']) ? (int)$share['expired_at'] : null,
-            'share_created_time' => isset($share['created_at']) ? (int)$share['created_at'] : null,
-            'share_updated_time' => isset($share['updated_at']) ? (int)$share['updated_at'] : null,
-            'share_first_file_updated_time' => $first_file_updated_time,
-        ],
-    ];
+    return $results;
 }
