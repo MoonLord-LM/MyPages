@@ -82,7 +82,7 @@ const CREATE_QUARK_SHARE_TABLE = <<<'SQL'
 CREATE TABLE IF NOT EXISTS quark_share (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     share_url VARCHAR(64) NOT NULL COMMENT '分享链接',
-    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0 未验证, 1 有效, 2 失效',
+    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0 未验证, 1 有效, 2 失效, 3 验证失败',
     check_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查时间, 毫秒时间戳',
     share_title VARCHAR(255) NULL DEFAULT NULL COMMENT '分享标题: 取 detail 接口 data.share.title 字段',
     share_desc TEXT NULL COMMENT '分享描述: 取 detail 接口 data.list 中顶层文件夹的下一层子文件夹的 file_name 字段, 去重排序后, 用换行符拼接',
@@ -100,7 +100,6 @@ CREATE TABLE IF NOT EXISTS quark_share (
     updated_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) COMMENT '记录更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_quark_share_url (share_url),
-    KEY idx_quark_share_author (author),
     KEY idx_quark_share_order (share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_time (check_valid, share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_id (check_valid, id),
@@ -132,9 +131,14 @@ const UPDATE_QUARK_INVALID_LINK = <<<'SQL'
 UPDATE quark_share SET check_valid = 2, check_time = :check_time WHERE id = :id
 SQL;
 
-function save_quark_records($db, $valid_records, $invalid_ids) {
+const UPDATE_QUARK_FAILED_LINK = <<<'SQL'
+UPDATE quark_share SET check_valid = 3, check_time = :check_time WHERE id = :id
+SQL;
+
+function save_quark_records($db, $valid_records, $invalid_ids, $failed_ids) {
     $valid_statement = $db->prepare(UPDATE_QUARK_VALID_LINK);
     $invalid_statement = $db->prepare(UPDATE_QUARK_INVALID_LINK);
+    $failed_statement = $db->prepare(UPDATE_QUARK_FAILED_LINK);
     $check_time = (int)(microtime(true) * 1000);
     $db->beginTransaction();
     try {
@@ -159,6 +163,9 @@ function save_quark_records($db, $valid_records, $invalid_ids) {
         }
         foreach ($invalid_ids as $id) {
             $invalid_statement->execute(['id' => $id, 'check_time' => $check_time]);
+        }
+        foreach ($failed_ids as $id) {
+            $failed_statement->execute(['id' => $id, 'check_time' => $check_time]);
         }
         $db->commit();
     } catch (Throwable $exception) {
