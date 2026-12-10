@@ -71,6 +71,7 @@ function open_quark_db() {
         $db = new PDO($dsn, $config['username'], $config['password'], $options);
         $db->exec('CREATE DATABASE IF NOT EXISTS `' . QUARK_DB_NAME . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
         $db->exec('USE `' . QUARK_DB_NAME . '`');
+        $db->exec(CREATE_QUARK_SHARE_TABLE);
     } catch (Throwable $exception) {
         output_error(500, 'database unavailable');
     }
@@ -101,19 +102,11 @@ CREATE TABLE IF NOT EXISTS quark_share (
     UNIQUE KEY uk_quark_share_url (share_url),
     KEY idx_quark_share_author (author),
     KEY idx_quark_share_order (share_time DESC, share_url ASC),
-    KEY idx_quark_share_valid_time (check_valid, share_time DESC, share_url ASC)
+    KEY idx_quark_share_valid_time (check_valid, share_time DESC, share_url ASC),
+    KEY idx_quark_share_valid_id (check_valid, id),
+    KEY idx_quark_share_updated_time (updated_time DESC, id DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='夸克分享链接表';
 SQL;
-
-function prepare_quark_share_table($db) {
-    $statement = $db->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'quark_share'");
-    $statement->execute();
-    if ((int)$statement->fetchColumn() > 0) {
-        return false;
-    }
-    $db->exec(CREATE_QUARK_SHARE_TABLE);
-    return true;
-}
 
 const UPDATE_QUARK_VALID_LINK = <<<'SQL'
 UPDATE quark_share
@@ -169,7 +162,7 @@ function save_quark_records($db, $valid_records, $invalid_ids) {
         $db->commit();
     } catch (Throwable $exception) {
         $db->rollBack();
-        output_error(500, 'save failed');
+        throw $exception;
     }
 }
 

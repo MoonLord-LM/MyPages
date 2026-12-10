@@ -2,32 +2,21 @@
 
 require_once __DIR__ . '/common.php';
 
-const INSERT_QUARK_PENDING_LINK = <<<'SQL'
-INSERT IGNORE INTO quark_share (share_url) VALUES (:share_url)
-SQL;
+const INSERT_QUARK_PENDING_LINK = 'INSERT IGNORE INTO quark_share (share_url) VALUES ';
 
 const BATCH_SIZE = 1000;
 
 function import_quark_urls($db, $urls) {
     sort($urls, SORT_STRING);
-    $statement = $db->prepare(INSERT_QUARK_PENDING_LINK);
     $inserted = 0;
-    $batch_count = 0;
-    $db->beginTransaction();
     try {
-        foreach ($urls as $url) {
-            $statement->execute(['share_url' => $url]);
+        foreach (array_chunk($urls, BATCH_SIZE) as $chunk) {
+            $placeholders = implode(', ', array_fill(0, count($chunk), '(?)'));
+            $statement = $db->prepare(INSERT_QUARK_PENDING_LINK . $placeholders);
+            $statement->execute($chunk);
             $inserted += $statement->rowCount();
-            $batch_count++;
-            if ($batch_count >= BATCH_SIZE) {
-                $db->commit();
-                $db->beginTransaction();
-                $batch_count = 0;
-            }
         }
-        $db->commit();
     } catch (Throwable $exception) {
-        $db->rollBack();
         output_error(500, 'import failed');
     }
     return [

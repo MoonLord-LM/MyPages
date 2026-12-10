@@ -58,14 +58,9 @@ if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
     output_json(200, ['message' => 'locked, skip']);
 }
 
-try {
-    $db = open_quark_db();
-    $created = prepare_quark_share_table($db);
-} catch (Throwable $exception) {
-    output_error(500, 'table creation failed');
-}
+$db = open_quark_db();
 
-output_json(200, ['message' => $created ? 'table created, start checking' : 'table exists, start checking'], false);
+output_json(200, ['message' => 'start checking'], false);
 
 while (ob_get_level() > 0) {
     ob_end_flush();
@@ -79,4 +74,8 @@ if (function_exists('fastcgi_finish_request')) {
 }
 set_time_limit(0);
 
-run_quark_check_tasks($db);
+try {
+    run_quark_check_tasks($db);
+} catch (Throwable $exception) {
+    error_log('quark data check failed: ' . $exception->getMessage());
+}
