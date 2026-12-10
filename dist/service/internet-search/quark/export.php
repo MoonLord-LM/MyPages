@@ -101,6 +101,8 @@ function build_quark_html($items, $total, $checkValidCounts) {
             $value = $item[$column] === null ? '' : (string)$item[$column];
             if ($column === 'share_url' && $value !== '') {
                 $lines[] = '<td><a href="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</a></td>';
+            } elseif ($column === 'share_desc') {
+                $lines[] = '<td>' . str_replace(["\r\n", "\r", "\n"], '</br>', htmlspecialchars($value, ENT_QUOTES, 'UTF-8')) . '</td>';
             } else {
                 $lines[] = '<td>' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</td>';
             }
