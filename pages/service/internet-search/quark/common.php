@@ -372,6 +372,7 @@ function validate_quark_urls($urls) {
         $requests[$index] = ['url' => build_quark_detail_url($shareIds[$index], $shareToken, '0', 1)];
     }
     $details = [];
+    $now = (int)(microtime(true) * 1000);
     foreach (request_quark_api_multi($requests) as $index => $response) {
         if ($response !== null && $response['status'] === 404) {
             $results[$index] = ['state' => 'invalid'];
@@ -392,7 +393,7 @@ function validate_quark_urls($urls) {
             continue;
         }
         $expiredTime = (int)$share['expired_at'];
-        if (($expiredTime > 0 && $expiredTime < (int)(microtime(true) * 1000)) || (int)$share['status'] !== 1) {
+        if (($expiredTime > 0 && $expiredTime < $now) || (int)$share['status'] !== 1) {
             $results[$index] = ['state' => 'invalid'];
             continue;
         }
