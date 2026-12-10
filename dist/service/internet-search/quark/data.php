@@ -43,19 +43,18 @@ try {
     output_error(500, 'table creation failed');
 }
 
-http_response_code(200);
-header('Content-Type: application/json; charset=utf-8');
-echo json_encode($created ? 'table created' : 'table exists', JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+output_json(200, $created ? 'table created' : 'table exists', false);
+
+while (ob_get_level() > 0) {
+    ob_end_flush();
+}
+flush();
 
 if (function_exists('fastcgi_finish_request')) {
     fastcgi_finish_request();
 } else {
     ignore_user_abort(true);
-    while (ob_get_level() > 0) {
-        ob_end_flush();
-    }
-    flush();
 }
-
 set_time_limit(0);
+
 run_quark_check_tasks($db);
