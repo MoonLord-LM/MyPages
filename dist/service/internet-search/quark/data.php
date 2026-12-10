@@ -2,6 +2,8 @@
 
 require_once __DIR__ . '/common.php';
 
+const BATCH_SIZE = 100;
+
 function check_quark_batch($db, $rows) {
     $valid_records = [];
     $invalid_urls = [];
@@ -18,12 +20,12 @@ function check_quark_batch($db, $rows) {
 }
 
 function run_quark_check_tasks($db) {
-    $statement = $db->query('SELECT share_url FROM quark_share WHERE check_valid IN (1, 2) ORDER BY check_time ASC LIMIT 100');
+    $statement = $db->query('SELECT share_url FROM quark_share WHERE check_valid IN (1, 2) ORDER BY check_time ASC LIMIT ' . BATCH_SIZE);
     check_quark_batch($db, $statement->fetchAll());
 
     $last_id = 0;
     while (true) {
-        $statement = $db->prepare('SELECT id, share_url FROM quark_share WHERE check_valid = 0 AND id > :last_id ORDER BY id ASC LIMIT 100');
+        $statement = $db->prepare('SELECT id, share_url FROM quark_share WHERE check_valid = 0 AND id > :last_id ORDER BY id ASC LIMIT ' . BATCH_SIZE);
         $statement->execute(['last_id' => $last_id]);
         $rows = $statement->fetchAll();
         if (count($rows) === 0) {
