@@ -43,12 +43,13 @@ function run_quark_check_tasks($db) {
 
 allow_request_method(['GET', 'POST']);
 
-$lock_directory = dirname(RUN_LOCK);
-if (!is_dir($lock_directory) && !mkdir($lock_directory, 0755, true)) {
-    output_error(500, 'lock dir failed');
+$lockDir = dirname(RUN_LOCK);
+if (!is_dir($lockDir) && !mkdir($lockDir, 0755, true)) {
+    output_error(500, 'cannot create lock dir');
 }
+
 $lock = fopen(RUN_LOCK, 'c');
-if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
     output_json(200, ['message' => 'locked, skip']);
 }
 
