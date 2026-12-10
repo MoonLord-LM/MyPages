@@ -128,14 +128,14 @@ SET check_valid = :check_valid,
     share_created_time = :share_created_time,
     share_updated_time = :share_updated_time,
     share_first_file_updated_time = :share_first_file_updated_time
-WHERE share_url = :share_url
+WHERE id = :id
 SQL;
 
 const UPDATE_QUARK_INVALID_LINK = <<<'SQL'
-UPDATE quark_share SET check_valid = 2, check_time = :check_time WHERE share_url = :share_url
+UPDATE quark_share SET check_valid = 2, check_time = :check_time WHERE id = :id
 SQL;
 
-function save_quark_records($db, $valid_records, $invalid_urls) {
+function save_quark_records($db, $valid_records, $invalid_ids) {
     $valid_statement = $db->prepare(UPDATE_QUARK_VALID_LINK);
     $invalid_statement = $db->prepare(UPDATE_QUARK_INVALID_LINK);
     $check_time = (int)(microtime(true) * 1000);
@@ -143,7 +143,7 @@ function save_quark_records($db, $valid_records, $invalid_urls) {
     try {
         foreach ($valid_records as $record) {
             $valid_statement->execute([
-                'share_url' => $record['share_url'],
+                'id' => $record['id'],
                 'check_valid' => 1,
                 'check_time' => $check_time,
                 'share_title' => $record['share_title'],
@@ -160,8 +160,8 @@ function save_quark_records($db, $valid_records, $invalid_urls) {
                 'share_first_file_updated_time' => $record['share_first_file_updated_time'],
             ]);
         }
-        foreach ($invalid_urls as $url) {
-            $invalid_statement->execute(['share_url' => $url, 'check_time' => $check_time]);
+        foreach ($invalid_ids as $id) {
+            $invalid_statement->execute(['id' => $id, 'check_time' => $check_time]);
         }
         $db->commit();
     } catch (Throwable $exception) {
