@@ -43,7 +43,7 @@ try {
     output_error(500, 'table creation failed');
 }
 
-output_json(200, $created ? 'table created' : 'table exists', false);
+output_json(200, ['message' => $created ? 'table created' : 'table exists'], false);
 
 while (ob_get_level() > 0) {
     ob_end_flush();

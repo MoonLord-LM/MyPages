@@ -124,6 +124,9 @@ function build_quark_sql($db, $items) {
     $lines = [
         'SET NAMES utf8mb4;',
         '',
+        'CREATE DATABASE IF NOT EXISTS `' . QUARK_DB_NAME . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
+        'USE `' . QUARK_DB_NAME . '`;',
+        '',
         rtrim($create_table, "; \t\n\r\0\x0B") . ';',
         '',
     ];
