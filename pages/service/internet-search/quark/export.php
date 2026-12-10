@@ -30,7 +30,7 @@ function output_download($filename, $content_type, $content) {
     echo $content;
 }
 
-function build_quark_html($items) {
+function build_quark_html($items, $total) {
     $lines = [
         '<!DOCTYPE html>',
         '<html lang="zh-CN">',
@@ -46,6 +46,7 @@ function build_quark_html($items) {
         '</style>',
         '</head>',
         '<body>',
+        '<p>总行数：' . (int)$total . '，显示最近 ' . count($items) . ' 条</p>',
         '<nav><a href="?format=json">下载 JSON</a><a href="?format=csv">下载 CSV</a><a href="?format=sql">下载 SQL</a></nav>',
         '<table>',
         '<thead><tr>',
@@ -153,13 +154,14 @@ if (isset($_GET['format'])) {
 try {
     $db = open_quark_db();
     if ($format === 'html') {
+        $total = (int)$db->query('SELECT COUNT(*) FROM quark_share')->fetchColumn();
         $statement = $db->query('SELECT * FROM quark_share ORDER BY updated_time DESC, id DESC LIMIT 100');
         $items = [];
         foreach ($statement->fetchAll() as $row) {
             $items[] = output_quark_row($row);
         }
         header('Content-Type: text/html; charset=utf-8');
-        echo build_quark_html($items);
+        echo build_quark_html($items, $total);
     } else {
         $statement = $db->query('SELECT * FROM quark_share ORDER BY share_time DESC, share_url ASC');
         $items = [];
