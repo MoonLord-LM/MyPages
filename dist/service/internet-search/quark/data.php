@@ -45,18 +45,7 @@ try {
     output_error(500, 'table creation failed');
 }
 
-output_json(200, ['message' => $created ? 'table created' : 'table exists'], false);
-
-while (ob_get_level() > 0) {
-    ob_end_flush();
-}
-flush();
-
-if (function_exists('fastcgi_finish_request')) {
-    fastcgi_finish_request();
-} else {
-    ignore_user_abort(true);
-}
 set_time_limit(0);
-
 run_quark_check_tasks($db);
+
+output_json(200, ['message' => $created ? 'table created' : 'table exists']);

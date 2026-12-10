@@ -13,13 +13,11 @@ date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
 ini_set('default_charset', 'UTF-8');
 
-function output_json($status_code, $data, $exit = true) {
+function output_json($status_code, $data) {
     http_response_code($status_code);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
-    if ($exit) {
-        exit;
-    }
+    exit;
 }
 
 function output_error($status_code, $message) {
