@@ -85,7 +85,7 @@ function build_quark_html($items, $total) {
         '</head>',
         '<body>',
         '<p>总行数：' . (int)$total . '，显示最近 ' . count($items) . ' 条</p>',
-        '<nav><a href="?format=json">下载 JSON (gz)</a><a href="?format=csv">下载 CSV (gz)</a><a href="?format=sql">下载 SQL (gz)</a></nav>',
+        '<nav><a href="?format=json">下载 JSON 格式</a><a href="?format=csv">下载 CSV 格式</a><a href="?format=sql">下载 SQL 格式</a></nav>',
         '<table>',
         '<thead><tr>',
     ];
