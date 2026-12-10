@@ -139,9 +139,12 @@ function build_quark_sql($db, $items) {
 
 allow_request_method(['GET']);
 
-$format = isset($_GET['format']) && is_string($_GET['format']) ? strtolower($_GET['format']) : 'html';
-if (!in_array($format, ['html', 'json', 'csv', 'sql'], true)) {
-    output_error(400, 'invalid parameter');
+$format = 'html';
+if (isset($_GET['format'])) {
+    $format = is_string($_GET['format']) ? strtolower($_GET['format']) : '';
+    if (!in_array($format, ['json', 'csv', 'sql'], true)) {
+        output_error(400, 'invalid parameter');
+    }
 }
 
 try {
