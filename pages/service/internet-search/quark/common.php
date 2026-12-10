@@ -208,6 +208,27 @@ function read_quark_urls() {
     return array_values(array_unique($matches[0]));
 }
 
+function quark_curl_share() {
+    static $share = null;
+    if ($share !== null) {
+        return $share;
+    }
+    if (!function_exists('curl_share_init')) {
+        return null;
+    }
+    $share = curl_share_init();
+    if ($share === false) {
+        $share = null;
+        return null;
+    }
+    curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+    curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
+    if (defined('CURL_LOCK_DATA_CONNECT')) {
+        curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+    }
+    return $share;
+}
+
 function build_quark_api_options($body = null) {
     $headers = [
         'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
@@ -219,8 +240,14 @@ function build_quark_api_options($body = null) {
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_TIMEOUT => 20,
         CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 3,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+        CURLOPT_ENCODING => 'gzip',
     ];
+    $share = quark_curl_share();
+    if ($share !== null) {
+        $options[CURLOPT_SHARE] = $share;
+    }
     if ($body !== null) {
         $options[CURLOPT_POST] = true;
         $options[CURLOPT_POSTFIELDS] = $body;
@@ -260,6 +287,7 @@ function request_quark_api_multi($requests) {
     }
     foreach (array_chunk($requests, QUARK_API_CONCURRENCY, true) as $chunk) {
         $multi = curl_multi_init();
+        curl_multi_setopt($multi, CURLMOPT_MAXCONNECTS, QUARK_API_CONCURRENCY * 2);
         $handles = [];
         foreach ($chunk as $index => $request) {
             $curl = curl_init($request['url']);
@@ -275,7 +303,9 @@ function request_quark_api_multi($requests) {
             do {
                 $status = curl_multi_exec($multi, $running);
                 if ($running && $status === CURLM_OK) {
-                    curl_multi_select($multi, 1.0);
+                    if (curl_multi_select($multi, 1.0) === -1) {
+                        usleep(1000);
+                    }
                 }
             } while ($running && $status === CURLM_OK);
         }
