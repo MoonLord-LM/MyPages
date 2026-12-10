@@ -61,6 +61,7 @@ function open_quark_db() {
         PDO::ATTR_EMULATE_PREPARES => false,
     ];
     if (isset($config['tls']) && $config['tls'] === true) {
+        $options[PDO::MYSQL_ATTR_SSL_CA] = '/etc/ssl/certs/ca-certificates.crt';
         $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
     }
     try {
@@ -343,7 +344,8 @@ function validate_quark_url($url) {
     if (($expired_at > 0 && $expired_at < (int)(microtime(true) * 1000)) || (int)$share['status'] !== 1) {
         return ['state' => 'invalid', 'url' => $url];
     }
-    $file_time = isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : 0;
+    $first_file_updated_time = isset($share['first_file']) && is_array($share['first_file']) && isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null;
+    $file_time = $first_file_updated_time !== null && $first_file_updated_time > 0 ? $first_file_updated_time : 0;
     if ($file_time <= 0) {
         $file_time = isset($share['created_at']) ? (int)$share['created_at'] : 0;
     }
@@ -362,7 +364,7 @@ function validate_quark_url($url) {
             'share_expired_time' => isset($share['expired_at']) ? (int)$share['expired_at'] : null,
             'share_created_time' => isset($share['created_at']) ? (int)$share['created_at'] : null,
             'share_updated_time' => isset($share['updated_at']) ? (int)$share['updated_at'] : null,
-            'share_first_file_updated_time' => isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null,
+            'share_first_file_updated_time' => $first_file_updated_time,
         ],
     ];
 }
