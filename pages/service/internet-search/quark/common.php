@@ -54,7 +54,7 @@ function open_quark_db() {
         output_error(500, 'pdo_mysql extension unavailable');
     }
     $config = read_database_config();
-    $dsn = 'mysql:host=' . $config['host'] . ';port=' . $config['port'] . ';dbname=' . QUARK_DB_NAME . ';charset=utf8mb4';
+    $dsn = 'mysql:host=' . $config['host'] . ';port=' . $config['port'] . ';charset=utf8mb4';
     $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -65,6 +65,8 @@ function open_quark_db() {
     }
     try {
         $db = new PDO($dsn, $config['username'], $config['password'], $options);
+        $db->exec('CREATE DATABASE IF NOT EXISTS `' . QUARK_DB_NAME . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $db->exec('USE `' . QUARK_DB_NAME . '`');
     } catch (Throwable $exception) {
         output_error(500, 'database unavailable');
     }
