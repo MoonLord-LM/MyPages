@@ -374,7 +374,7 @@ function build_quark_detail_url($shareId, $shareToken, $parentId, $page) {
         'pdir_fid' => (string)$parentId,
         'force' => 0,
         '_page' => $page,
-        '_size' => 50,
+        '_size' => 100,
         '_fetch_banner' => 1,
         '_fetch_share' => 1,
     ]);
@@ -483,7 +483,7 @@ function validate_quark_urls($urls) {
                 }
             }
             $total = isset($data['metadata']['_total']) ? (int)$data['metadata']['_total'] : 0;
-            if (count($data['data']['list']) > 0 && $pageRequest['page'] * 50 < $total) {
+            if (count($data['data']['list']) > 0 && $pageRequest['page'] * 100 < $total) {
                 $nextPageRequests[$key] = [
                     'index' => $pageRequest['index'],
                     'parentId' => $pageRequest['parentId'],
