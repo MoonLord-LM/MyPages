@@ -23,22 +23,49 @@ const QUARK_EXPORT_COLUMNS = [
     'updated_time',
 ];
 
-function output_quark_csv($db) {
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="quark_share.csv"');
-    $handle = fopen('php://output', 'w');
-    fwrite($handle, "\xEF\xBB\xBF");
-    fputcsv($handle, QUARK_EXPORT_COLUMNS);
-    $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
-    while ($row = $statement->fetch()) {
-        $item = output_quark_row($row);
-        $values = [];
-        foreach (QUARK_EXPORT_COLUMNS as $column) {
-            $values[] = $item[$column] === null ? '' : (string)$item[$column];
-        }
-        fputcsv($handle, $values);
+function output_quark_gzip($filename, $writer) {
+    $path = tempnam('/var/tmp', 'quark_export_');
+    if ($path === false || strpos($path, '/var/tmp/') !== 0) {
+        output_error(500, 'temp file unavailable');
     }
-    fclose($handle);
+    $handle = gzopen($path, 'wb6');
+    if ($handle === false) {
+        unlink($path);
+        output_error(500, 'gzip unavailable');
+    }
+    try {
+        $writer($handle);
+    } catch (Throwable $exception) {
+        gzclose($handle);
+        unlink($path);
+        throw $exception;
+    }
+    gzclose($handle);
+    header('Content-Type: application/gzip');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Content-Length: ' . filesize($path));
+    $reader = fopen($path, 'rb');
+    while (!feof($reader)) {
+        echo fread($reader, 1048576);
+    }
+    fclose($reader);
+    unlink($path);
+}
+
+function output_quark_csv($db) {
+    output_quark_gzip('quark_share.csv.gz', function ($handle) use ($db) {
+        fwrite($handle, "\xEF\xBB\xBF");
+        fputcsv($handle, QUARK_EXPORT_COLUMNS);
+        $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+        while ($row = $statement->fetch()) {
+            $item = output_quark_row($row);
+            $values = [];
+            foreach (QUARK_EXPORT_COLUMNS as $column) {
+                $values[] = $item[$column] === null ? '' : (string)$item[$column];
+            }
+            fputcsv($handle, $values);
+        }
+    });
 }
 
 function build_quark_html($items, $total) {
@@ -58,7 +85,7 @@ function build_quark_html($items, $total) {
         '</head>',
         '<body>',
         '<p>总行数：' . (int)$total . '，显示最近 ' . count($items) . ' 条</p>',
-        '<nav><a href="?format=json">下载 JSON</a><a href="?format=csv">下载 CSV</a><a href="?format=sql">下载 SQL</a></nav>',
+        '<nav><a href="?format=json">下载 JSON (gz)</a><a href="?format=csv">下载 CSV (gz)</a><a href="?format=sql">下载 SQL (gz)</a></nav>',
         '<table>',
         '<thead><tr>',
     ];
@@ -87,25 +114,18 @@ function build_quark_html($items, $total) {
 }
 
 function output_quark_json($db) {
-    header('Content-Type: application/json; charset=utf-8');
-    $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
-    $count = 0;
-    while ($row = $statement->fetch()) {
-        $item = output_quark_row($row);
-        $json = json_encode($item, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if ($count === 0) {
-            echo "[\n";
-        } else {
-            echo ",\n";
+    output_quark_gzip('quark_share.json.gz', function ($handle) use ($db) {
+        $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+        $count = 0;
+        while ($row = $statement->fetch()) {
+            $item = output_quark_row($row);
+            $json = json_encode($item, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $prefix = $count === 0 ? "[\n" : ",\n";
+            fwrite($handle, $prefix . '    ' . str_replace("\n", "\n    ", $json));
+            $count++;
         }
-        echo '    ' . str_replace("\n", "\n    ", $json);
-        $count++;
-    }
-    if ($count === 0) {
-        echo "[]\n";
-    } else {
-        echo "\n]\n";
-    }
+        fwrite($handle, $count === 0 ? "[]\n" : "\n]\n");
+    });
 }
 
 function sql_literal($db, $value) {
@@ -117,7 +137,7 @@ function sql_literal($db, $value) {
     }
     $quoted = $db->quote((string)$value);
     if ($quoted === false) {
-        output_error(500, 'export failed');
+        output_error(500, 'sql quote failed');
     }
     return $quoted;
 }
@@ -127,7 +147,7 @@ function build_quark_sql_head($db) {
     $definition = $statement->fetch(PDO::FETCH_NUM);
     $statement->closeCursor();
     if (!is_array($definition) || !isset($definition[1]) || !is_string($definition[1])) {
-        output_error(500, 'export failed');
+        output_error(500, 'table schema invalid');
     }
     $create_table = preg_replace('/^CREATE TABLE\s+/i', 'CREATE TABLE IF NOT EXISTS ', $definition[1], 1);
     $lines = [
@@ -144,9 +164,6 @@ function build_quark_sql_head($db) {
 
 function output_quark_sql($db) {
     $head = build_quark_sql_head($db);
-    header('Content-Type: application/sql; charset=utf-8');
-    header('Content-Disposition: attachment; filename="quark_share.sql"');
-    echo $head;
     $columns = [];
     $updates = [];
     foreach (QUARK_EXPORT_COLUMNS as $column) {
@@ -157,15 +174,18 @@ function output_quark_sql($db) {
     }
     $column_list = implode(', ', $columns);
     $update_list = implode(', ', $updates);
-    $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
-    while ($row = $statement->fetch()) {
-        $item = output_quark_row($row, true);
-        $values = [];
-        foreach (QUARK_EXPORT_COLUMNS as $column) {
-            $values[] = sql_literal($db, $item[$column]);
+    output_quark_gzip('quark_share.sql.gz', function ($handle) use ($db, $head, $column_list, $update_list) {
+        fwrite($handle, $head);
+        $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+        while ($row = $statement->fetch()) {
+            $item = output_quark_row($row, true);
+            $values = [];
+            foreach (QUARK_EXPORT_COLUMNS as $column) {
+                $values[] = sql_literal($db, $item[$column]);
+            }
+            fwrite($handle, 'INSERT INTO `quark_share` (' . $column_list . ') VALUES (' . implode(', ', $values) . ') ON DUPLICATE KEY UPDATE ' . $update_list . ';' . "\n");
         }
-        echo 'INSERT INTO `quark_share` (' . $column_list . ') VALUES (' . implode(', ', $values) . ') ON DUPLICATE KEY UPDATE ' . $update_list . ';' . "\n";
-    }
+    });
 }
 
 allow_request_method(['GET']);
@@ -182,6 +202,7 @@ try {
     $db = open_quark_db();
     if ($format !== 'html') {
         $db->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+        set_time_limit(0);
     }
     if ($format === 'html') {
         $total = (int)$db->query('SELECT COUNT(*) FROM quark_share')->fetchColumn();
