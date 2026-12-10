@@ -5,7 +5,7 @@
 
 require_once __DIR__ . '/common.php';
 
-const BATCH_SIZE = 1000;
+const BATCH_SIZE = 500;
 const RUN_LOCK   = '/var/www/deploy/MoonLord-LM/quark.data.lock';
 
 function check_quark_batch($db, $rows) {
