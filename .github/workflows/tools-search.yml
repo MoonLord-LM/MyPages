@@ -1,13 +1,13 @@
 name: tools-search
 
 on:
-  schedule:
-    - cron: '57 01 * * *'
-      timezone: 'Asia/Shanghai'
+  # schedule:
+  #   - cron: '57 01 * * *'
+  #     timezone: 'Asia/Shanghai'
   workflow_dispatch:
-  push:
-    branches: [master]
-    paths: ['tools/search/*.bat', 'tools/cloudflare/*.bat', '.github/workflows/tools-search.yml']
+  # push:
+  #   branches: [master]
+  #   paths: ['tools/search/*.bat', 'tools/cloudflare/*.bat', '.github/workflows/tools-search.yml']
 
 permissions:
   contents: write
