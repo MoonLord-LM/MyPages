@@ -237,6 +237,7 @@ function build_quark_api_options($body = null) {
         CURLOPT_MAXREDIRS => 3,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         CURLOPT_ENCODING => 'gzip',
+        CURLOPT_PIPEWAIT => true,
     ];
     if ($share !== null) {
         $options[CURLOPT_SHARE] = $share;
@@ -281,6 +282,9 @@ function request_quark_api_multi($requests) {
     foreach (array_chunk($requests, QUARK_API_CONCURRENCY, true) as $chunk) {
         $multi = curl_multi_init();
         curl_multi_setopt($multi, CURLMOPT_MAXCONNECTS, QUARK_API_CONCURRENCY * 2);
+        if (defined('CURLPIPE_MULTIPLEX')) {
+            curl_multi_setopt($multi, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
+        }
         $handles = [];
         foreach ($chunk as $index => $request) {
             $curl = curl_init($request['url']);
