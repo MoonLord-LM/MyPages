@@ -111,6 +111,90 @@ function prepare_quark_share_table($db) {
     return true;
 }
 
+const INSERT_QUARK_VALID_LINK = <<<'SQL'
+INSERT INTO quark_share (share_url, check_valid, check_time, share_title, share_desc, share_time, author, file_entry_count, file_count, file_size, share_status, share_expired_time, share_created_time, share_updated_time, share_first_file_updated_time)
+VALUES (:share_url, :check_valid, :check_time, :share_title, :share_desc, :share_time, :author, :file_entry_count, :file_count, :file_size, :share_status, :share_expired_time, :share_created_time, :share_updated_time, :share_first_file_updated_time)
+ON DUPLICATE KEY UPDATE
+    check_valid = VALUES(check_valid),
+    check_time = VALUES(check_time),
+    share_title = VALUES(share_title),
+    share_desc = VALUES(share_desc),
+    share_time = VALUES(share_time),
+    author = VALUES(author),
+    file_entry_count = VALUES(file_entry_count),
+    file_count = VALUES(file_count),
+    file_size = VALUES(file_size),
+    share_status = VALUES(share_status),
+    share_expired_time = VALUES(share_expired_time),
+    share_created_time = VALUES(share_created_time),
+    share_updated_time = VALUES(share_updated_time),
+    share_first_file_updated_time = VALUES(share_first_file_updated_time)
+SQL;
+
+const INSERT_QUARK_INVALID_LINK = <<<'SQL'
+INSERT INTO quark_share (share_url, check_valid, check_time, share_title, share_desc, share_time, author, file_entry_count, file_count, file_size, share_status, share_expired_time, share_created_time, share_updated_time, share_first_file_updated_time)
+VALUES (:share_url, 2, :check_time, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+ON DUPLICATE KEY UPDATE check_valid = 2, check_time = VALUES(check_time)
+SQL;
+
+function save_quark_records($db, $valid_records, $invalid_urls) {
+    $valid_statement = $db->prepare(INSERT_QUARK_VALID_LINK);
+    $invalid_statement = $db->prepare(INSERT_QUARK_INVALID_LINK);
+    $check_time = (int)(microtime(true) * 1000);
+    $db->beginTransaction();
+    try {
+        foreach ($valid_records as $record) {
+            $valid_statement->execute([
+                'share_url' => $record['share_url'],
+                'check_valid' => 1,
+                'check_time' => $check_time,
+                'share_title' => $record['share_title'],
+                'share_desc' => $record['share_desc'] === '' ? null : $record['share_desc'],
+                'share_time' => $record['share_time'],
+                'author' => $record['author'],
+                'file_entry_count' => $record['file_entry_count'],
+                'file_count' => $record['file_count'],
+                'file_size' => $record['file_size'],
+                'share_status' => $record['share_status'],
+                'share_expired_time' => $record['share_expired_time'],
+                'share_created_time' => $record['share_created_time'],
+                'share_updated_time' => $record['share_updated_time'],
+                'share_first_file_updated_time' => $record['share_first_file_updated_time'],
+            ]);
+        }
+        foreach ($invalid_urls as $url) {
+            $invalid_statement->execute(['share_url' => $url, 'check_time' => $check_time]);
+        }
+        $db->commit();
+    } catch (Throwable $exception) {
+        $db->rollBack();
+        output_error(500, 'save failed');
+    }
+}
+
+function output_quark_row($row) {
+    return [
+        'id' => (int)$row['id'],
+        'share_url' => $row['share_url'],
+        'check_valid' => (int)$row['check_valid'],
+        'check_time' => $row['check_time'] === null ? null : (int)$row['check_time'],
+        'share_title' => $row['share_title'],
+        'share_desc' => $row['share_desc'],
+        'share_time' => $row['share_time'] === null ? null : (int)$row['share_time'],
+        'author' => $row['author'],
+        'file_entry_count' => $row['file_entry_count'] === null ? null : (int)$row['file_entry_count'],
+        'file_count' => $row['file_count'] === null ? null : (int)$row['file_count'],
+        'file_size' => $row['file_size'] === null ? null : (int)$row['file_size'],
+        'share_status' => $row['share_status'] === null ? null : (int)$row['share_status'],
+        'share_expired_time' => $row['share_expired_time'] === null ? null : (int)$row['share_expired_time'],
+        'share_created_time' => $row['share_created_time'] === null ? null : (int)$row['share_created_time'],
+        'share_updated_time' => $row['share_updated_time'] === null ? null : (int)$row['share_updated_time'],
+        'share_first_file_updated_time' => $row['share_first_file_updated_time'] === null ? null : (int)$row['share_first_file_updated_time'],
+        'created_time' => $row['created_time'],
+        'updated_time' => $row['updated_time'],
+    ];
+}
+
 function read_quark_urls() {
     $input = file_get_contents('php://input');
     if ($input === false) {
@@ -271,88 +355,4 @@ function validate_quark_url($url) {
             'share_first_file_updated_time' => isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null,
         ],
     ];
-}
-
-function output_quark_row($row) {
-    return [
-        'id' => (int)$row['id'],
-        'share_url' => $row['share_url'],
-        'check_valid' => (int)$row['check_valid'],
-        'check_time' => $row['check_time'] === null ? null : (int)$row['check_time'],
-        'share_title' => $row['share_title'],
-        'share_desc' => $row['share_desc'],
-        'share_time' => $row['share_time'] === null ? null : (int)$row['share_time'],
-        'author' => $row['author'],
-        'file_entry_count' => $row['file_entry_count'] === null ? null : (int)$row['file_entry_count'],
-        'file_count' => $row['file_count'] === null ? null : (int)$row['file_count'],
-        'file_size' => $row['file_size'] === null ? null : (int)$row['file_size'],
-        'share_status' => $row['share_status'] === null ? null : (int)$row['share_status'],
-        'share_expired_time' => $row['share_expired_time'] === null ? null : (int)$row['share_expired_time'],
-        'share_created_time' => $row['share_created_time'] === null ? null : (int)$row['share_created_time'],
-        'share_updated_time' => $row['share_updated_time'] === null ? null : (int)$row['share_updated_time'],
-        'share_first_file_updated_time' => $row['share_first_file_updated_time'] === null ? null : (int)$row['share_first_file_updated_time'],
-        'created_time' => $row['created_time'],
-        'updated_time' => $row['updated_time'],
-    ];
-}
-
-const INSERT_QUARK_VALID_LINK = <<<'SQL'
-INSERT INTO quark_share (share_url, check_valid, check_time, share_title, share_desc, share_time, author, file_entry_count, file_count, file_size, share_status, share_expired_time, share_created_time, share_updated_time, share_first_file_updated_time)
-VALUES (:share_url, :check_valid, :check_time, :share_title, :share_desc, :share_time, :author, :file_entry_count, :file_count, :file_size, :share_status, :share_expired_time, :share_created_time, :share_updated_time, :share_first_file_updated_time)
-ON DUPLICATE KEY UPDATE
-    check_valid = VALUES(check_valid),
-    check_time = VALUES(check_time),
-    share_title = VALUES(share_title),
-    share_desc = VALUES(share_desc),
-    share_time = VALUES(share_time),
-    author = VALUES(author),
-    file_entry_count = VALUES(file_entry_count),
-    file_count = VALUES(file_count),
-    file_size = VALUES(file_size),
-    share_status = VALUES(share_status),
-    share_expired_time = VALUES(share_expired_time),
-    share_created_time = VALUES(share_created_time),
-    share_updated_time = VALUES(share_updated_time),
-    share_first_file_updated_time = VALUES(share_first_file_updated_time)
-SQL;
-
-const INSERT_QUARK_INVALID_LINK = <<<'SQL'
-INSERT INTO quark_share (share_url, check_valid, check_time, share_title, share_desc, share_time, author, file_entry_count, file_count, file_size, share_status, share_expired_time, share_created_time, share_updated_time, share_first_file_updated_time)
-VALUES (:share_url, 2, :check_time, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
-ON DUPLICATE KEY UPDATE check_valid = 2, check_time = VALUES(check_time)
-SQL;
-
-function save_quark_records($db, $records, $invalid_urls) {
-    $valid_statement = $db->prepare(INSERT_QUARK_VALID_LINK);
-    $invalid_statement = $db->prepare(INSERT_QUARK_INVALID_LINK);
-    $check_time = (int)(microtime(true) * 1000);
-    $db->beginTransaction();
-    try {
-        foreach ($records as $record) {
-            $valid_statement->execute([
-                'share_url' => $record['share_url'],
-                'check_valid' => 1,
-                'check_time' => $check_time,
-                'share_title' => $record['share_title'],
-                'share_desc' => $record['share_desc'] === '' ? null : $record['share_desc'],
-                'share_time' => $record['share_time'],
-                'author' => $record['author'],
-                'file_entry_count' => $record['file_entry_count'],
-                'file_count' => $record['file_count'],
-                'file_size' => $record['file_size'],
-                'share_status' => $record['share_status'],
-                'share_expired_time' => $record['share_expired_time'],
-                'share_created_time' => $record['share_created_time'],
-                'share_updated_time' => $record['share_updated_time'],
-                'share_first_file_updated_time' => $record['share_first_file_updated_time'],
-            ]);
-        }
-        foreach ($invalid_urls as $url) {
-            $invalid_statement->execute(['share_url' => $url, 'check_time' => $check_time]);
-        }
-        $db->commit();
-    } catch (Throwable $exception) {
-        $db->rollBack();
-        output_error(500, 'save failed');
-    }
 }
