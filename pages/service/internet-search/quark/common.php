@@ -8,7 +8,7 @@
 const LOCAL_CONFIG_FILE = '/var/www/config/local.json';
 const QUARK_DB_NAME = 'moonlord_cc';
 const QUARK_API = 'https://drive-h.quark.cn/1/clouddrive/share/sharepage';
-const QUARK_API_CONCURRENCY = 50;
+const QUARK_API_CONCURRENCY = 100;
 
 date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS quark_share (
     KEY idx_quark_share_order (share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_time (check_valid, share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_id (check_valid, id),
+    KEY idx_quark_share_valid_check_time (check_valid, check_time),
     KEY idx_quark_share_updated_time (updated_time DESC, id DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='夸克分享链接表';
 SQL;
@@ -204,7 +205,7 @@ function read_quark_urls() {
     if ($input === false) {
         return [];
     }
-    preg_match_all('~https://pan\.quark\.cn/s/[A-Za-z0-9]+~', str_replace('\\/', '/', $input), $matches);
+    preg_match_all('~https://pan\.quark\.cn/s/[A-Za-z0-9]{12}~', str_replace('\\/', '/', $input), $matches);
     return array_values(array_unique($matches[0]));
 }
 
@@ -279,41 +280,67 @@ function request_quark_api_multi($requests) {
         }
         return $responses;
     }
-    foreach (array_chunk($requests, QUARK_API_CONCURRENCY, true) as $chunk) {
-        $multi = curl_multi_init();
-        curl_multi_setopt($multi, CURLMOPT_MAXCONNECTS, QUARK_API_CONCURRENCY * 2);
-        if (defined('CURLPIPE_MULTIPLEX')) {
-            curl_multi_setopt($multi, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
-        }
-        $handles = [];
-        foreach ($chunk as $index => $request) {
-            $curl = curl_init($request['url']);
+    $multi = curl_multi_init();
+    curl_multi_setopt($multi, CURLMOPT_MAXCONNECTS, QUARK_API_CONCURRENCY * 2);
+    if (defined('CURLPIPE_MULTIPLEX')) {
+        curl_multi_setopt($multi, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
+    }
+    $indexes = array_keys($requests);
+    $total = count($indexes);
+    $position = 0;
+    $active = [];
+    while ($position < $total || count($active) > 0) {
+        while (count($active) < QUARK_API_CONCURRENCY && $position < $total) {
+            $index = $indexes[$position];
+            $position++;
+            $curl = curl_init($requests[$index]['url']);
             if ($curl === false) {
                 $responses[$index] = null;
                 continue;
             }
-            curl_setopt_array($curl, build_quark_api_options(isset($request['body']) ? $request['body'] : null));
+            curl_setopt_array($curl, build_quark_api_options(isset($requests[$index]['body']) ? $requests[$index]['body'] : null));
             curl_multi_add_handle($multi, $curl);
-            $handles[$index] = $curl;
+            $active[is_object($curl) ? spl_object_id($curl) : (int)$curl] = ['index' => $index, 'curl' => $curl];
         }
-        if (count($handles) > 0) {
-            do {
-                $status = curl_multi_exec($multi, $running);
-                if ($running && $status === CURLM_OK) {
-                    if (curl_multi_select($multi, 1.0) === -1) {
-                        usleep(1000);
-                    }
-                }
-            } while ($running && $status === CURLM_OK);
-        }
-        foreach ($handles as $index => $curl) {
+        do {
+            $status = curl_multi_exec($multi, $running);
+        } while ($status === CURLM_CALL_MULTI_PERFORM);
+        while (($message = curl_multi_info_read($multi)) !== false) {
+            if ($message['msg'] !== CURLMSG_DONE) {
+                continue;
+            }
+            $curl = $message['handle'];
+            $handle_id = is_object($curl) ? spl_object_id($curl) : (int)$curl;
+            if (!isset($active[$handle_id])) {
+                continue;
+            }
+            $index = $active[$handle_id]['index'];
+            unset($active[$handle_id]);
             $body = curl_multi_getcontent($curl);
-            $statusCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-            $responses[$index] = (curl_errno($curl) === 0 && is_string($body)) ? ['status' => $statusCode, 'body' => $body] : null;
+            $status_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            $responses[$index] = (curl_errno($curl) === 0 && is_string($body)) ? ['status' => $status_code, 'body' => $body] : null;
             curl_multi_remove_handle($multi, $curl);
             curl_close($curl);
         }
-        curl_multi_close($multi);
+        if ($status !== CURLM_OK) {
+            break;
+        }
+        if (count($active) > 0 && (count($active) >= QUARK_API_CONCURRENCY || $position >= $total)) {
+            if (curl_multi_select($multi, 1.0) === -1) {
+                usleep(1000);
+            }
+        }
+    }
+    foreach ($active as $entry) {
+        curl_multi_remove_handle($multi, $entry['curl']);
+        curl_close($entry['curl']);
+        $responses[$entry['index']] = null;
+    }
+    curl_multi_close($multi);
+    foreach ($requests as $index => $request) {
+        if (!array_key_exists($index, $responses)) {
+            $responses[$index] = null;
+        }
     }
     return $responses;
 }
@@ -337,7 +364,7 @@ function validate_quark_urls($urls) {
     $results = [];
     $shareIds = [];
     foreach ($urls as $index => $url) {
-        if (!preg_match('~^https://pan\.quark\.cn/s/([A-Za-z0-9]+)~', $url, $matches)) {
+        if (!preg_match('~^https://pan\.quark\.cn/s/([A-Za-z0-9]{12})~', $url, $matches)) {
             $results[$index] = ['state' => 'invalid'];
             continue;
         }
