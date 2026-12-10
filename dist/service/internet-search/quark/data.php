@@ -5,7 +5,7 @@
 
 require_once __DIR__ . '/common.php';
 
-const BATCH_SIZE = 100;
+const BATCH_SIZE = 1000;
 const RUN_LOCK   = '/var/www/deploy/MoonLord-LM/quark.data.lock';
 
 function check_quark_batch($db, $rows) {
@@ -30,7 +30,10 @@ function check_quark_batch($db, $rows) {
 }
 
 function run_quark_check_tasks($db) {
-    $statement = $db->query('SELECT id, share_url FROM (SELECT id, share_url FROM quark_share WHERE check_valid IN (1, 2) ORDER BY check_time ASC LIMIT ' . BATCH_SIZE . ') AS tmp ORDER BY id ASC');
+    $statement = $db->query(
+        '(SELECT id, share_url FROM quark_share WHERE check_valid = 1 ORDER BY check_time ASC LIMIT ' . BATCH_SIZE . ')' .
+        ' UNION ALL ' .
+        '(SELECT id, share_url FROM quark_share WHERE check_valid = 2 ORDER BY check_time ASC LIMIT ' . BATCH_SIZE . ')');
     check_quark_batch($db, $statement->fetchAll());
 
     $last_id = 0;
