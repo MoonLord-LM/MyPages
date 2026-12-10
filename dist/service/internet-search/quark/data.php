@@ -3,18 +3,18 @@
 require_once __DIR__ . '/common.php';
 
 function check_quark_batch($db, $rows) {
-    $records = [];
+    $valid_records = [];
     $invalid_urls = [];
     foreach ($rows as $row) {
         $result = validate_quark_url($row['share_url']);
         if ($result['state'] === 'valid') {
-            $records[] = $result['record'];
+            $valid_records[] = $result['record'];
         }
         elseif ($result['state'] === 'invalid') {
             $invalid_urls[] = $row['share_url'];
         }
     }
-    save_quark_records($db, $records, $invalid_urls);
+    save_quark_records($db, $valid_records, $invalid_urls);
 }
 
 function run_quark_check_tasks($db) {
