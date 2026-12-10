@@ -61,7 +61,7 @@ function open_quark_db() {
         PDO::ATTR_EMULATE_PREPARES => false,
     ];
     if (isset($config['tls']) && $config['tls'] === true) {
-        $options[PDO::MYSQL_ATTR_SSL_CA] = '/etc/ssl/certs/ca-certificates.crt';
+        $options[PDO::MYSQL_ATTR_SSL_CAPATH] = '/etc/ssl/certs';
         $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
     }
     try {
