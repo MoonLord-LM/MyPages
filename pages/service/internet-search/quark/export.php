@@ -29,7 +29,7 @@ function output_quark_csv($db) {
     $handle = fopen('php://output', 'w');
     fwrite($handle, "\xEF\xBB\xBF");
     fputcsv($handle, QUARK_EXPORT_COLUMNS);
-    $statement = $db->query('SELECT * FROM quark_share ORDER BY share_time DESC, share_url ASC');
+    $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
     while ($row = $statement->fetch()) {
         $item = output_quark_row($row);
         $values = [];
@@ -88,7 +88,7 @@ function build_quark_html($items, $total) {
 
 function output_quark_json($db) {
     header('Content-Type: application/json; charset=utf-8');
-    $statement = $db->query('SELECT * FROM quark_share ORDER BY share_time DESC, share_url ASC');
+    $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
     $count = 0;
     while ($row = $statement->fetch()) {
         $item = output_quark_row($row);
@@ -157,7 +157,7 @@ function output_quark_sql($db) {
     }
     $column_list = implode(', ', $columns);
     $update_list = implode(', ', $updates);
-    $statement = $db->query('SELECT * FROM quark_share ORDER BY share_time DESC, share_url ASC');
+    $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
     while ($row = $statement->fetch()) {
         $item = output_quark_row($row, true);
         $values = [];
@@ -200,6 +200,7 @@ try {
         output_quark_json($db);
     }
 } catch (Throwable $exception) {
+    error_log('quark export failed: ' . $exception->getMessage());
     if (!headers_sent()) {
         output_error(500, 'export failed');
     }
