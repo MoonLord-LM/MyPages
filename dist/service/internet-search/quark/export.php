@@ -85,7 +85,7 @@ function build_quark_html($items, $total, $checkValidCounts) {
         '</head>',
         '<body>',
         '<p>总行数：' . (int)$total . '，显示最近 ' . count($items) . ' 条</p>',
-        '<p>状态统计：未验证 ' . $checkValidCounts[0] . '，有效 ' . $checkValidCounts[1] . '，失效 ' . $checkValidCounts[2] . '，验证失败 ' . $checkValidCounts[3] . '</p>',
+        '<p>状态统计：未验证 ' . $checkValidCounts[0] . '，验证有效 ' . $checkValidCounts[1] . '，验证失效 ' . $checkValidCounts[2] . '，验证失败 ' . $checkValidCounts[3] . '</p>',
         '<nav><a href="?format=json">下载 JSON 格式</a><a href="?format=csv">下载 CSV 格式</a><a href="?format=sql">下载 SQL 格式</a></nav>',
         '<table>',
         '<thead><tr>',
