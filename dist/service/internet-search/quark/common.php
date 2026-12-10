@@ -269,6 +269,19 @@ function request_quark_api($url, $body = null) {
     return ['status' => $statusCode, 'body' => $response];
 }
 
+# 同一请求内复用同一个 multi handle，保留连接与 HTTP/2 多路复用
+function build_quark_api_multi() {
+    static $multi = null;
+    if ($multi === null) {
+        $multi = curl_multi_init();
+        curl_multi_setopt($multi, CURLMOPT_MAXCONNECTS, QUARK_API_CONCURRENCY * 2);
+        if (defined('CURLPIPE_MULTIPLEX')) {
+            curl_multi_setopt($multi, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
+        }
+    }
+    return $multi;
+}
+
 function request_quark_api_multi($requests) {
     $responses = [];
     if (count($requests) === 0) {
@@ -280,11 +293,7 @@ function request_quark_api_multi($requests) {
         }
         return $responses;
     }
-    $multi = curl_multi_init();
-    curl_multi_setopt($multi, CURLMOPT_MAXCONNECTS, QUARK_API_CONCURRENCY * 2);
-    if (defined('CURLPIPE_MULTIPLEX')) {
-        curl_multi_setopt($multi, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
-    }
+    $multi = build_quark_api_multi();
     $indexes = array_keys($requests);
     $total = count($indexes);
     $position = 0;
@@ -336,7 +345,6 @@ function request_quark_api_multi($requests) {
         curl_close($entry['curl']);
         $responses[$entry['index']] = null;
     }
-    curl_multi_close($multi);
     foreach ($requests as $index => $request) {
         if (!array_key_exists($index, $responses)) {
             $responses[$index] = null;
