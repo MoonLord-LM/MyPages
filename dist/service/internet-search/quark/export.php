@@ -68,7 +68,7 @@ function output_quark_csv($db) {
     });
 }
 
-function build_quark_html($items, $total) {
+function build_quark_html($items, $total, $checkValidCounts) {
     $lines = [
         '<!DOCTYPE html>',
         '<html lang="zh-CN">',
@@ -85,6 +85,7 @@ function build_quark_html($items, $total) {
         '</head>',
         '<body>',
         '<p>总行数：' . (int)$total . '，显示最近 ' . count($items) . ' 条</p>',
+        '<p>状态统计：未验证 ' . $checkValidCounts[0] . '，有效 ' . $checkValidCounts[1] . '，失效 ' . $checkValidCounts[2] . '</p>',
         '<nav><a href="?format=json">下载 JSON 格式</a><a href="?format=csv">下载 CSV 格式</a><a href="?format=sql">下载 SQL 格式</a></nav>',
         '<table>',
         '<thead><tr>',
@@ -205,14 +206,19 @@ try {
         set_time_limit(0);
     }
     if ($format === 'html') {
-        $total = (int)$db->query('SELECT COUNT(*) FROM quark_share')->fetchColumn();
+        $checkValidCounts = [0 => 0, 1 => 0, 2 => 0];
+        $statement = $db->query('SELECT check_valid, COUNT(*) AS row_count FROM quark_share GROUP BY check_valid');
+        foreach ($statement->fetchAll() as $row) {
+            $checkValidCounts[(int)$row['check_valid']] = (int)$row['row_count'];
+        }
+        $total = array_sum($checkValidCounts);
         $statement = $db->query('SELECT * FROM quark_share ORDER BY updated_time DESC, id DESC LIMIT 100');
         $items = [];
         foreach ($statement->fetchAll() as $row) {
             $items[] = output_quark_row($row);
         }
         header('Content-Type: text/html; charset=utf-8');
-        echo build_quark_html($items, $total);
+        echo build_quark_html($items, $total, $checkValidCounts);
     } elseif ($format === 'csv') {
         output_quark_csv($db);
     } elseif ($format === 'sql') {
