@@ -1,8 +1,12 @@
 <?php
 
+# 需要授权：
+# chown -R 'www-data:www-data' '/var/www/'
+
 require_once __DIR__ . '/common.php';
 
 const BATCH_SIZE = 100;
+const RUN_LOCK   = '/var/www/deploy/MoonLord-LM/quark.data.lock';
 
 function check_quark_batch($db, $rows) {
     $valid_records = [];
@@ -39,6 +43,15 @@ function run_quark_check_tasks($db) {
 
 allow_request_method(['GET', 'POST']);
 
+$lock_directory = dirname(RUN_LOCK);
+if (!is_dir($lock_directory) && !mkdir($lock_directory, 0755, true)) {
+    output_error(500, 'lock dir failed');
+}
+$lock = fopen(RUN_LOCK, 'c');
+if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+    output_json(200, ['message' => 'locked, skip']);
+}
+
 try {
     $db = open_quark_db();
     $created = prepare_quark_share_table($db);
@@ -46,7 +59,18 @@ try {
     output_error(500, 'table creation failed');
 }
 
-set_time_limit(0);
-run_quark_check_tasks($db);
+output_json(200, ['message' => $created ? 'table created' : 'table exists'], false);
 
-output_json(200, ['message' => $created ? 'table created' : 'table exists']);
+while (ob_get_level() > 0) {
+    ob_end_flush();
+}
+flush();
+
+if (function_exists('fastcgi_finish_request')) {
+    fastcgi_finish_request();
+} else {
+    ignore_user_abort(true);
+}
+set_time_limit(0);
+
+run_quark_check_tasks($db);
