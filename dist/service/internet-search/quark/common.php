@@ -208,28 +208,22 @@ function read_quark_urls() {
     return array_values(array_unique($matches[0]));
 }
 
-function quark_curl_share() {
-    static $share = null;
-    if ($share !== null) {
-        return $share;
-    }
-    if (!function_exists('curl_share_init')) {
-        return null;
-    }
-    $share = curl_share_init();
+function build_quark_api_options($body = null) {
+    static $share = false;
     if ($share === false) {
         $share = null;
-        return null;
+        if (function_exists('curl_share_init')) {
+            $share_handle = curl_share_init();
+            if ($share_handle !== false) {
+                curl_share_setopt($share_handle, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+                curl_share_setopt($share_handle, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
+                if (defined('CURL_LOCK_DATA_CONNECT')) {
+                    curl_share_setopt($share_handle, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+                }
+                $share = $share_handle;
+            }
+        }
     }
-    curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
-    curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
-    if (defined('CURL_LOCK_DATA_CONNECT')) {
-        curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
-    }
-    return $share;
-}
-
-function build_quark_api_options($body = null) {
     $headers = [
         'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
         'Referer: https://pan.quark.cn/',
@@ -244,7 +238,6 @@ function build_quark_api_options($body = null) {
         CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         CURLOPT_ENCODING => 'gzip',
     ];
-    $share = quark_curl_share();
     if ($share !== null) {
         $options[CURLOPT_SHARE] = $share;
     }
