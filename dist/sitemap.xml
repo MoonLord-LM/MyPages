@@ -3609,8 +3609,28 @@
     <lastmod>2026-12-09T03:41:34Z</lastmod>
   </url>
   <url>
+    <loc>https://www.moonlord.cc/service/internet-search/quark/common.php</loc>
+    <lastmod>2026-12-10T08:26:57Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.moonlord.cc/service/internet-search/quark/data.php</loc>
+    <lastmod>2026-12-10T08:26:57Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.moonlord.cc/service/internet-search/quark/export.php</loc>
+    <lastmod>2026-12-10T08:26:57Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.moonlord.cc/service/internet-search/quark/import.php</loc>
+    <lastmod>2026-12-10T08:26:57Z</lastmod>
+  </url>
+  <url>
     <loc>https://www.moonlord.cc/service/internet-search/quark/index.html</loc>
     <lastmod>2026-12-09T03:41:34Z</lastmod>
+  </url>
+  <url>
+    <loc>https://www.moonlord.cc/service/internet-search/quark/search.php</loc>
+    <lastmod>2026-12-10T08:26:57Z</lastmod>
   </url>
   <url>
     <loc>https://www.moonlord.cc/service/llm-proxy/index.html</loc>
