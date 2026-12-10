@@ -112,35 +112,32 @@ function prepare_quark_share_table($db) {
     return true;
 }
 
-const INSERT_QUARK_VALID_LINK = <<<'SQL'
-INSERT INTO quark_share (share_url, check_valid, check_time, share_title, share_desc, share_time, author, file_entry_count, file_count, file_size, share_status, share_expired_time, share_created_time, share_updated_time, share_first_file_updated_time)
-VALUES (:share_url, :check_valid, :check_time, :share_title, :share_desc, :share_time, :author, :file_entry_count, :file_count, :file_size, :share_status, :share_expired_time, :share_created_time, :share_updated_time, :share_first_file_updated_time)
-ON DUPLICATE KEY UPDATE
-    check_valid = VALUES(check_valid),
-    check_time = VALUES(check_time),
-    share_title = VALUES(share_title),
-    share_desc = VALUES(share_desc),
-    share_time = VALUES(share_time),
-    author = VALUES(author),
-    file_entry_count = VALUES(file_entry_count),
-    file_count = VALUES(file_count),
-    file_size = VALUES(file_size),
-    share_status = VALUES(share_status),
-    share_expired_time = VALUES(share_expired_time),
-    share_created_time = VALUES(share_created_time),
-    share_updated_time = VALUES(share_updated_time),
-    share_first_file_updated_time = VALUES(share_first_file_updated_time)
+const UPDATE_QUARK_VALID_LINK = <<<'SQL'
+UPDATE quark_share
+SET check_valid = :check_valid,
+    check_time = :check_time,
+    share_title = :share_title,
+    share_desc = :share_desc,
+    share_time = :share_time,
+    author = :author,
+    file_entry_count = :file_entry_count,
+    file_count = :file_count,
+    file_size = :file_size,
+    share_status = :share_status,
+    share_expired_time = :share_expired_time,
+    share_created_time = :share_created_time,
+    share_updated_time = :share_updated_time,
+    share_first_file_updated_time = :share_first_file_updated_time
+WHERE share_url = :share_url
 SQL;
 
-const INSERT_QUARK_INVALID_LINK = <<<'SQL'
-INSERT INTO quark_share (share_url, check_valid, check_time, share_title, share_desc, share_time, author, file_entry_count, file_count, file_size, share_status, share_expired_time, share_created_time, share_updated_time, share_first_file_updated_time)
-VALUES (:share_url, 2, :check_time, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
-ON DUPLICATE KEY UPDATE check_valid = 2, check_time = VALUES(check_time)
+const UPDATE_QUARK_INVALID_LINK = <<<'SQL'
+UPDATE quark_share SET check_valid = 2, check_time = :check_time WHERE share_url = :share_url
 SQL;
 
 function save_quark_records($db, $valid_records, $invalid_urls) {
-    $valid_statement = $db->prepare(INSERT_QUARK_VALID_LINK);
-    $invalid_statement = $db->prepare(INSERT_QUARK_INVALID_LINK);
+    $valid_statement = $db->prepare(UPDATE_QUARK_VALID_LINK);
+    $invalid_statement = $db->prepare(UPDATE_QUARK_INVALID_LINK);
     $check_time = (int)(microtime(true) * 1000);
     $db->beginTransaction();
     try {
