@@ -6,21 +6,22 @@ const BATCH_SIZE = 100;
 
 function check_quark_batch($db, $rows) {
     $valid_records = [];
-    $invalid_urls = [];
+    $invalid_ids = [];
     foreach ($rows as $row) {
         $result = validate_quark_url($row['share_url']);
         if ($result['state'] === 'valid') {
+            $result['record']['id'] = $row['id'];
             $valid_records[] = $result['record'];
         }
         elseif ($result['state'] === 'invalid') {
-            $invalid_urls[] = $row['share_url'];
+            $invalid_ids[] = $row['id'];
         }
     }
-    save_quark_records($db, $valid_records, $invalid_urls);
+    save_quark_records($db, $valid_records, $invalid_ids);
 }
 
 function run_quark_check_tasks($db) {
-    $statement = $db->query('SELECT share_url FROM quark_share WHERE check_valid IN (1, 2) ORDER BY check_time ASC LIMIT ' . BATCH_SIZE);
+    $statement = $db->query('SELECT id, share_url FROM quark_share WHERE check_valid IN (1, 2) ORDER BY check_time ASC LIMIT ' . BATCH_SIZE);
     check_quark_batch($db, $statement->fetchAll());
 
     $last_id = 0;
