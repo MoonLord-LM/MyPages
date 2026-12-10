@@ -161,7 +161,7 @@ try {
         $statement = $db->query('SELECT * FROM quark_share ORDER BY share_time DESC, share_url ASC');
         $items = [];
         foreach ($statement->fetchAll() as $row) {
-            $items[] = output_quark_row($row);
+            $items[] = output_quark_row($row, $format === 'sql');
         }
         if ($format === 'csv') {
             output_download('quark_share.csv', 'text/csv; charset=utf-8', build_quark_csv($items));
