@@ -3,7 +3,7 @@
 
 
 
-var proxyBaseUrl = 'https://www.moonlord.cc/service/llm-proxy/local.php';
+var proxyBaseUrl = 'https://www.moonlord.cc/service/llm-proxy/api/local.php';
 var intervalSeconds = 2;
 var isBusy = false;
 
