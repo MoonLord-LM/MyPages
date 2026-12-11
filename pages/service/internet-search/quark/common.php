@@ -109,7 +109,8 @@ CREATE TABLE IF NOT EXISTS quark_share (
     KEY idx_quark_share_valid_time (check_valid, share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_id (check_valid, id),
     KEY idx_quark_share_valid_check_time (check_valid, check_time),
-    KEY idx_quark_share_updated_time (updated_time DESC, id DESC)
+    KEY idx_quark_share_updated_time (updated_time DESC, id DESC),
+    FULLTEXT KEY idx_quark_share_title_desc_url (share_title, share_desc, share_url) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='夸克分享链接表';
 SQL;
 

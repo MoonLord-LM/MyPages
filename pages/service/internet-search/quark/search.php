@@ -15,24 +15,32 @@ function read_int_param($name, $default, $min, $max) {
     return $value;
 }
 
-function build_search_condition($query, $valid) {
+function build_search_condition($query, $valid, $mode) {
     $conditions = [];
     $params = [];
     if ($valid !== null) {
         $conditions[] = 'check_valid = :check_valid';
         $params['check_valid'] = $valid;
     }
-    $escape = " ESCAPE '!'";
     $terms = preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY);
-    foreach ($terms as $index => $term) {
-        $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term) . '%';
-        $clause = '(share_title LIKE :term_' . $index . '_title' . $escape . ' OR share_desc LIKE :term_' . $index . '_desc' . $escape
-            . ' OR author LIKE :term_' . $index . '_author' . $escape . ' OR share_url LIKE :term_' . $index . '_url' . $escape . ')';
-        $conditions[] = $clause;
-        $params['term_' . $index . '_title'] = $value;
-        $params['term_' . $index . '_desc'] = $value;
-        $params['term_' . $index . '_author'] = $value;
-        $params['term_' . $index . '_url'] = $value;
+    if ($mode === 'ngram') {
+        foreach ($terms as $index => $term) {
+            $conditions[] = 'MATCH(share_title, share_desc, share_url) AGAINST(:term_' . $index . ' IN BOOLEAN MODE)';
+            $params['term_' . $index] = '"' . str_replace(['\\', '"'], '', $term) . '"';
+        }
+    }
+    else {
+        $escape = " ESCAPE '!'";
+        foreach ($terms as $index => $term) {
+            $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term) . '%';
+            $clause = '(share_title LIKE :term_' . $index . '_title' . $escape . ' OR share_desc LIKE :term_' . $index . '_desc' . $escape
+                . ' OR author LIKE :term_' . $index . '_author' . $escape . ' OR share_url LIKE :term_' . $index . '_url' . $escape . ')';
+            $conditions[] = $clause;
+            $params['term_' . $index . '_title'] = $value;
+            $params['term_' . $index . '_desc'] = $value;
+            $params['term_' . $index . '_author'] = $value;
+            $params['term_' . $index . '_url'] = $value;
+        }
     }
     if (count($conditions) === 0) {
         $conditions[] = '1 = 1';
@@ -40,16 +48,17 @@ function build_search_condition($query, $valid) {
     return [implode(' AND ', $conditions), $params];
 }
 
-function search_quark_links($db, $query, $valid, $limit, $offset, $startTime) {
-    list($condition, $params) = build_search_condition($query, $valid);
-    $count_statement = $db->prepare('SELECT COUNT(*) FROM quark_share WHERE ' . $condition);
+function search_quark_links($db, $query, $valid, $mode, $limit, $offset, $startTime) {
+    list($condition, $params) = build_search_condition($query, $valid, $mode);
+    $index_hint = $mode === 'ngram' && $query !== '' ? ' FORCE INDEX (idx_quark_share_title_desc_url)' : '';
+    $count_statement = $db->prepare('SELECT COUNT(*) FROM quark_share' . $index_hint . ' WHERE ' . $condition);
     foreach ($params as $name => $value) {
         $count_statement->bindValue(':' . $name, $value, $name === 'check_valid' ? PDO::PARAM_INT : PDO::PARAM_STR);
     }
     $count_statement->execute();
     $total = (int)$count_statement->fetchColumn();
 
-    $statement = $db->prepare('SELECT * FROM quark_share WHERE ' . $condition . ' ORDER BY share_time DESC, share_url ASC LIMIT :limit OFFSET :offset');
+    $statement = $db->prepare('SELECT * FROM quark_share' . $index_hint . ' WHERE ' . $condition . ' ORDER BY share_time DESC, share_url ASC LIMIT :limit OFFSET :offset');
     foreach ($params as $name => $value) {
         $statement->bindValue(':' . $name, $value, $name === 'check_valid' ? PDO::PARAM_INT : PDO::PARAM_STR);
     }
@@ -68,7 +77,7 @@ allow_request_method(['GET']);
 
 $query = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
 if (mb_strlen($query) > 100) {
-    output_error(400, 'invalid parameter');
+    output_error(400, 'invalid q parameter');
 }
 $valid = null;
 if (isset($_GET['valid'])) {
@@ -82,9 +91,13 @@ if (isset($_GET['valid'])) {
         $valid = 2;
     }
     else {
-        output_error(400, 'invalid parameter');
+        output_error(400, 'invalid valid parameter');
     }
+}
+$mode = isset($_GET['mode']) && is_string($_GET['mode']) ? $_GET['mode'] : 'like';
+if ($mode !== 'like' && $mode !== 'ngram') {
+    output_error(400, 'invalid mode parameter');
 }
 $limit = read_int_param('limit', 100, 1, 1000);
 $offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
-search_quark_links(open_quark_db(), $query, $valid, $limit, $offset, $startTime);
+search_quark_links(open_quark_db(), $query, $valid, $mode, $limit, $offset, $startTime);
