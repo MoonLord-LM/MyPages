@@ -72,13 +72,13 @@ Static Site Generator
 
 ### 站点地图
 
-自动列举 `/dist` 中所有的 html 文件，生成站点地图，存放到 `/dist/sitemap.xml` 中  
+自动列举 `/dist` 中所有的 html、php 文件，生成站点地图，存放到 `/dist/sitemap.xml` 中  
 去除重复，对链接按字母做排序  
-特殊路径：`/404.html`、`*/webhook/*` 匹配的文件，不列举  
+特殊路径：`/404.html`、`/404.php`、`*/webhook/*`、`*/api/*` 匹配的文件，不列举  
 
 ### 外链清单
 
-尝试扫描 `/dist` 中所有的 html、js、php 文件，将引用的外部站点的链接清单，存放到 `/dist/external-url.json` 中  
+尝试扫描 `/dist` 中所有的 html、php、js 文件，将引用的外部站点的链接清单，存放到 `/dist/external-url.json` 中  
 包含完整的 URL 链接和参数，例如 `index.html?q=1` 和 `index.html?q=2` 是两个不同的链接，都列举出来  
 去除重复，对链接按字母做排序  
 特殊说明：由于密码保护的页面已加密，实际内容中的链接无法采集，不会列举到外链清单中  

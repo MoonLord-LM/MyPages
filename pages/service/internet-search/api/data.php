@@ -54,7 +54,7 @@ function run_quark_check_tasks($db) {
     }
 }
 
-allow_request_method(['GET', 'POST']);
+allow_request_method(['GET']);
 
 $lockDir = dirname(RUN_LOCK);
 if (!is_dir($lockDir) && !mkdir($lockDir, 0755, true)) {

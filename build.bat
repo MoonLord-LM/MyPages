@@ -1176,11 +1176,13 @@ function buildSitemap() {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) { walk(full); continue; }
             const ext = path.extname(entry.name).toLowerCase();
-            if (ext !== '.html') continue;
+            if (ext !== '.html' && ext !== '.php') continue;
             const rel = path.relative(DIST, full).split(path.sep).join('/');
-            // 特殊路径不列入站点地图：/404.html、*/webhook/*
+            // 特殊路径不列入站点地图：/404.html、/404.php、*/webhook/*、*/api/*
             if (rel === '404.html') continue;
+            if (rel === '404.php') continue;
             if (/(^|\/)webhook\//.test(rel)) continue;
+            if (/(^|\/)api\//.test(rel)) continue;
             // 优先取 pages 源文件的最后提交时间；取不到时回退到产物文件时间
             let mtime = lastmodMap.get(full) || null;
             if (!mtime) {
@@ -1259,7 +1261,7 @@ function buildExternalUrlList() {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) { walk(full); continue; }
             const ext = path.extname(entry.name).toLowerCase();
-            if (ext !== '.html' && ext !== '.js' && ext !== '.php') continue;
+            if (ext !== '.html' && ext !== '.php' && ext !== '.js') continue;
             collectUrls(fs.readFileSync(full, 'utf8'));
         }
     }
