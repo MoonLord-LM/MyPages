@@ -314,7 +314,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/search.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/search.php</a></td>
-<td>模糊搜索数据<br><br>必需参数：<br><code>q</code> 搜索关键词（最长 100 字符，不传返回空数据）<br><br>可选参数：<br><code>check_valid</code> 按有效性过滤（0=未验证、1=验证有效、2=验证失效）<br><code>match_mode</code> 指定匹配模式（ngram、like，默认值 ngram）<br><code>limit</code> 每页条数（1-1000，默认值 100）<br><code>offset</code> 起始位置（默认值 0）</td>
+<td>模糊搜索数据，只返回 <code>check_valid</code>=1 的验证有效数据<br><br>可选参数：<br><code>q</code> 搜索关键词（最长 100 字符，不传返回全部数据）<br><code>match_mode</code> 指定匹配模式（ngram、like，默认值 ngram）<br><code>limit</code> 每页条数（1-1000，默认值 100）<br><code>offset</code> 起始位置（默认值 0）<br><br>返回字段：<br><code>total</code> 符合条件的资源总数、<code>total_size</code> 这些资源的总文件大小（字节，字符串）<br><code>items</code> 当前页的数据</td>
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/export.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/export.php</a></td>
