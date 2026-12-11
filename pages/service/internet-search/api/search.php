@@ -52,7 +52,7 @@ function search_quark_links($db, $query, $valid, $mode, $limit, $offset, $startT
     $summary_statement->execute();
     $summary = $summary_statement->fetch();
     $total = (int)$summary['row_count'];
-    $totalSize = (int)$summary['size_sum'];
+    $totalSize = (string)$summary['size_sum'];
 
     $statement = $db->prepare('SELECT * FROM quark_share' . $index_hint . $where . ' ORDER BY share_time DESC, share_url ASC LIMIT :limit OFFSET :offset');
     foreach ($params as $name => $value) {
