@@ -190,7 +190,7 @@ $format = 'html';
 if (isset($_GET['download_format'])) {
     $format = is_string($_GET['download_format']) ? strtolower($_GET['download_format']) : '';
     if (!in_array($format, ['json', 'csv', 'sql'], true)) {
-        output_error(400, 'invalid parameter');
+        output_error(400, 'invalid download_format parameter');
     }
 }
 
@@ -198,7 +198,7 @@ $checkValid = null;
 if (isset($_GET['check_valid'])) {
     $checkValid = is_string($_GET['check_valid']) ? $_GET['check_valid'] : '';
     if (!in_array($checkValid, ['0', '1', '2'], true)) {
-        output_error(400, 'invalid parameter');
+        output_error(400, 'invalid check_valid parameter');
     }
     $checkValid = (int)$checkValid;
 }

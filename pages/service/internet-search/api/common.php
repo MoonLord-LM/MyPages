@@ -41,12 +41,12 @@ function read_database_config() {
     }
     $config = json_decode($content, true);
     if (!is_array($config) || !isset($config['MySQL']) || !is_array($config['MySQL'])) {
-        output_error(500, 'database config invalid');
+        output_error(500, 'database config empty');
     }
     $database = $config['MySQL'];
     foreach (['host', 'port', 'username', 'password'] as $field) {
         if (!isset($database[$field]) || !is_string($database[$field]) || $database[$field] === '') {
-            output_error(500, 'database config invalid');
+            output_error(500, 'database config incomplete');
         }
     }
     return $database;
