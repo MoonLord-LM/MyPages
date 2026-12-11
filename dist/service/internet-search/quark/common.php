@@ -143,7 +143,21 @@ SET check_valid = 2,
     check_status = :check_status,
     check_code = :check_code,
     check_message = :check_message,
-    check_time = :check_time
+    check_time = :check_time,
+    share_title = COALESCE(:share_title, share_title),
+    share_desc = COALESCE(:share_desc, share_desc),
+    share_time = COALESCE(:share_time, share_time),
+    author = COALESCE(:author, author),
+    file_entry_count = COALESCE(:file_entry_count, file_entry_count),
+    file_count = COALESCE(:file_count, file_count),
+    file_size = COALESCE(:file_size, file_size),
+    share_url_type = COALESCE(:share_url_type, share_url_type),
+    share_expired_type = COALESCE(:share_expired_type, share_expired_type),
+    share_status = COALESCE(:share_status, share_status),
+    share_expired_time = COALESCE(:share_expired_time, share_expired_time),
+    share_created_time = COALESCE(:share_created_time, share_created_time),
+    share_updated_time = COALESCE(:share_updated_time, share_updated_time),
+    share_first_file_updated_time = COALESCE(:share_first_file_updated_time, share_first_file_updated_time)
 WHERE id = :id AND check_valid <= 2
 SQL;
 
@@ -157,6 +171,26 @@ SET check_valid = 0,
 WHERE id = :id AND check_valid <= 0
 SQL;
 
+function quark_share_record_params($record) {
+    $shareDesc = $record['share_desc'] ?? null;
+    return [
+        'share_title' => $record['share_title'] ?? null,
+        'share_desc' => $shareDesc === '' ? null : $shareDesc,
+        'share_time' => $record['share_time'] ?? null,
+        'author' => $record['author'] ?? null,
+        'file_entry_count' => $record['file_entry_count'] ?? null,
+        'file_count' => $record['file_count'] ?? null,
+        'file_size' => $record['file_size'] ?? null,
+        'share_url_type' => $record['share_url_type'] ?? null,
+        'share_expired_type' => $record['share_expired_type'] ?? null,
+        'share_status' => $record['share_status'] ?? null,
+        'share_expired_time' => $record['share_expired_time'] ?? null,
+        'share_created_time' => $record['share_created_time'] ?? null,
+        'share_updated_time' => $record['share_updated_time'] ?? null,
+        'share_first_file_updated_time' => $record['share_first_file_updated_time'] ?? null,
+    ];
+}
+
 function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks) {
     $valid_statement = $db->prepare(UPDATE_QUARK_VALID_LINK);
     $invalid_statement = $db->prepare(UPDATE_QUARK_INVALID_LINK);
@@ -165,27 +199,19 @@ function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks
     $db->beginTransaction();
     try {
         foreach ($valid_records as $record) {
-            $valid_statement->execute(array_merge([
-                'id' => $record['id'],
-                'check_time' => $check_time,
-                'share_title' => $record['share_title'],
-                'share_desc' => $record['share_desc'] === '' ? null : $record['share_desc'],
-                'share_time' => $record['share_time'],
-                'author' => $record['author'],
-                'file_entry_count' => $record['file_entry_count'],
-                'file_count' => $record['file_count'],
-                'file_size' => $record['file_size'],
-                'share_url_type' => $record['share_url_type'],
-                'share_expired_type' => $record['share_expired_type'],
-                'share_status' => $record['share_status'],
-                'share_expired_time' => $record['share_expired_time'],
-                'share_created_time' => $record['share_created_time'],
-                'share_updated_time' => $record['share_updated_time'],
-                'share_first_file_updated_time' => $record['share_first_file_updated_time'],
-            ], $record['check']));
+            $valid_statement->execute(array_merge(
+                ['id' => $record['id'], 'check_time' => $check_time],
+                quark_share_record_params($record),
+                $record['check']
+            ));
         }
-        foreach ($invalid_checks as $id => $check) {
-            $invalid_statement->execute(array_merge(['id' => $id, 'check_time' => $check_time], $check));
+        foreach ($invalid_checks as $id => $result) {
+            $record = $result['record'] ?? [];
+            $invalid_statement->execute(array_merge(
+                ['id' => $id, 'check_time' => $check_time],
+                quark_share_record_params($record),
+                $result['check']
+            ));
         }
         foreach ($failed_checks as $id => $check) {
             $failed_statement->execute(array_merge(['id' => $id, 'check_time' => $check_time], $check));
@@ -418,6 +444,33 @@ function quark_check_info($response) {
     ];
 }
 
+function build_quark_share_record($url, $token, $share, $descNames = []) {
+    $firstFileUpdatedTime = isset($share['first_file']) && is_array($share['first_file']) && isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null;
+    $fileTime = $firstFileUpdatedTime !== null && $firstFileUpdatedTime > 0 ? $firstFileUpdatedTime : 0;
+    if ($fileTime <= 0) {
+        $fileTime = isset($share['created_at']) ? (int)$share['created_at'] : 0;
+    }
+    $sortedNames = array_keys($descNames);
+    sort($sortedNames, SORT_STRING);
+    return [
+        'share_url' => $url,
+        'share_title' => isset($share['title']) && is_string($share['title']) ? $share['title'] : null,
+        'share_desc' => implode("\r\n", $sortedNames),
+        'share_time' => $fileTime > 0 ? $fileTime : null,
+        'author' => isset($token['data']['author']['nick_name']) && is_string($token['data']['author']['nick_name']) ? $token['data']['author']['nick_name'] : null,
+        'file_entry_count' => isset($share['all_file_num']) ? (int)$share['all_file_num'] : null,
+        'file_count' => isset($share['file_only_num']) ? (int)$share['file_only_num'] : null,
+        'file_size' => isset($share['size']) ? (int)$share['size'] : null,
+        'share_url_type' => isset($token['data']['url_type']) ? (int)$token['data']['url_type'] : null,
+        'share_expired_type' => isset($token['data']['expired_type']) ? (int)$token['data']['expired_type'] : null,
+        'share_status' => isset($share['status']) ? (int)$share['status'] : null,
+        'share_expired_time' => isset($share['expired_at']) ? (int)$share['expired_at'] : null,
+        'share_created_time' => isset($share['created_at']) ? (int)$share['created_at'] : null,
+        'share_updated_time' => isset($share['updated_at']) ? (int)$share['updated_at'] : null,
+        'share_first_file_updated_time' => $firstFileUpdatedTime,
+    ];
+}
+
 function validate_quark_urls($urls) {
     $results = [];
     $shareIds = [];
@@ -481,7 +534,11 @@ function validate_quark_urls($urls) {
         }
         $expiredTime = (int)$share['expired_at'];
         if (($expiredTime > 0 && $expiredTime < $now) || (int)$share['status'] !== 1) {
-            $results[$index] = ['state' => 'invalid', 'check' => $detailChecks[$index]];
+            $results[$index] = [
+                'state' => 'invalid',
+                'check' => $detailChecks[$index],
+                'record' => build_quark_share_record($urls[$index], $tokens[$index], $share),
+            ];
             continue;
         }
         $details[$index] = $detail;
@@ -539,34 +596,11 @@ function validate_quark_urls($urls) {
     }
 
     foreach ($details as $index => $detail) {
-        $share = $detail['data']['share'];
-        $firstFileUpdatedTime = isset($share['first_file']) && is_array($share['first_file']) && isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null;
-        $fileTime = $firstFileUpdatedTime !== null && $firstFileUpdatedTime > 0 ? $firstFileUpdatedTime : 0;
-        if ($fileTime <= 0) {
-            $fileTime = isset($share['created_at']) ? (int)$share['created_at'] : 0;
-        }
-        $sortedNames = isset($descNames[$index]) ? array_keys($descNames[$index]) : [];
-        sort($sortedNames, SORT_STRING);
+        $descNamesForIndex = isset($descNames[$index]) ? $descNames[$index] : [];
         $results[$index] = [
             'state' => 'valid',
             'check' => $detailChecks[$index],
-            'record' => [
-                'share_url' => $urls[$index],
-                'share_title' => isset($share['title']) && is_string($share['title']) ? $share['title'] : null,
-                'share_desc' => implode("\r\n", $sortedNames),
-                'share_time' => $fileTime > 0 ? $fileTime : null,
-                'author' => isset($tokens[$index]['data']['author']['nick_name']) && is_string($tokens[$index]['data']['author']['nick_name']) ? $tokens[$index]['data']['author']['nick_name'] : null,
-                'file_entry_count' => isset($share['all_file_num']) ? (int)$share['all_file_num'] : null,
-                'file_count' => isset($share['file_only_num']) ? (int)$share['file_only_num'] : null,
-                'file_size' => isset($share['size']) ? (int)$share['size'] : null,
-                'share_url_type' => isset($tokens[$index]['data']['url_type']) ? (int)$tokens[$index]['data']['url_type'] : null,
-                'share_expired_type' => isset($tokens[$index]['data']['expired_type']) ? (int)$tokens[$index]['data']['expired_type'] : null,
-                'share_status' => isset($share['status']) ? (int)$share['status'] : null,
-                'share_expired_time' => isset($share['expired_at']) ? (int)$share['expired_at'] : null,
-                'share_created_time' => isset($share['created_at']) ? (int)$share['created_at'] : null,
-                'share_updated_time' => isset($share['updated_at']) ? (int)$share['updated_at'] : null,
-                'share_first_file_updated_time' => $firstFileUpdatedTime,
-            ],
+            'record' => build_quark_share_record($urls[$index], $tokens[$index], $detail['data']['share'], $descNamesForIndex),
         ];
     }
     return $results;
