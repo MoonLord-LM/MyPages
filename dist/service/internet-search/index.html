@@ -269,16 +269,21 @@ body { overflow-x: clip; }
     const SEARCH_URL = 'api/search.php';
     const PAGE_SIZE = 20;
 
-    // file_size 单位为字节
+    // file_size 单位为字节，用 BigInt 避免 TB/PB 级数据超出 Number 精度
     function formatSize(value) {
       if (value === null || value === undefined || value === '') return '—';
-      const bytes = Number(value);
-      if (!isFinite(bytes) || bytes < 0) return '—';
-      if (bytes < 1024) return bytes + ' B';
-      const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
-      let size = bytes / 1024, i = 0;
-      while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
-      return size.toFixed(2) + ' ' + units[i];
+      let bytes;
+      try { bytes = BigInt(value); } catch (err) { return '—'; }
+      if (bytes < 0n) return '—';
+      if (bytes < 1024n) return bytes.toString() + ' B';
+      const units = ['KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
+      let size = bytes, fraction = 0n, i = -1;
+      do {
+        fraction = size % 1024n;
+        size /= 1024n;
+        i++;
+      } while (size >= 1024n && i < units.length - 1);
+      return size.toString() + '.' + (fraction * 100n / 1024n).toString().padStart(2, '0') + ' ' + units[i];
     }
 
     const $ = (id) => document.getElementById(id);
@@ -385,7 +390,7 @@ body { overflow-x: clip; }
         const data = await res.json();
         if (currentId !== requestId) return;
         total = Number(data.total) || 0;
-        totalSize = Number(data.total_size) || 0;
+        totalSize = data.total_size;
         items = items.concat((Array.isArray(data.items) ? data.items : []).map(normalize).filter(Boolean));
         showCount();
         render(false);
