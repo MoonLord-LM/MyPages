@@ -84,8 +84,7 @@ function build_quark_html($items, $total, $checkValidCounts) {
         '</style>',
         '</head>',
         '<body>',
-        '<p>总行数：' . (int)$total . '，显示最近 ' . count($items) . ' 条</p>',
-        '<p>状态统计：未验证 ' . $checkValidCounts[0] . '，验证有效 ' . $checkValidCounts[1] . '，验证失效 ' . $checkValidCounts[2] . '</p>',
+        '<p><a href="export.php">全部数据：' . (int)$total . '</a>，<a href="?check_valid=0">未验证 ' . $checkValidCounts[0] . '</a>，<a href="?check_valid=1">验证有效 ' . $checkValidCounts[1] . '</a>，<a href="?check_valid=2">验证失效 ' . $checkValidCounts[2] . '</a>，显示最近 ' . count($items) . ' 条</p>',
         '<nav><a href="?format=json">下载 JSON 格式</a><a href="?format=csv">下载 CSV 格式</a><a href="?format=sql">下载 SQL 格式</a></nav>',
         '<table>',
         '<thead><tr>',
@@ -201,6 +200,15 @@ if (isset($_GET['format'])) {
     }
 }
 
+$checkValid = null;
+if (isset($_GET['check_valid'])) {
+    $checkValid = is_string($_GET['check_valid']) ? $_GET['check_valid'] : '';
+    if (!in_array($checkValid, ['0', '1', '2'], true)) {
+        output_error(400, 'invalid parameter');
+    }
+    $checkValid = (int)$checkValid;
+}
+
 try {
     $db = open_quark_db();
     if ($format !== 'html') {
@@ -214,7 +222,12 @@ try {
             $checkValidCounts[(int)$row['check_valid']] = (int)$row['row_count'];
         }
         $total = array_sum($checkValidCounts);
-        $statement = $db->query('SELECT * FROM quark_share ORDER BY updated_time DESC, id DESC LIMIT 100');
+        if ($checkValid === null) {
+            $statement = $db->query('SELECT * FROM quark_share ORDER BY updated_time DESC, id DESC LIMIT 100');
+        } else {
+            $statement = $db->prepare('SELECT * FROM quark_share WHERE check_valid = :check_valid ORDER BY updated_time DESC, id DESC LIMIT 100');
+            $statement->execute(['check_valid' => $checkValid]);
+        }
         $items = [];
         foreach ($statement->fetchAll() as $row) {
             $items[] = output_quark_row($row);
