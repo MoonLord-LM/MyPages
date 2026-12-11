@@ -17,22 +17,23 @@ function check_quark_batch($db, $rows) {
     }
     $results = validate_quark_urls($urls);
     $validRecords = [];
-    $invalidIds = [];
-    $failedIds = [];
+    $invalidChecks = [];
+    $failedChecks = [];
     foreach ($rows as $index => $row) {
         $result = $results[$index];
         if ($result['state'] === 'valid') {
             $result['record']['id'] = $row['id'];
+            $result['record']['check'] = $result['check'];
             $validRecords[] = $result['record'];
         }
         elseif ($result['state'] === 'invalid') {
-            $invalidIds[] = $row['id'];
+            $invalidChecks[$row['id']] = $result['check'];
         }
         else {
-            $failedIds[] = $row['id'];
+            $failedChecks[$row['id']] = $result['check'];
         }
     }
-    save_quark_records($db, $validRecords, $invalidIds, $failedIds);
+    save_quark_records($db, $validRecords, $invalidChecks, $failedChecks);
 }
 
 function run_quark_check_tasks($db) {
