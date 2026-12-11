@@ -65,19 +65,19 @@ function search_quark_links($db, $query, $mode, $limit, $offset, $startTime) {
     output_json(200, ['query' => $query, 'offset' => $offset, 'limit' => $limit, 'total' => $total, 'total_size' => $totalSize, 'cost_time_ms' => $costTimeMs, 'items' => $items]);
 }
 
-allow_request_method(['GET']);
-
-$query = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
-if (mb_strlen($query) > 100) {
-    output_error(400, 'invalid q parameter');
-}
-$mode = isset($_GET['match_mode']) && is_string($_GET['match_mode']) ? $_GET['match_mode'] : 'ngram';
-if ($mode !== 'like' && $mode !== 'ngram') {
-    output_error(400, 'invalid match_mode parameter');
-}
-$limit = read_int_param('limit', 100, 1, 1000);
-$offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
 try {
+    allow_request_method(['GET']);
+
+    $query = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
+    if (mb_strlen($query) > 100) {
+        output_error(400, 'invalid q parameter');
+    }
+    $mode = isset($_GET['match_mode']) && is_string($_GET['match_mode']) ? $_GET['match_mode'] : 'ngram';
+    if ($mode !== 'like' && $mode !== 'ngram') {
+        output_error(400, 'invalid match_mode parameter');
+    }
+    $limit = read_int_param('limit', 100, 1, 1000);
+    $offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
     search_quark_links(open_quark_db(), $query, $mode, $limit, $offset, $startTime);
 } catch (Throwable $exception) {
     error_log('search failed: ' . $exception->getMessage());
