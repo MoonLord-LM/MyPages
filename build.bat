@@ -1176,10 +1176,10 @@ function buildSitemap() {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) { walk(full); continue; }
             const ext = path.extname(entry.name).toLowerCase();
-            if (ext !== '.html' && ext !== '.php') continue;
+            if (ext !== '.html') continue;
             const rel = path.relative(DIST, full).split(path.sep).join('/');
-            // 特殊路径不列入站点地图：/404.php、/404.html、*/webhook/*
-            if (rel === '404.php' || rel === '404.html') continue;
+            // 特殊路径不列入站点地图：/404.html、*/webhook/*
+            if (rel === '404.html') continue;
             if (/(^|\/)webhook\//.test(rel)) continue;
             // 优先取 pages 源文件的最后提交时间；取不到时回退到产物文件时间
             let mtime = lastmodMap.get(full) || null;
@@ -1246,6 +1246,9 @@ function buildExternalUrlList() {
             const val = (m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : m[3])) || '';
             add(val);
         }
+        // JS 字符串中的完整 URL，例如 fetch('https://example.com/api?q=1')
+        const jsRe = /(['"`])\s*((?:https?:)?\/\/[^'"`\s]+)\s*\1/g;
+        for (const m of html.matchAll(jsRe)) add(m[2]);
     }
 
     function walk(dir) {
@@ -1256,7 +1259,7 @@ function buildExternalUrlList() {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) { walk(full); continue; }
             const ext = path.extname(entry.name).toLowerCase();
-            if (ext !== '.html' && ext !== '.php') continue;
+            if (ext !== '.html' && ext !== '.js' && ext !== '.php') continue;
             collectUrls(fs.readFileSync(full, 'utf8'));
         }
     }
