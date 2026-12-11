@@ -70,7 +70,7 @@ function search_quark_links($db, $query, $valid, $mode, $limit, $offset, $startT
         $items[] = output_quark_row($row);
     }
     $costTimeMs = (int)round((microtime(true) - $startTime) * 1000);
-    output_json(200, ['query' => $query, 'total' => $total, 'limit' => $limit, 'offset' => $offset, 'cost_time_ms' => $costTimeMs, 'items' => $items]);
+    output_json(200, ['query' => $query, 'offset' => $offset, 'limit' => $limit, 'total' => $total, 'cost_time_ms' => $costTimeMs, 'items' => $items]);
 }
 
 allow_request_method(['GET']);
@@ -94,7 +94,7 @@ if (isset($_GET['valid'])) {
         output_error(400, 'invalid valid parameter');
     }
 }
-$mode = isset($_GET['mode']) && is_string($_GET['mode']) ? $_GET['mode'] : 'like';
+$mode = isset($_GET['mode']) && is_string($_GET['mode']) ? $_GET['mode'] : 'ngram';
 if ($mode !== 'like' && $mode !== 'ngram') {
     output_error(400, 'invalid mode parameter');
 }
