@@ -24,7 +24,7 @@ function build_search_condition($query, $valid, $mode) {
     }
     if ($mode === 'ngram') {
         $conditions[] = 'MATCH(share_title, share_desc, share_url) AGAINST(:term IN BOOLEAN MODE)';
-        $params['term'] = '"' . str_replace(['\\', '"'], '', $query) . '"';
+        $params['term'] = '"' . str_replace('"', '', $query) . '"';
     }
     else {
         $escape = " ESCAPE '!'";
