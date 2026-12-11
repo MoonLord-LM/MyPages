@@ -52,36 +52,36 @@ function build_quark_html($items, $total, $checkValidCounts) {
     return implode("\n", $lines) . "\n";
 }
 
-allow_request_method(['GET']);
+try {
+    allow_request_method(['GET']);
 
-$format = 'html';
-if (isset($_GET['download_format'])) {
-    $format = is_string($_GET['download_format']) ? strtolower($_GET['download_format']) : '';
-    if (!in_array($format, ['json', 'min-json', 'csv', 'sql'], true)) {
-        output_error(400, 'invalid download_format parameter');
-    }
-}
-
-if ($format !== 'html') {
-    $path = find_latest_quark_export($format);
-    if ($path === null) {
-        output_error(429, 'export not ready');
-    }
-    header('Content-Type: application/gzip');
-    header('Content-Disposition: attachment; filename="' . basename($path) . '"');
-    header('Content-Length: ' . filesize($path));
-    readfile($path);
-} else {
-    $checkValid = null;
-    if (isset($_GET['check_valid'])) {
-        $checkValid = is_string($_GET['check_valid']) ? $_GET['check_valid'] : '';
-        if (!in_array($checkValid, ['0', '1', '2'], true)) {
-            output_error(400, 'invalid check_valid parameter');
+    $format = 'html';
+    if (isset($_GET['download_format'])) {
+        $format = is_string($_GET['download_format']) ? strtolower($_GET['download_format']) : '';
+        if (!in_array($format, ['json', 'min-json', 'csv', 'sql'], true)) {
+            output_error(400, 'invalid download_format parameter');
         }
-        $checkValid = (int)$checkValid;
     }
 
-    try {
+    if ($format !== 'html') {
+        $path = find_latest_quark_export($format);
+        if ($path === null) {
+            output_error(429, 'export not ready');
+        }
+        header('Content-Type: application/gzip');
+        header('Content-Disposition: attachment; filename="' . basename($path) . '"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
+    } else {
+        $checkValid = null;
+        if (isset($_GET['check_valid'])) {
+            $checkValid = is_string($_GET['check_valid']) ? $_GET['check_valid'] : '';
+            if (!in_array($checkValid, ['0', '1', '2'], true)) {
+                output_error(400, 'invalid check_valid parameter');
+            }
+            $checkValid = (int)$checkValid;
+        }
+
         $db = open_quark_db();
         $checkValidCounts = [0 => 0, 1 => 0, 2 => 0];
         $statement = $db->query('SELECT check_valid, COUNT(*) AS row_count FROM quark_share GROUP BY check_valid');
@@ -101,10 +101,10 @@ if ($format !== 'html') {
         }
         header('Content-Type: text/html; charset=utf-8');
         echo build_quark_html($items, $total, $checkValidCounts);
-    } catch (Throwable $exception) {
-        error_log('export failed: ' . $exception->getMessage());
-        if (!headers_sent()) {
-            output_error(500, 'export failed');
-        }
+    }
+} catch (Throwable $exception) {
+    error_log('export failed: ' . $exception->getMessage());
+    if (!headers_sent()) {
+        output_error(500, 'export failed');
     }
 }
