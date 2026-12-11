@@ -20,10 +20,14 @@ function output_quark_gzip($filename, $writer) {
         throw $exception;
     }
     gzclose($handle);
+    $reader = fopen($path, 'rb');
+    if ($reader === false) {
+        unlink($path);
+        output_error(500, 'temp file unreadable');
+    }
     header('Content-Type: application/gzip');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Content-Length: ' . filesize($path));
-    $reader = fopen($path, 'rb');
     while (!feof($reader)) {
         echo fread($reader, 1048576);
     }
