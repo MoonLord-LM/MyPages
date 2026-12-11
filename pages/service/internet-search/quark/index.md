@@ -1,6 +1,6 @@
 # 夸克网盘相关服务
 
-## 夸克分享链接收录与搜索
+## 夸克分享链接的收录和搜索
 
 公共组件源代码：[common.php ](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/internet-search/quark/common.php)  
 
