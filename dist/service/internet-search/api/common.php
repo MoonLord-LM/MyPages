@@ -9,6 +9,8 @@ const LOCAL_CONFIG_FILE = '/var/www/config/local.json';
 const QUARK_DB_NAME = 'moonlord_cc';
 const QUARK_API = 'https://drive-h.quark.cn/1/clouddrive/share/sharepage';
 const QUARK_API_CONCURRENCY = 100;
+const QUARK_DATA_DIR = '/var/www/deploy/MoonLord-LM/quark';
+const QUARK_EXPORT_KEEP_COUNT = 3;
 
 date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
@@ -293,6 +295,158 @@ function output_quark_row($row, $keep_raw_time = false) {
         'created_time' => $row['created_time'],
         'updated_time' => $row['updated_time'],
     ];
+}
+
+function query_quark_share_rows($db) {
+    return $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+}
+
+function write_quark_export_gzip($path, $writer) {
+    $handle = gzopen($path, 'wb9');
+    if ($handle === false) {
+        @unlink($path);
+        throw new RuntimeException('gzip unavailable');
+    }
+    try {
+        $writer($handle);
+    } catch (Throwable $exception) {
+        gzclose($handle);
+        @unlink($path);
+        throw $exception;
+    }
+    gzclose($handle);
+}
+
+function write_quark_json_data($handle, $db) {
+    $statement = query_quark_share_rows($db);
+    $count = 0;
+    while ($row = $statement->fetch()) {
+        $json = json_encode(output_quark_row($row), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        fwrite($handle, ($count === 0 ? "[\n" : ",\n") . '    ' . str_replace("\n", "\n    ", $json));
+        $count++;
+    }
+    fwrite($handle, $count === 0 ? "[]\n" : "\n]\n");
+}
+
+function write_quark_csv_data($handle, $db) {
+    fwrite($handle, "\xEF\xBB\xBF");
+    fputcsv($handle, QUARK_EXPORT_COLUMNS);
+    $statement = query_quark_share_rows($db);
+    while ($row = $statement->fetch()) {
+        $item = output_quark_row($row);
+        $values = [];
+        foreach (QUARK_EXPORT_COLUMNS as $column) {
+            $values[] = $item[$column] === null ? '' : (string)$item[$column];
+        }
+        fputcsv($handle, $values);
+    }
+}
+
+function sql_literal($db, $value) {
+    if ($value === null) {
+        return 'NULL';
+    }
+    if (is_int($value)) {
+        return (string)$value;
+    }
+    $quoted = $db->quote((string)$value);
+    if ($quoted === false) {
+        throw new RuntimeException('sql quote failed');
+    }
+    return $quoted;
+}
+
+function build_quark_sql_head($db) {
+    $statement = $db->query('SHOW CREATE TABLE quark_share');
+    $definition = $statement->fetch(PDO::FETCH_NUM);
+    $statement->closeCursor();
+    if (!is_array($definition) || !isset($definition[1]) || !is_string($definition[1])) {
+        throw new RuntimeException('table schema invalid');
+    }
+    $create_table = preg_replace('/^CREATE TABLE\s+/i', 'CREATE TABLE IF NOT EXISTS ', $definition[1], 1);
+    $lines = [
+        'SET NAMES utf8mb4;',
+        '',
+        'CREATE DATABASE IF NOT EXISTS `' . QUARK_DB_NAME . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
+        'USE `' . QUARK_DB_NAME . '`;',
+        '',
+        rtrim($create_table, "; \t\n\r\0\x0B") . ';',
+        '',
+    ];
+    return implode("\n", $lines) . "\n";
+}
+
+function write_quark_sql_data($handle, $db) {
+    fwrite($handle, build_quark_sql_head($db));
+    $columns = [];
+    foreach (QUARK_EXPORT_COLUMNS as $column) {
+        $columns[] = '`' . $column . '`';
+    }
+    $column_list = implode(', ', $columns);
+    $statement = query_quark_share_rows($db);
+    while ($row = $statement->fetch()) {
+        $item = output_quark_row($row, true);
+        $values = [];
+        foreach (QUARK_EXPORT_COLUMNS as $column) {
+            $values[] = sql_literal($db, $item[$column]);
+        }
+        fwrite($handle, 'INSERT IGNORE INTO `quark_share` (' . $column_list . ') VALUES (' . implode(', ', $values) . ');' . "\n");
+    }
+}
+
+function quark_export_files($format) {
+    $files = glob(QUARK_DATA_DIR . '/data-*.' . $format . '.gz');
+    return $files === false ? [] : $files;
+}
+
+function find_latest_quark_export($format) {
+    $files = quark_export_files($format);
+    if (count($files) === 0) {
+        return null;
+    }
+    rsort($files, SORT_STRING);
+    return $files[0];
+}
+
+function publish_quark_exports($db) {
+    if (!is_dir(QUARK_DATA_DIR) && !mkdir(QUARK_DATA_DIR, 0755, true)) {
+        throw new RuntimeException('export dir unavailable');
+    }
+    $db->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+    $timestamp = date('YmdHis');
+    $writers = [
+        'json' => function ($handle) use ($db) { write_quark_json_data($handle, $db); },
+        'csv' => function ($handle) use ($db) { write_quark_csv_data($handle, $db); },
+        'sql' => function ($handle) use ($db) { write_quark_sql_data($handle, $db); },
+    ];
+    foreach ($writers as $format => $writer) {
+        $tempPath = tempnam('/var/tmp', 'quark_export_');
+        if ($tempPath === false || strpos($tempPath, '/var/tmp/') !== 0) {
+            throw new RuntimeException('temp file unavailable');
+        }
+        write_quark_export_gzip($tempPath, $writer);
+        $stagingPath = QUARK_DATA_DIR . '/data-' . $timestamp . '.' . $format . '.gz.tmp';
+        if (!@rename($tempPath, $stagingPath)) {
+            if (!@copy($tempPath, $stagingPath)) {
+                @unlink($tempPath);
+                @unlink($stagingPath);
+                throw new RuntimeException('export publish failed');
+            }
+            @unlink($tempPath);
+        }
+        $targetPath = QUARK_DATA_DIR . '/data-' . $timestamp . '.' . $format . '.gz';
+        if (!rename($stagingPath, $targetPath)) {
+            @unlink($stagingPath);
+            throw new RuntimeException('export publish failed');
+        }
+    }
+    foreach (array_keys($writers) as $format) {
+        $files = quark_export_files($format);
+        rsort($files, SORT_STRING);
+        foreach (array_slice($files, QUARK_EXPORT_KEEP_COUNT) as $path) {
+            @unlink($path);
+        }
+    }
 }
 
 function read_quark_urls() {
@@ -581,7 +735,7 @@ function validate_quark_urls($urls) {
     $descNames = [];
     $pageRequests = [];
     foreach ($details as $index => $detail) {
-        $rootList = isset($detail['data']['list']) ? $detail['data']['list'] : [];
+        $rootList = isset($detail['data']['list']) && is_array($detail['data']['list']) ? $detail['data']['list'] : [];
         foreach ($rootList as $rootPosition => $root) {
             if (!is_array($root) || empty($root['dir']) || !isset($root['fid'])) {
                 continue;

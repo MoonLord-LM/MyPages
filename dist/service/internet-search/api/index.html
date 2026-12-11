@@ -310,7 +310,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/data.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/data.php</a></td>
-<td>触发链接有效性检查<br>触发后，在后台异步单线程执行任务</td>
+<td>触发链接有效性检查<br>触发后，在后台异步单线程执行任务<br>检查完成后，生成全量完整数据的 gzip 压缩包（json、csv、sql）</td>
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/search.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/search.php</a></td>
@@ -318,7 +318,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/export.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/export.php</a></td>
-<td>查看或导出数据<br>默认只查看数据统计，以及最近更新的 20 条数据<br><br>可选参数：<br><code>check_valid</code> 按有效性过滤（0=未验证、1=验证有效、2=验证失效）<br><code>download_format</code> 按指定的格式，下载完整数据的 gzip 压缩包（json、csv、sql）<br></td>
+<td>查看或导出数据<br>默认只查看数据统计，以及最近更新的 20 条数据<br><br>可选参数：<br><code>check_valid</code> 查看时按有效性过滤（0=未验证、1=验证有效、2=验证失效）<br><code>download_format</code> 按指定的格式，下载全量完整数据的 gzip 压缩包（json、csv、sql），忽略 <code>check_valid</code><br></td>
 </tr>
 </tbody>
 </table>
