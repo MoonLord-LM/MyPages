@@ -77,16 +77,14 @@ function open_quark_db() {
     }
     try {
         $db = new PDO($dsn, $config['username'], $config['password'], $options);
-        $statement = $db->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = :db_name AND TABLE_NAME = :table_name LIMIT 1');
-        $statement->execute(['db_name' => QUARK_DB_NAME, 'table_name' => 'quark_share']);
-        $needsBootstrap = $statement->fetchColumn() === false;
-        if ($needsBootstrap) {
+        try {
+            $db->query('SELECT 1 FROM `' . QUARK_DB_NAME . '`.`quark_share` LIMIT 0')->closeCursor();
+        } catch (PDOException $exception) {
             $db->exec('CREATE DATABASE IF NOT EXISTS `' . QUARK_DB_NAME . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-        }
-        $db->exec('USE `' . QUARK_DB_NAME . '`');
-        if ($needsBootstrap) {
+            $db->exec('USE `' . QUARK_DB_NAME . '`');
             $db->exec(CREATE_QUARK_SHARE_TABLE);
         }
+        $db->exec('USE `' . QUARK_DB_NAME . '`');
     } catch (Throwable $exception) {
         error_log('database unavailable: ' . $exception->getMessage());
         output_error(500, 'database unavailable');
@@ -121,11 +119,11 @@ CREATE TABLE IF NOT EXISTS quark_share (
     updated_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) COMMENT '记录更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_quark_share_url (share_url),
-    KEY idx_quark_share_order (share_time DESC, share_url ASC),
-    KEY idx_quark_share_valid_time (check_valid, share_time DESC, share_url ASC),
+    KEY idx_quark_share_valid_time_url (check_valid, share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_id (check_valid, id),
+    KEY idx_quark_share_valid_size (check_valid, file_size),
     KEY idx_quark_share_valid_check_time (check_valid, check_time),
-    KEY idx_quark_share_updated_time (updated_time DESC, id DESC),
+    KEY idx_quark_share_updated_time_id (updated_time DESC, id DESC),
     FULLTEXT KEY idx_quark_share_title_desc_url (share_title, share_desc, share_url) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='夸克分享链接表';
 SQL;

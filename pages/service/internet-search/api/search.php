@@ -39,9 +39,8 @@ function build_search_condition($query, $mode) {
 
 function search_quark_links($db, $query, $mode, $limit, $offset, $startTime) {
     list($condition, $params) = build_search_condition($query, $mode);
-    $index_hint = $mode === 'ngram' && $query !== '' ? ' FORCE INDEX (idx_quark_share_title_desc_url)' : '';
     $where = $condition === '' ? '' : ' WHERE ' . $condition;
-    $summary_statement = $db->prepare('SELECT COUNT(*) AS row_count, COALESCE(SUM(file_size), 0) AS size_sum FROM quark_share' . $index_hint . $where);
+    $summary_statement = $db->prepare('SELECT COUNT(*) AS row_count, COALESCE(SUM(file_size), 0) AS size_sum FROM quark_share' . $where);
     foreach ($params as $name => $value) {
         $summary_statement->bindValue(':' . $name, $value, PDO::PARAM_STR);
     }
@@ -50,7 +49,7 @@ function search_quark_links($db, $query, $mode, $limit, $offset, $startTime) {
     $total = (int)$summary['row_count'];
     $totalSize = (string)$summary['size_sum'];
 
-    $statement = $db->prepare('SELECT * FROM quark_share' . $index_hint . $where . ' ORDER BY share_time DESC, share_url ASC LIMIT :limit OFFSET :offset');
+    $statement = $db->prepare('SELECT * FROM quark_share' . $where . ' ORDER BY share_time DESC, share_url ASC LIMIT :limit OFFSET :offset');
     foreach ($params as $name => $value) {
         $statement->bindValue(':' . $name, $value, PDO::PARAM_STR);
     }

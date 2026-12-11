@@ -178,7 +178,7 @@
       const slice = items.slice(visible, visible + PAGE_SIZE);
       listEl.insertAdjacentHTML('beforeend', slice.map(itemHtml).join(''));
       visible += slice.length;
-      moreEl.classList.toggle('hide', visible >= total);
+      moreEl.classList.toggle('hide', visible >= items.length && items.length >= total);
     }
 
     function showCount() {
@@ -195,7 +195,9 @@
       terms = q.toLowerCase().split(/\s+/).filter(Boolean);
       setStatus(offset === 0 ? '正在加载数据…' : '正在加载…');
       try {
-        const params = new URLSearchParams({ q, limit: PAGE_SIZE, offset });
+        // 接口默认一次返回 100 条, 前端按 20 条分批渲染, 缓存耗尽才继续请求
+        const params = new URLSearchParams({ q });
+        if (offset > 0) { params.set('offset', offset); }
         const res = await fetch(SEARCH_URL + '?' + params.toString());
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
@@ -220,7 +222,10 @@
     inputEl.addEventListener('input', runSearch);
     inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
     btnEl.addEventListener('click', runSearch);
-    moreEl.addEventListener('click', () => requestPage(items.length, false));
+    moreEl.addEventListener('click', () => {
+      if (visible < items.length) { render(false); }
+      else { requestPage(items.length, false); }
+    });
     requestPage(0, true);
   })();
   </script>
