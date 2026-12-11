@@ -22,28 +22,19 @@ function build_search_condition($query, $valid, $mode) {
         $conditions[] = 'check_valid = :check_valid';
         $params['check_valid'] = $valid;
     }
-    $terms = preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY);
     if ($mode === 'ngram') {
-        foreach ($terms as $index => $term) {
-            $conditions[] = 'MATCH(share_title, share_desc, share_url) AGAINST(:term_' . $index . ' IN BOOLEAN MODE)';
-            $params['term_' . $index] = '"' . str_replace(['\\', '"'], '', $term) . '"';
-        }
+        $conditions[] = 'MATCH(share_title, share_desc, share_url) AGAINST(:term IN BOOLEAN MODE)';
+        $params['term'] = '"' . str_replace(['\\', '"'], '', $query) . '"';
     }
     else {
         $escape = " ESCAPE '!'";
-        foreach ($terms as $index => $term) {
-            $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term) . '%';
-            $clause = '(share_title LIKE :term_' . $index . '_title' . $escape .
-                      ' OR share_desc LIKE :term_' . $index . '_desc' . $escape .
-                      ' OR share_url LIKE :term_' . $index . '_url' . $escape . ')';
-            $conditions[] = $clause;
-            $params['term_' . $index . '_title'] = $value;
-            $params['term_' . $index . '_desc'] = $value;
-            $params['term_' . $index . '_url'] = $value;
-        }
-    }
-    if (count($conditions) === 0) {
-        $conditions[] = '1 = 1';
+        $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query) . '%';
+        $conditions[] = '(share_title LIKE :term_title' . $escape .
+                        ' OR share_desc LIKE :term_desc' . $escape .
+                        ' OR share_url LIKE :term_url' . $escape . ')';
+        $params['term_title'] = $value;
+        $params['term_desc'] = $value;
+        $params['term_url'] = $value;
     }
     return [implode(' AND ', $conditions), $params];
 }
