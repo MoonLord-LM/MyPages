@@ -68,7 +68,7 @@
              autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
       <button class="btn" id="searchBtn" type="button">搜索</button>
     </div>
-    <p class="status" id="status">正在加载数据…</p>
+    <p class="status" id="status">请输入关键词</p>
     <div id="results"></div>
     <button class="more hide" id="more" type="button">加载更多</button>
   </main>
@@ -77,12 +77,8 @@
   (function () {
     'use strict';
 
-    const LIST_URL = 'https://cloudflare.moonlord.cc/static/list.json';
-    const DATA_PREFIX = '/static/search/pan-quark-cn-';
+    const SEARCH_URL = 'api/search.php';
     const PAGE_SIZE = 20;
-
-    // 搜索字段的优先级：命中越靠前的字段，结果排得越前
-    const SEARCH_FIELDS = ['title', 'desc', 'url', 'time', 'size', 'count'];
 
     // file_size 单位为字节
     function formatSize(value) {
@@ -100,8 +96,7 @@
     const inputEl = $('keyword'), btnEl = $('searchBtn'), statusEl = $('status');
     const listEl = $('results'), moreEl = $('more');
 
-    let items = [], shown = [], terms = [], visible = 0, timer = null, loadPromise = null;
-    let totalBytes = 0;
+    let items = [], total = 0, visible = 0, terms = [], timer = null, requestId = 0;
 
     function escapeHtml(s) {
       return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -126,58 +121,21 @@
       statusEl.className = 'status' + (isErr ? ' err' : '');
     }
 
-    // gzip 解压使用浏览器原生 DecompressionStream
-    async function ungzipJson(buffer) {
-      if (typeof DecompressionStream === 'undefined') throw new Error('浏览器不支持 gzip 解压');
-      const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const raw = await new Response(stream).arrayBuffer();
-      return JSON.parse(new TextDecoder('utf-8').decode(raw).replace(/^\uFEFF/, ''));
-    }
-
-    function findArray(value, depth) {
-      if (Array.isArray(value)) return value;
-      if (!depth || !value || typeof value !== 'object') return null;
-      for (const key of Object.keys(value)) {
-        const found = findArray(value[key], depth - 1);
-        if (found) return found;
-      }
-      return null;
-    }
-
-    // 兼容数组、对象包裹数组、以及「名称 -> 内容」映射这几种常见导出格式
-    function toRecords(data) {
-      if (Array.isArray(data)) return data;
-      if (!data || typeof data !== 'object') return [];
-      for (const key of ['data', 'list', 'items', 'rows', 'records', 'results', 'resources', '列表', '数据']) {
-        if (Array.isArray(data[key])) return data[key];
-      }
-      const nested = findArray(data, 2);
-      if (nested) return nested;
-      return Object.keys(data).map((key) => ({ name: key, value: data[key] }));
-    }
-
     function str(value) {
       return value === null || value === undefined ? '' : String(value).trim();
     }
 
-    // 站点数据每条含 url / title / time / file_count / file_size，部分含 desc
+    // search.php 返回原始字段，映射为页面展示所需的结构
     function normalize(record) {
       if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-      const time = str(record.time) || '—';
-      const fileSizeBytes = Number(record.file_size) || 0;
-      const item = {
-        title: str(record.title) || '（无标题）',
-        desc: str(record.desc),
-        url: str(record.url),
-        time,
+      return {
+        title: str(record.share_title) || '（无标题）',
+        desc: str(record.share_desc),
+        url: str(record.share_url),
+        time: str(record.share_time) || '—',
         count: str(record.file_count) || '—',
-        size: formatSize(record.file_size),
-        fileSizeBytes,
-        sortKey: /^\d{4}-\d{2}-\d{2}/.test(time) ? time : ''
+        size: formatSize(record.file_size)
       };
-      // 只保存页面上实际显示的文本，各字段独立匹配，不再拼成一整串
-      item.fields = SEARCH_FIELDS.map((key) => item[key].toLowerCase());
-      return item;
     }
 
     // 搜索仍匹配完整 desc，但只展示命中的那些行，避免长描述占满卡片
@@ -212,105 +170,48 @@
 
     function render(reset) {
       if (reset) { listEl.innerHTML = ''; visible = 0; }
-      const slice = shown.slice(visible, visible + PAGE_SIZE);
+      const slice = items.slice(visible, visible + PAGE_SIZE);
       listEl.insertAdjacentHTML('beforeend', slice.map(itemHtml).join(''));
       visible += slice.length;
-      moreEl.classList.toggle('hide', visible >= shown.length);
+      moreEl.classList.toggle('hide', visible >= total);
     }
 
-    // 每个关键词都要在某个字段里命中；取命中的最高优先级字段作为分组
-    function matchRank(item) {
-      let rank = -1;
-      for (const t of terms) {
-        const hit = item.fields.findIndex((field) => field.includes(t));
-        if (hit < 0) return -1;
-        if (rank < 0 || hit < rank) rank = hit;
-      }
-      return rank;
-    }
-
-    function search() {
+    async function requestPage(offset, reset) {
       const q = inputEl.value.trim();
-      terms = q ? q.toLowerCase().split(/\s+/).filter(Boolean) : [];
-      if (!terms.length) {
-        shown = items;
-      } else {
-        const groups = SEARCH_FIELDS.map(() => []);
-        for (const item of items) {
-          const rank = matchRank(item);
-          if (rank >= 0) groups[rank].push(item);
-        }
-        shown = groups.flat();
+      const currentId = ++requestId;
+      if (reset) { items = []; total = 0; visible = 0; listEl.innerHTML = ''; moreEl.classList.add('hide'); }
+      if (q.length > 100) { setStatus('关键词过长', true); return; }
+      terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!terms.length) { setStatus('请输入关键词'); return; }
+      setStatus(offset === 0 ? '正在搜索…' : '正在加载…');
+      try {
+        const params = new URLSearchParams({ q, limit: PAGE_SIZE, offset });
+        const res = await fetch(SEARCH_URL + '?' + params.toString());
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (currentId !== requestId) return;
+        total = Number(data.total) || 0;
+        items = items.concat((Array.isArray(data.items) ? data.items : []).map(normalize).filter(Boolean));
+        if (!items.length) setStatus('未找到结果');
+        else setStatus('共 ' + total + ' 条结果');
+        render(false);
+      } catch (err) {
+        if (currentId !== requestId) return;
+        console.error(err);
+        setStatus('搜索失败', true);
       }
-      if (!items.length) setStatus('暂无数据');
-      else if (!shown.length) setStatus('未找到结果');
-      else setStatus(terms.length ? '共 ' + shown.length + ' 条结果' : '已收录 ' + items.length + ' 条资源，总文件大小 ' + formatSize(totalBytes));
-      render(true);
     }
 
     function runSearch() {
       clearTimeout(timer);
-      if (items.length) search();
+      timer = setTimeout(() => { requestPage(0, true); }, 180);
     }
 
-    // 流式下载，按 Content-Length 计算百分比；拿不到长度时退化为一次性读取
-    async function fetchWithProgress(url, onProgress) {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const total = Number(res.headers.get('Content-Length')) || 0;
-      if (!total || !res.body) return res.arrayBuffer();
-      const reader = res.body.getReader();
-      const chunks = [];
-      let received = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.length;
-        onProgress(received, total);
-      }
-      const buffer = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.length; }
-      return buffer;
-    }
-
-    // 文件名按字符串倒序，取排在最前的一条
-    async function latestDataUrl() {
-      const res = await fetch(LIST_URL);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const list = await res.json();
-      const files = (Array.isArray(list) ? list : []).filter((entry) => entry &&
-        typeof entry.file === 'string' && entry.file.startsWith(DATA_PREFIX) &&
-        entry.file.endsWith('.gz') && Array.isArray(entry.url) && entry.url[0]
-      ).sort((a, b) => (a.file < b.file ? 1 : a.file > b.file ? -1 : 0));
-      if (!files.length) throw new Error('未找到数据文件');
-      return files[0].url[0];
-    }
-
-    function load() {
-      if (!loadPromise) {
-        loadPromise = latestDataUrl()
-          .then((url) => fetchWithProgress(url, (done, total) => {
-            if (done < total) setStatus('正在加载数据… ' + (done / total * 100).toFixed(1) + '%');
-          }))
-          .then(ungzipJson)
-          .then((data) => {
-            items = toRecords(data).map(normalize).filter(Boolean)
-              .sort((a, b) => (a.sortKey < b.sortKey ? 1 : a.sortKey > b.sortKey ? -1 : 0));
-            totalBytes = items.reduce((sum, it) => sum + it.fileSizeBytes, 0);
-            search();
-          })
-          .catch((err) => { console.error(err); setStatus('数据加载失败', true); });
-      }
-      return loadPromise;
-    }
-
-    inputEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runSearch, 180); });
+    inputEl.addEventListener('input', runSearch);
     inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
     btnEl.addEventListener('click', runSearch);
-    moreEl.addEventListener('click', () => render(false));
-    load();
+    moreEl.addEventListener('click', () => requestPage(items.length, false));
+    setStatus('请输入关键词');
   })();
   </script>
 </body>
