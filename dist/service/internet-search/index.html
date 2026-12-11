@@ -257,7 +257,7 @@ body { overflow-x: clip; }
              autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
       <button class="btn" id="searchBtn" type="button">搜索</button>
     </div>
-    <p class="status" id="status">请输入关键词</p>
+    <p class="status" id="status">正在加载数据…</p>
     <div id="results"></div>
     <button class="more hide" id="more" type="button">加载更多</button>
   </main>
@@ -285,7 +285,7 @@ body { overflow-x: clip; }
     const inputEl = $('keyword'), btnEl = $('searchBtn'), statusEl = $('status');
     const listEl = $('results'), moreEl = $('more');
 
-    let items = [], total = 0, visible = 0, terms = [], timer = null, requestId = 0;
+    let items = [], total = 0, totalSize = 0, visible = 0, terms = [], timer = null, requestId = 0;
 
     function escapeHtml(s) {
       return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -365,14 +365,19 @@ body { overflow-x: clip; }
       moreEl.classList.toggle('hide', visible >= total);
     }
 
+    function showCount() {
+      if (!total) { setStatus('未找到结果'); return; }
+      const label = terms.length ? '共 ' + total + ' 条结果' : '已收录 ' + total + ' 条资源';
+      setStatus(label + '，总文件大小 ' + formatSize(totalSize));
+    }
+
     async function requestPage(offset, reset) {
       const q = inputEl.value.trim();
       const currentId = ++requestId;
-      if (reset) { items = []; total = 0; visible = 0; listEl.innerHTML = ''; moreEl.classList.add('hide'); }
+      if (reset) { items = []; total = 0; totalSize = 0; visible = 0; listEl.innerHTML = ''; moreEl.classList.add('hide'); }
       if (q.length > 100) { setStatus('关键词过长', true); return; }
       terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-      if (!terms.length) { setStatus('请输入关键词'); return; }
-      setStatus(offset === 0 ? '正在搜索…' : '正在加载…');
+      setStatus(offset === 0 ? '正在加载数据…' : '正在加载…');
       try {
         const params = new URLSearchParams({ q, limit: PAGE_SIZE, offset });
         const res = await fetch(SEARCH_URL + '?' + params.toString());
@@ -380,14 +385,14 @@ body { overflow-x: clip; }
         const data = await res.json();
         if (currentId !== requestId) return;
         total = Number(data.total) || 0;
+        totalSize = Number(data.total_size) || 0;
         items = items.concat((Array.isArray(data.items) ? data.items : []).map(normalize).filter(Boolean));
-        if (!items.length) setStatus('未找到结果');
-        else setStatus('共 ' + total + ' 条结果');
+        showCount();
         render(false);
       } catch (err) {
         if (currentId !== requestId) return;
         console.error(err);
-        setStatus('搜索失败', true);
+        setStatus('加载失败', true);
       }
     }
 
@@ -400,7 +405,7 @@ body { overflow-x: clip; }
     inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
     btnEl.addEventListener('click', runSearch);
     moreEl.addEventListener('click', () => requestPage(items.length, false));
-    setStatus('请输入关键词');
+    requestPage(0, true);
   })();
   </script>
 <!-- Cloudflare Web Analytics -->
