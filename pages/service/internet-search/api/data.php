@@ -58,11 +58,16 @@ allow_request_method(['GET']);
 
 $lockDir = dirname(RUN_LOCK);
 if (!is_dir($lockDir) && !mkdir($lockDir, 0755, true)) {
+    error_log('cannot create lock dir');
     output_error(500, 'cannot create lock dir');
 }
 
 $lock = fopen(RUN_LOCK, 'c');
-if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+if ($lock === false) {
+    error_log('cannot open run lock');
+    output_error(500, 'cannot open run lock');
+}
+if (!flock($lock, LOCK_EX | LOCK_NB)) {
     output_json(200, ['message' => 'locked, skip']);
 }
 
@@ -82,5 +87,9 @@ if (function_exists('fastcgi_finish_request')) {
 }
 set_time_limit(0);
 
-run_quark_check_tasks($db);
-publish_quark_exports($db);
+try {
+    run_quark_check_tasks($db);
+    publish_quark_exports($db);
+} catch (Throwable $exception) {
+    error_log('quark check task failed: ' . $exception->getMessage());
+}

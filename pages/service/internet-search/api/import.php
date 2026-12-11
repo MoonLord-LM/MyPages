@@ -17,6 +17,7 @@ function import_quark_urls($db, $urls) {
             $inserted += $statement->rowCount();
         }
     } catch (Throwable $exception) {
+        error_log('import failed: ' . $exception->getMessage());
         output_error(500, 'import failed');
     }
     return [
