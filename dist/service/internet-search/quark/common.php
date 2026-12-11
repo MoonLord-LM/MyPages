@@ -82,8 +82,11 @@ const CREATE_QUARK_SHARE_TABLE = <<<'SQL'
 CREATE TABLE IF NOT EXISTS quark_share (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     share_url VARCHAR(64) NOT NULL COMMENT '分享链接',
-    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0 未验证, 1 有效, 2 失效',
-    check_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查时间, 毫秒时间戳',
+    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0=未验证, 1=有效, 2=失效',
+    check_status INT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的状态码: 取 token 接口 status 字段',
+    check_code INT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的业务码: 取 token 接口 code 字段',
+    check_message VARCHAR(255) NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的提示信息: 取 token 接口 message 字段',
+    check_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的时间, 毫秒时间戳',
     share_title VARCHAR(255) NULL DEFAULT NULL COMMENT '分享标题: 取 detail 接口 data.share.title 字段',
     share_desc TEXT NULL COMMENT '分享描述: 取 detail 接口 data.list 中顶层文件夹的下一层子文件夹的 file_name 字段, 去重排序后, 用换行符拼接',
     share_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享时间, 毫秒时间戳: 取 detail 接口 data.share.first_file.updated_at 字段, 值为 0 时取 data.share.created_at 字段',
@@ -91,7 +94,9 @@ CREATE TABLE IF NOT EXISTS quark_share (
     file_entry_count BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '文件条目数, 含文件夹: 取 detail 接口 data.share.all_file_num 字段',
     file_count BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '文件数量, 不含文件夹: 取 detail 接口 data.share.file_only_num 字段',
     file_size BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '文件总大小, 单位字节: 取 detail 接口 data.share.size 字段',
-    share_status BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享状态, 1 正常, 3 失效: 取 detail 接口 data.share.status 字段',
+    share_url_type TINYINT UNSIGNED NULL DEFAULT NULL COMMENT '链接类型: 1=公开, 2=私密: 取 token 接口 data.url_type 字段',
+    share_expired_type TINYINT UNSIGNED NULL DEFAULT NULL COMMENT '有效期类型, 1=永久, 2=1天, 3=7天, 4=30天, 5=60天, 6=100天, 7=180天: 取 token 接口 data.expired_type 字段',
+    share_status BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享状态, 1=正常, 3=失效: 取 detail 接口 data.share.status 字段',
     share_expired_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享到期时间, 毫秒时间戳: 取 detail 接口 data.share.expired_at 字段',
     share_created_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享创建时间, 毫秒时间戳: 取 detail 接口 data.share.created_at 字段',
     share_updated_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享更新时间, 毫秒时间戳: 取 detail 接口 data.share.updated_at 字段',
@@ -111,6 +116,9 @@ SQL;
 const UPDATE_QUARK_VALID_LINK = <<<'SQL'
 UPDATE quark_share
 SET check_valid = 1,
+    check_status = :check_status,
+    check_code = :check_code,
+    check_message = :check_message,
     check_time = :check_time,
     share_title = :share_title,
     share_desc = :share_desc,
@@ -119,6 +127,8 @@ SET check_valid = 1,
     file_entry_count = :file_entry_count,
     file_count = :file_count,
     file_size = :file_size,
+    share_url_type = :share_url_type,
+    share_expired_type = :share_expired_type,
     share_status = :share_status,
     share_expired_time = :share_expired_time,
     share_created_time = :share_created_time,
@@ -130,6 +140,9 @@ SQL;
 const UPDATE_QUARK_INVALID_LINK = <<<'SQL'
 UPDATE quark_share
 SET check_valid = 2,
+    check_status = :check_status,
+    check_code = :check_code,
+    check_message = :check_message,
     check_time = :check_time
 WHERE id = :id AND check_valid <= 2
 SQL;
@@ -137,11 +150,14 @@ SQL;
 const UPDATE_QUARK_FAILED_LINK = <<<'SQL'
 UPDATE quark_share
 SET check_valid = 0,
+    check_status = :check_status,
+    check_code = :check_code,
+    check_message = :check_message,
     check_time = :check_time
 WHERE id = :id AND check_valid <= 0
 SQL;
 
-function save_quark_records($db, $valid_records, $invalid_ids, $failed_ids) {
+function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks) {
     $valid_statement = $db->prepare(UPDATE_QUARK_VALID_LINK);
     $invalid_statement = $db->prepare(UPDATE_QUARK_INVALID_LINK);
     $failed_statement = $db->prepare(UPDATE_QUARK_FAILED_LINK);
@@ -149,7 +165,7 @@ function save_quark_records($db, $valid_records, $invalid_ids, $failed_ids) {
     $db->beginTransaction();
     try {
         foreach ($valid_records as $record) {
-            $valid_statement->execute([
+            $valid_statement->execute(array_merge([
                 'id' => $record['id'],
                 'check_time' => $check_time,
                 'share_title' => $record['share_title'],
@@ -159,18 +175,20 @@ function save_quark_records($db, $valid_records, $invalid_ids, $failed_ids) {
                 'file_entry_count' => $record['file_entry_count'],
                 'file_count' => $record['file_count'],
                 'file_size' => $record['file_size'],
+                'share_url_type' => $record['share_url_type'],
+                'share_expired_type' => $record['share_expired_type'],
                 'share_status' => $record['share_status'],
                 'share_expired_time' => $record['share_expired_time'],
                 'share_created_time' => $record['share_created_time'],
                 'share_updated_time' => $record['share_updated_time'],
                 'share_first_file_updated_time' => $record['share_first_file_updated_time'],
-            ]);
+            ], $record['check']));
         }
-        foreach ($invalid_ids as $id) {
-            $invalid_statement->execute(['id' => $id, 'check_time' => $check_time]);
+        foreach ($invalid_checks as $id => $check) {
+            $invalid_statement->execute(array_merge(['id' => $id, 'check_time' => $check_time], $check));
         }
-        foreach ($failed_ids as $id) {
-            $failed_statement->execute(['id' => $id, 'check_time' => $check_time]);
+        foreach ($failed_checks as $id => $check) {
+            $failed_statement->execute(array_merge(['id' => $id, 'check_time' => $check_time], $check));
         }
         $db->commit();
     } catch (Throwable $exception) {
@@ -194,6 +212,9 @@ function output_quark_row($row, $keep_raw_time = false) {
         'id' => (int)$row['id'],
         'share_url' => $row['share_url'],
         'check_valid' => (int)$row['check_valid'],
+        'check_status' => $row['check_status'] === null ? null : (int)$row['check_status'],
+        'check_code' => $row['check_code'] === null ? null : (int)$row['check_code'],
+        'check_message' => $row['check_message'],
         'check_time' => format_date_time($row['check_time'], $keep_raw_time),
         'share_title' => $row['share_title'],
         'share_desc' => $row['share_desc'],
@@ -202,6 +223,8 @@ function output_quark_row($row, $keep_raw_time = false) {
         'file_entry_count' => $row['file_entry_count'] === null ? null : (int)$row['file_entry_count'],
         'file_count' => $row['file_count'] === null ? null : (int)$row['file_count'],
         'file_size' => $row['file_size'] === null ? null : (int)$row['file_size'],
+        'share_url_type' => $row['share_url_type'] === null ? null : (int)$row['share_url_type'],
+        'share_expired_type' => $row['share_expired_type'] === null ? null : (int)$row['share_expired_type'],
         'share_status' => $row['share_status'] === null ? null : (int)$row['share_status'],
         'share_expired_time' => format_date_time($row['share_expired_time'], $keep_raw_time),
         'share_created_time' => format_date_time($row['share_created_time'], $keep_raw_time),
@@ -380,12 +403,27 @@ function build_quark_detail_url($shareId, $shareToken, $parentId, $page) {
     ]);
 }
 
+function quark_check_info($response) {
+    if ($response === null) {
+        return ['check_status' => null, 'check_code' => null, 'check_message' => null];
+    }
+    $body = json_decode($response['body'], true);
+    if (!is_array($body)) {
+        $body = [];
+    }
+    return [
+        'check_status' => (int)$response['status'],
+        'check_code' => isset($body['code']) ? (int)$body['code'] : null,
+        'check_message' => isset($body['message']) && is_string($body['message']) ? $body['message'] : null,
+    ];
+}
+
 function validate_quark_urls($urls) {
     $results = [];
     $shareIds = [];
     foreach ($urls as $index => $url) {
         if (!preg_match('~^https://pan\.quark\.cn/s/([A-Za-z0-9]{12})~', $url, $matches)) {
-            $results[$index] = ['state' => 'invalid'];
+            $results[$index] = ['state' => 'invalid', 'check' => quark_check_info(null)];
             continue;
         }
         $shareIds[$index] = $matches[1];
@@ -401,13 +439,17 @@ function validate_quark_urls($urls) {
     $tokens = [];
     $shareTokens = [];
     foreach (request_quark_api_multi($requests) as $index => $response) {
+        if ($response !== null && $response['status'] === 404) {
+            $results[$index] = ['state' => 'invalid', 'check' => quark_check_info($response)];
+            continue;
+        }
         if ($response === null || $response['status'] >= 400) {
-            $results[$index] = ['state' => 'skip'];
+            $results[$index] = ['state' => 'skip', 'check' => quark_check_info($response)];
             continue;
         }
         $token = json_decode($response['body'], true);
         if (!is_array($token) || !isset($token['code']) || (int)$token['code'] !== 0 || !isset($token['data']['stoken'])) {
-            $results[$index] = ['state' => 'skip'];
+            $results[$index] = ['state' => 'skip', 'check' => quark_check_info($response)];
             continue;
         }
         $tokens[$index] = $token;
@@ -419,25 +461,27 @@ function validate_quark_urls($urls) {
         $requests[$index] = ['url' => build_quark_detail_url($shareIds[$index], $shareToken, '0', 1)];
     }
     $details = [];
+    $detailChecks = [];
     $now = (int)(microtime(true) * 1000);
     foreach (request_quark_api_multi($requests) as $index => $response) {
+        $detailChecks[$index] = quark_check_info($response);
         if ($response === null || $response['status'] >= 400) {
-            $results[$index] = ['state' => 'skip'];
+            $results[$index] = ['state' => 'skip', 'check' => $detailChecks[$index]];
             continue;
         }
         $detail = json_decode($response['body'], true);
         if (!is_array($detail) || !isset($detail['code']) || (int)$detail['code'] !== 0 || !isset($detail['data']['share']) || !is_array($detail['data']['share'])) {
-            $results[$index] = ['state' => 'skip'];
+            $results[$index] = ['state' => 'skip', 'check' => $detailChecks[$index]];
             continue;
         }
         $share = $detail['data']['share'];
         if (!isset($share['status'], $share['expired_at'])) {
-            $results[$index] = ['state' => 'skip'];
+            $results[$index] = ['state' => 'skip', 'check' => $detailChecks[$index]];
             continue;
         }
         $expiredTime = (int)$share['expired_at'];
         if (($expiredTime > 0 && $expiredTime < $now) || (int)$share['status'] !== 1) {
-            $results[$index] = ['state' => 'invalid'];
+            $results[$index] = ['state' => 'invalid', 'check' => $detailChecks[$index]];
             continue;
         }
         $details[$index] = $detail;
@@ -505,6 +549,7 @@ function validate_quark_urls($urls) {
         sort($sortedNames, SORT_STRING);
         $results[$index] = [
             'state' => 'valid',
+            'check' => $detailChecks[$index],
             'record' => [
                 'share_url' => $urls[$index],
                 'share_title' => isset($share['title']) && is_string($share['title']) ? $share['title'] : null,
@@ -514,6 +559,8 @@ function validate_quark_urls($urls) {
                 'file_entry_count' => isset($share['all_file_num']) ? (int)$share['all_file_num'] : null,
                 'file_count' => isset($share['file_only_num']) ? (int)$share['file_only_num'] : null,
                 'file_size' => isset($share['size']) ? (int)$share['size'] : null,
+                'share_url_type' => isset($tokens[$index]['data']['url_type']) ? (int)$tokens[$index]['data']['url_type'] : null,
+                'share_expired_type' => isset($tokens[$index]['data']['expired_type']) ? (int)$tokens[$index]['data']['expired_type'] : null,
                 'share_status' => isset($share['status']) ? (int)$share['status'] : null,
                 'share_expired_time' => isset($share['expired_at']) ? (int)$share['expired_at'] : null,
                 'share_created_time' => isset($share['created_at']) ? (int)$share['created_at'] : null,
