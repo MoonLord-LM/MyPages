@@ -320,7 +320,6 @@ function write_gzip_by_7zip($binary, $path, $writer) {
         fclose($pipes[2]);
         $status = proc_close($process);
         if ($status !== 0 || !is_file($archivePath) || filesize($archivePath) === 0) {
-            error_log('7zip gzip failed: ' . trim($errors . $output));
             @unlink($archivePath);
             return false;
         }

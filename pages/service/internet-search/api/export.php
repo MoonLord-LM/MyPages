@@ -102,9 +102,8 @@ if ($format !== 'html') {
         header('Content-Type: text/html; charset=utf-8');
         echo build_quark_html($items, $total, $checkValidCounts);
     } catch (Throwable $exception) {
-        error_log('quark export failed: ' . $exception->getMessage());
         if (!headers_sent()) {
-            output_error(500, 'export failed');
+            output_error(500, 'export failed: ' . $exception->getMessage();
         }
     }
 }
