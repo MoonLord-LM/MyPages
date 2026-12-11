@@ -69,9 +69,16 @@ function open_quark_db() {
     }
     try {
         $db = new PDO($dsn, $config['username'], $config['password'], $options);
-        $db->exec('CREATE DATABASE IF NOT EXISTS `' . QUARK_DB_NAME . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $statement = $db->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = :db_name AND TABLE_NAME = :table_name LIMIT 1');
+        $statement->execute(['db_name' => QUARK_DB_NAME, 'table_name' => 'quark_share']);
+        $needsBootstrap = $statement->fetchColumn() === false;
+        if ($needsBootstrap) {
+            $db->exec('CREATE DATABASE IF NOT EXISTS `' . QUARK_DB_NAME . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        }
         $db->exec('USE `' . QUARK_DB_NAME . '`');
-        $db->exec(CREATE_QUARK_SHARE_TABLE);
+        if ($needsBootstrap) {
+            $db->exec(CREATE_QUARK_SHARE_TABLE);
+        }
     } catch (Throwable $exception) {
         output_error(500, 'database unavailable');
     }
@@ -233,6 +240,32 @@ function format_date_time($value, $keep_raw_time = false) {
     }
     return date('Y-m-d H:i:s', (int)floor((int)$value / 1000));
 }
+
+const QUARK_EXPORT_COLUMNS = [
+    'id',
+    'share_url',
+    'check_valid',
+    'check_status',
+    'check_code',
+    'check_message',
+    'check_time',
+    'share_title',
+    'share_desc',
+    'share_time',
+    'author',
+    'file_entry_count',
+    'file_count',
+    'file_size',
+    'share_url_type',
+    'share_expired_type',
+    'share_status',
+    'share_expired_time',
+    'share_created_time',
+    'share_updated_time',
+    'share_first_file_updated_time',
+    'created_time',
+    'updated_time',
+];
 
 function output_quark_row($row, $keep_raw_time = false) {
     return [
@@ -439,7 +472,7 @@ function quark_check_info($response) {
         $body = [];
     }
     return [
-        'check_status' => (int)$response['status'],
+        'check_status' => isset($body['status']) ? (int)$body['status'] : null,
         'check_code' => isset($body['code']) ? (int)$body['code'] : null,
         'check_message' => isset($body['message']) && is_string($body['message']) ? $body['message'] : null,
     ];
