@@ -89,8 +89,8 @@ function build_quark_html($items, $total, $checkValidCounts) {
         '</style>',
         '</head>',
         '<body>',
-        '<p><a href="export.php">全部数据：' . (int)$total . '</a>，<a href="?check_valid=0">未验证 ' . $checkValidCounts[0] . '</a>，<a href="?check_valid=1">验证有效 ' . $checkValidCounts[1] . '</a>，<a href="?check_valid=2">验证失效 ' . $checkValidCounts[2] . '</a>，显示最近 ' . count($items) . ' 条</p>',
-        '<nav><a href="?format=json">下载 JSON 格式</a><a href="?format=csv">下载 CSV 格式</a><a href="?format=sql">下载 SQL 格式</a></nav>',
+        '<p><a href="export.php">全部数据：' . (int)$total . '</a>，<a href="?check_valid=0">未验证 ' . $checkValidCounts[0] . '</a>，<a href="?check_valid=1">验证有效 ' . $checkValidCounts[1] . '</a>，<a href="?check_valid=2">验证失效 ' . $checkValidCounts[2] . '</a></p>',
+        '<nav>页面显示最近更新的 20 条，下载完整数据：<a href="?format=json">下载 JSON 格式</a><a href="?format=csv">下载 CSV 格式</a><a href="?format=sql">下载 SQL 格式</a></nav>',
         '<table>',
         '<thead><tr>',
     ];
@@ -228,9 +228,9 @@ try {
         }
         $total = array_sum($checkValidCounts);
         if ($checkValid === null) {
-            $statement = $db->query('SELECT * FROM quark_share ORDER BY updated_time DESC, id DESC LIMIT 100');
+            $statement = $db->query('SELECT * FROM quark_share ORDER BY updated_time DESC, id DESC LIMIT 20');
         } else {
-            $statement = $db->prepare('SELECT * FROM quark_share WHERE check_valid = :check_valid ORDER BY updated_time DESC, id DESC LIMIT 100');
+            $statement = $db->prepare('SELECT * FROM quark_share WHERE check_valid = :check_valid ORDER BY updated_time DESC, id DESC LIMIT 20');
             $statement->execute(['check_valid' => $checkValid]);
         }
         $items = [];
