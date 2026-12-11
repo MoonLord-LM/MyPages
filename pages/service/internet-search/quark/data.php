@@ -27,7 +27,7 @@ function check_quark_batch($db, $rows) {
             $validRecords[] = $result['record'];
         }
         elseif ($result['state'] === 'invalid') {
-            $invalidChecks[$row['id']] = $result['check'];
+            $invalidChecks[$row['id']] = $result;
         }
         else {
             $failedChecks[$row['id']] = $result['check'];
