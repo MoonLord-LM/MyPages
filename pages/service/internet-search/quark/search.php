@@ -80,24 +80,28 @@ if (mb_strlen($query) > 100) {
     output_error(400, 'invalid q parameter');
 }
 $valid = null;
-if (isset($_GET['valid'])) {
-    if ($_GET['valid'] === '0') {
+if (isset($_GET['check_valid'])) {
+    if ($_GET['check_valid'] === '0') {
         $valid = 0;
     }
-    elseif ($_GET['valid'] === '1' || $_GET['valid'] === 'true') {
+    elseif ($_GET['check_valid'] === '1') {
         $valid = 1;
     }
-    elseif ($_GET['valid'] === '2' || $_GET['valid'] === 'false') {
+    elseif ($_GET['check_valid'] === '2') {
         $valid = 2;
     }
     else {
-        output_error(400, 'invalid valid parameter');
+        output_error(400, 'invalid check_valid parameter');
     }
 }
-$mode = isset($_GET['mode']) && is_string($_GET['mode']) ? $_GET['mode'] : 'ngram';
+$mode = isset($_GET['match_mode']) && is_string($_GET['match_mode']) ? $_GET['match_mode'] : 'ngram';
 if ($mode !== 'like' && $mode !== 'ngram') {
-    output_error(400, 'invalid mode parameter');
+    output_error(400, 'invalid match_mode parameter');
 }
 $limit = read_int_param('limit', 100, 1, 1000);
 $offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
+if ($query === '') {
+    $costTimeMs = (int)round((microtime(true) - $startTime) * 1000);
+    output_json(200, ['query' => $query, 'offset' => $offset, 'limit' => $limit, 'total' => 0, 'cost_time_ms' => $costTimeMs, 'items' => []]);
+}
 search_quark_links(open_quark_db(), $query, $valid, $mode, $limit, $offset, $startTime);

@@ -7,7 +7,7 @@
 可支持动态配置、负载均衡、流式请求、日志记录  
 查看源代码：[index.php ](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-proxy/index.php)  
 
-API 清单：  
+### API 清单
 
 | URL | 说明 |
 | --- | --- |
@@ -25,7 +25,7 @@ API 清单：
 查看源代码：[local.php ](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-proxy/local.php)  
 豆包网页版：[豆包网页版](https://www.doubao.com/chat)，浏览器脚本：[www.doubao.com.js ](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-proxy/assets/www.doubao.com.js)  
 
-API 清单：  
+### API 清单
 
 | URL | 说明 |
 | --- | --- |
