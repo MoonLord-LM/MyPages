@@ -301,7 +301,46 @@ function query_quark_share_rows($db) {
     return $db->query('SELECT * FROM quark_share ORDER BY id ASC');
 }
 
+function write_gzip_by_7zip($binary, $path, $writer) {
+    $archivePath = $path . '.gz';
+    @unlink($archivePath);
+    $command = escapeshellarg($binary) . ' a -tgzip -mx=9 -mmt=on -mtc=off -mtm=off -mta=off -bso0 -bsp0 -y ' . escapeshellarg($archivePath) . ' -si';
+    $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+    $pipes = [];
+    $process = proc_open($command, $descriptors, $pipes);
+    if (!is_resource($process)) {
+        return false;
+    }
+    try {
+        $writer($pipes[0]);
+        fclose($pipes[0]);
+        $output = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $status = proc_close($process);
+        if ($status !== 0 || !is_file($archivePath) || filesize($archivePath) === 0) {
+            error_log('7zip gzip failed: ' . trim($errors . $output));
+            @unlink($archivePath);
+            return false;
+        }
+        return @rename($archivePath, $path);
+    } catch (Throwable $exception) {
+        fclose($pipes[0]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_terminate($process);
+        proc_close($process);
+        @unlink($archivePath);
+        throw $exception;
+    }
+}
+
 function write_quark_export_gzip($path, $writer) {
+    $binary = trim((string)@shell_exec('command -v 7z 2>/dev/null'));
+    if ($binary !== '' && write_gzip_by_7zip($binary, $path, $writer)) {
+        return;
+    }
     $handle = gzopen($path, 'wb9');
     if ($handle === false) {
         @unlink($path);
