@@ -2,6 +2,8 @@
 
 require_once __DIR__ . '/common.php';
 
+$startTime = microtime(true);
+
 function read_int_param($name, $default, $min, $max) {
     if (!isset($_GET[$name])) {
         return $default;
@@ -38,7 +40,7 @@ function build_search_condition($query, $valid) {
     return [implode(' AND ', $conditions), $params];
 }
 
-function search_quark_links($db, $query, $valid, $limit, $offset) {
+function search_quark_links($db, $query, $valid, $limit, $offset, $startTime) {
     list($condition, $params) = build_search_condition($query, $valid);
     $count_statement = $db->prepare('SELECT COUNT(*) FROM quark_share WHERE ' . $condition);
     foreach ($params as $name => $value) {
@@ -58,7 +60,8 @@ function search_quark_links($db, $query, $valid, $limit, $offset) {
     foreach ($statement->fetchAll() as $row) {
         $items[] = output_quark_row($row);
     }
-    output_json(200, ['query' => $query, 'total' => $total, 'limit' => $limit, 'offset' => $offset, 'items' => $items]);
+    $costTimeMs = (int)round((microtime(true) - $startTime) * 1000);
+    output_json(200, ['query' => $query, 'total' => $total, 'limit' => $limit, 'offset' => $offset, 'cost_time_ms' => $costTimeMs, 'items' => $items]);
 }
 
 allow_request_method(['GET']);
@@ -84,4 +87,4 @@ if (isset($_GET['valid'])) {
 }
 $limit = read_int_param('limit', 100, 1, 1000);
 $offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
-search_quark_links(open_quark_db(), $query, $valid, $limit, $offset);
+search_quark_links(open_quark_db(), $query, $valid, $limit, $offset, $startTime);
