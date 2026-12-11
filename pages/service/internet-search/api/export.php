@@ -65,7 +65,7 @@ if (isset($_GET['download_format'])) {
 if ($format !== 'html') {
     $path = find_latest_quark_export($format);
     if ($path === null) {
-        output_error(404, 'export not ready');
+        output_error(429, 'export not ready');
     }
     header('Content-Type: application/gzip');
     header('Content-Disposition: attachment; filename="' . basename($path) . '"');

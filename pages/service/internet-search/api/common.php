@@ -369,27 +369,23 @@ function write_quark_json_data($handle, $db) {
 
 function write_quark_min_json_data($handle, $db) {
     $statement = $db->query('SELECT * FROM quark_share WHERE check_valid = 1 ORDER BY id ASC');
+    fwrite($handle, '[');
     $count = 0;
     while ($row = $statement->fetch()) {
         $item = output_quark_row($row);
-        $data = [];
-        foreach ([
-            'n' => $item['share_title'],
-            'd' => $item['share_desc'],
-            'u' => $item['share_url'],
-            't' => $item['share_time'],
-            'c' => $item['file_count'],
-            's' => $item['file_size'],
-        ] as $key => $value) {
-            if ($value !== null) {
-                $data[$key] = $value;
-            }
-        }
-        $json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        fwrite($handle, ($count === 0 ? '[' : ',') . $json);
+        $values = [
+            $item['share_title'] ?? '',
+            $item['share_desc'] ?? '',
+            $item['share_url'] ?? '',
+            $item['share_time'] ?? '',
+            $item['file_count'] ?? '',
+            $item['file_size'] ?? '',
+        ];
+        $json = json_encode($values, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        fwrite($handle, ($count === 0 ? '' : ',') . substr($json, 1, -1));
         $count++;
     }
-    fwrite($handle, $count === 0 ? "[]\n" : "]\n");
+    fwrite($handle, "]\n");
 }
 
 function write_quark_csv_data($handle, $db) {
