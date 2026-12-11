@@ -2,32 +2,6 @@
 
 require_once __DIR__ . '/common.php';
 
-const QUARK_EXPORT_COLUMNS = [
-    'id',
-    'share_url',
-    'check_valid',
-    'check_status',
-    'check_code',
-    'check_message',
-    'check_time',
-    'share_title',
-    'share_desc',
-    'share_time',
-    'author',
-    'file_entry_count',
-    'file_count',
-    'file_size',
-    'share_url_type',
-    'share_expired_type',
-    'share_status',
-    'share_expired_time',
-    'share_created_time',
-    'share_updated_time',
-    'share_first_file_updated_time',
-    'created_time',
-    'updated_time',
-];
-
 function output_quark_gzip($filename, $writer) {
     $path = tempnam('/var/tmp', 'quark_export_');
     if ($path === false || strpos($path, '/var/tmp/') !== 0) {
@@ -57,11 +31,20 @@ function output_quark_gzip($filename, $writer) {
     unlink($path);
 }
 
-function output_quark_csv($db) {
-    output_quark_gzip('quark_share.csv.gz', function ($handle) use ($db) {
+function query_quark_share_rows($db, $checkValid) {
+    if ($checkValid === null) {
+        return $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+    }
+    $statement = $db->prepare('SELECT * FROM quark_share WHERE check_valid = :check_valid ORDER BY id ASC');
+    $statement->execute(['check_valid' => $checkValid]);
+    return $statement;
+}
+
+function output_quark_csv($db, $checkValid) {
+    output_quark_gzip('quark_share.csv.gz', function ($handle) use ($db, $checkValid) {
         fwrite($handle, "\xEF\xBB\xBF");
         fputcsv($handle, QUARK_EXPORT_COLUMNS);
-        $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+        $statement = query_quark_share_rows($db, $checkValid);
         while ($row = $statement->fetch()) {
             $item = output_quark_row($row);
             $values = [];
@@ -73,7 +56,15 @@ function output_quark_csv($db) {
     });
 }
 
-function build_quark_html($items, $total, $checkValidCounts) {
+function build_quark_html($items, $total, $checkValidCounts, $checkValid) {
+    $downloadLinks = [];
+    foreach (['json' => 'JSON', 'csv' => 'CSV', 'sql' => 'SQL'] as $format => $label) {
+        $params = ['format' => $format];
+        if ($checkValid !== null) {
+            $params['check_valid'] = $checkValid;
+        }
+        $downloadLinks[] = '<a href="' . htmlspecialchars('?' . http_build_query($params), ENT_QUOTES, 'UTF-8') . '">下载 ' . $label . ' 格式</a>';
+    }
     $lines = [
         '<!DOCTYPE html>',
         '<html lang="zh-CN">',
@@ -89,7 +80,7 @@ function build_quark_html($items, $total, $checkValidCounts) {
         '</head>',
         '<body>',
         '<p><a href="export.php">全部数据：' . (int)$total . '</a>，<a href="?check_valid=0">未验证：' . $checkValidCounts[0] . '</a>，<a href="?check_valid=1">验证有效：' . $checkValidCounts[1] . '</a>，<a href="?check_valid=2">验证失效：' . $checkValidCounts[2] . '</a></p>',
-        '<nav>页面显示最近更新的 20 条，下载完整数据：<a href="?format=json">下载 JSON 格式</a>，<a href="?format=csv">下载 CSV 格式</a>，<a href="?format=sql">下载 SQL 格式</a></nav>',
+        '<nav>页面显示最近更新的 20 条，下载完整数据：' . implode('，', $downloadLinks) . '</nav>',
         '<table>',
         '<thead><tr>',
     ];
@@ -119,9 +110,9 @@ function build_quark_html($items, $total, $checkValidCounts) {
     return implode("\n", $lines) . "\n";
 }
 
-function output_quark_json($db) {
-    output_quark_gzip('quark_share.json.gz', function ($handle) use ($db) {
-        $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+function output_quark_json($db, $checkValid) {
+    output_quark_gzip('quark_share.json.gz', function ($handle) use ($db, $checkValid) {
+        $statement = query_quark_share_rows($db, $checkValid);
         $count = 0;
         while ($row = $statement->fetch()) {
             $item = output_quark_row($row);
@@ -168,16 +159,16 @@ function build_quark_sql_head($db) {
     return implode("\n", $lines) . "\n";
 }
 
-function output_quark_sql($db) {
+function output_quark_sql($db, $checkValid) {
     $head = build_quark_sql_head($db);
     $columns = [];
     foreach (QUARK_EXPORT_COLUMNS as $column) {
         $columns[] = '`' . $column . '`';
     }
     $column_list = implode(', ', $columns);
-    output_quark_gzip('quark_share.sql.gz', function ($handle) use ($db, $head, $column_list) {
+    output_quark_gzip('quark_share.sql.gz', function ($handle) use ($db, $head, $column_list, $checkValid) {
         fwrite($handle, $head);
-        $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
+        $statement = query_quark_share_rows($db, $checkValid);
         while ($row = $statement->fetch()) {
             $item = output_quark_row($row, true);
             $values = [];
@@ -232,13 +223,13 @@ try {
             $items[] = output_quark_row($row);
         }
         header('Content-Type: text/html; charset=utf-8');
-        echo build_quark_html($items, $total, $checkValidCounts);
+        echo build_quark_html($items, $total, $checkValidCounts, $checkValid);
     } elseif ($format === 'csv') {
-        output_quark_csv($db);
+        output_quark_csv($db, $checkValid);
     } elseif ($format === 'sql') {
-        output_quark_sql($db);
+        output_quark_sql($db, $checkValid);
     } else {
-        output_quark_json($db);
+        output_quark_json($db, $checkValid);
     }
 } catch (Throwable $exception) {
     error_log('quark export failed: ' . $exception->getMessage());
