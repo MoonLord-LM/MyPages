@@ -85,7 +85,7 @@ function build_quark_html($items, $total, $checkValidCounts) {
         'body { font-family: sans-serif; margin: 24px; }',
         'nav a { margin-right: 16px; }',
         'table { border-collapse: collapse; margin-top: 16px; }',
-        'th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }',
+        'th, td { border: 1px solid #ccc; padding: 2px 4px; text-align: left; font-size: 10px; line-height: 1.2; }',
         '</style>',
         '</head>',
         '<body>',
