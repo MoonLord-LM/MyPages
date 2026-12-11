@@ -89,7 +89,7 @@ const CREATE_QUARK_SHARE_TABLE = <<<'SQL'
 CREATE TABLE IF NOT EXISTS quark_share (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     share_url VARCHAR(64) NOT NULL COMMENT '分享链接',
-    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0=未验证, 1=有效, 2=失效',
+    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0=未验证, 1=验证有效, 2=验证失效',
     check_status INT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的状态码: 取 token 接口 status 字段',
     check_code INT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的业务码: 取 token 接口 code 字段',
     check_message VARCHAR(255) NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的提示信息: 取 token 接口 message 字段',

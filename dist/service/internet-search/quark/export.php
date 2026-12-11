@@ -59,7 +59,7 @@ function output_quark_csv($db, $checkValid) {
 function build_quark_html($items, $total, $checkValidCounts, $checkValid) {
     $downloadLinks = [];
     foreach (['json' => 'JSON', 'csv' => 'CSV', 'sql' => 'SQL'] as $format => $label) {
-        $params = ['format' => $format];
+        $params = ['download_format' => $format];
         if ($checkValid !== null) {
             $params['check_valid'] = $checkValid;
         }
@@ -183,8 +183,8 @@ function output_quark_sql($db, $checkValid) {
 allow_request_method(['GET']);
 
 $format = 'html';
-if (isset($_GET['format'])) {
-    $format = is_string($_GET['format']) ? strtolower($_GET['format']) : '';
+if (isset($_GET['download_format'])) {
+    $format = is_string($_GET['download_format']) ? strtolower($_GET['download_format']) : '';
     if (!in_array($format, ['json', 'csv', 'sql'], true)) {
         output_error(400, 'invalid parameter');
     }
