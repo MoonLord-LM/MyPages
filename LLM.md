@@ -47,6 +47,29 @@
 目前，通过 header.html 注入的 `<style>` 会在 `<body>` 后面  
 虽然可以正常解析，但是不符合 HTML 规范  
 
+## 静态文件的压缩
+
+利用 Nginx 的 gzip_static 和 brotli_static 机制，来加速访问  
+需要在 build.bat 中，增加对以下静态文件的压缩处理，提前生成 `.gz` 和 `.br` 文件  
+```
+text/css
+text/csv
+text/javascript
+text/plain
+text/xml
+application/javascript
+application/json
+application/manifest+json
+application/rss+xml
+application/toml
+application/vnd.api+json
+application/wasm
+application/xml
+application/yaml
+image/svg+xml
+image/x-icon
+```
+
 
 
 # 编码规范
