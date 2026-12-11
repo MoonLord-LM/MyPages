@@ -33,12 +33,12 @@ function build_search_condition($query, $valid, $mode) {
         $escape = " ESCAPE '!'";
         foreach ($terms as $index => $term) {
             $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term) . '%';
-            $clause = '(share_title LIKE :term_' . $index . '_title' . $escape . ' OR share_desc LIKE :term_' . $index . '_desc' . $escape
-                . ' OR author LIKE :term_' . $index . '_author' . $escape . ' OR share_url LIKE :term_' . $index . '_url' . $escape . ')';
+            $clause = '(share_title LIKE :term_' . $index . '_title' . $escape .
+                      ' OR share_desc LIKE :term_' . $index . '_desc' . $escape .
+                      ' OR share_url LIKE :term_' . $index . '_url' . $escape . ')';
             $conditions[] = $clause;
             $params['term_' . $index . '_title'] = $value;
             $params['term_' . $index . '_desc'] = $value;
-            $params['term_' . $index . '_author'] = $value;
             $params['term_' . $index . '_url'] = $value;
         }
     }
