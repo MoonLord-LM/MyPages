@@ -82,9 +82,5 @@ if (function_exists('fastcgi_finish_request')) {
 }
 set_time_limit(0);
 
-try {
-    run_quark_check_tasks($db);
-    publish_quark_exports($db);
-} catch (Throwable $exception) {
-    error_log('quark data task failed: ' . $exception->getMessage());
-}
+run_quark_check_tasks($db);
+publish_quark_exports($db);
