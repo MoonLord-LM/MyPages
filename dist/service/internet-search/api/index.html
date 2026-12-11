@@ -294,7 +294,7 @@ body { overflow-x: clip; }
 <article class="markdown-body">
 <h1>夸克网盘相关服务</h1>
 <h2>夸克分享链接的收录和搜索</h2>
-<p>公共组件源代码：<a href="https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/internet-search/api/common.php" target="_blank" rel="noopener">common.php</a></p>
+<p>查看源代码：<a href="https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/internet-search/api/common.php" target="_blank" rel="noopener">common.php</a></p>
 <h3>API 清单</h3>
 <table>
 <thead>
@@ -310,7 +310,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/data.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/data.php</a></td>
-<td>触发链接有效性检查<br>触发后，在后台异步单线程执行任务<br>检查完成后，生成全量数据的 gzip 压缩包（json、min、csv、sql）<br><br>生成的 <code>.min.gz</code> 文件，类似 <code>.json.gz</code> 的实现，只是做了精简<br>仅保留 <code>check_valid</code>=1 的验证有效的数据，并且只保留 6 个核心字段，对应关系：<br>n=share_title、d=share_desc、u=share_url、t=share_time、c=file_count、s=file_size</td>
+<td>触发链接有效性检查<br>触发后，在后台异步单线程执行任务<br>检查完成后，生成全量数据的 gzip 压缩包（json、min、csv、sql）<br><br>生成的 <code>.min.gz</code> 文件，类似 <code>.json.gz</code> 的实现，只是做了精简<br>仅保留 <code>check_valid</code>=1 的验证有效的数据，并且只保留 6 个核心字段<br>对应关系：<br>n=share_title、d=share_desc、u=share_url、t=share_time、c=file_count、s=file_size</td>
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/search.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/search.php</a></td>
