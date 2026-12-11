@@ -8,7 +8,7 @@ require_once __DIR__ . '/common.php';
 ini_set('memory_limit', '512M');
 
 const BATCH_SIZE = 1000;
-const RUN_LOCK   = '/var/www/deploy/MoonLord-LM/quark.data.lock';
+const RUN_LOCK   = QUARK_DATA_DIR . '/data.lock';
 
 function check_quark_batch($db, $rows) {
     $urls = [];
@@ -84,6 +84,7 @@ set_time_limit(0);
 
 try {
     run_quark_check_tasks($db);
+    publish_quark_exports($db);
 } catch (Throwable $exception) {
-    error_log('quark data check failed: ' . $exception->getMessage());
+    error_log('quark data task failed: ' . $exception->getMessage());
 }
