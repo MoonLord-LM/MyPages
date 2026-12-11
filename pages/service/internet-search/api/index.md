@@ -2,7 +2,7 @@
 
 ## 夸克分享链接的收录和搜索
 
-公共组件源代码：[common.php ](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/internet-search/api/common.php)  
+公共组件源代码：[common.php](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/internet-search/api/common.php)  
 
 ### API 清单
 
