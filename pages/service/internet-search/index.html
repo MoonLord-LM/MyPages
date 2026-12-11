@@ -194,8 +194,8 @@
       terms = q.toLowerCase().split(/\s+/).filter(Boolean);
       setStatus(offset === 0 ? '正在加载数据…' : '正在加载…');
       try {
-        // 接口默认一次返回 100 条, 前端按 20 条分批渲染, 缓存耗尽才继续请求
-        const params = new URLSearchParams({ q });
+        // 接口一次返回 20 条, 点击加载更多时按 offset 继续请求
+        const params = new URLSearchParams({ q, limit: String(PAGE_SIZE) });
         if (offset > 0) { params.set('offset', offset); }
         const res = await fetch(SEARCH_URL + '?' + params.toString());
         if (!res.ok) throw new Error('HTTP ' + res.status);
