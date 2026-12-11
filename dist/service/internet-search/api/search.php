@@ -19,19 +19,23 @@ function build_search_condition($query, $mode) {
     $conditions = ['check_valid = 1'];
     $params = [];
     if ($query !== '') {
+        $escape = " ESCAPE '!'";
+        $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query) . '%';
+        $conditions[] = '(share_title LIKE :term_title' . $escape .
+                        ' OR share_desc LIKE :term_desc' . $escape .
+                        ' OR share_url LIKE :term_url' . $escape . ')';
+        $params['term_title'] = $value;
+        $params['term_desc'] = $value;
+        $params['term_url'] = $value;
+
         if ($mode === 'ngram') {
-            $conditions[] = 'MATCH(share_title, share_desc, share_url) AGAINST(:term IN BOOLEAN MODE)';
-            $params['term'] = '"' . str_replace('"', '', $query) . '"';
-        }
-        else {
-            $escape = " ESCAPE '!'";
-            $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query) . '%';
-            $conditions[] = '(share_title LIKE :term_title' . $escape .
-                            ' OR share_desc LIKE :term_desc' . $escape .
-                            ' OR share_url LIKE :term_url' . $escape . ')';
-            $params['term_title'] = $value;
-            $params['term_desc'] = $value;
-            $params['term_url'] = $value;
+            // 布尔操作符会改变 AGAINST 语义，统一替换为空格后再参与全文召回
+            $matchQuery = str_replace(['+', '-', '"', '*', '(', ')', '~', '@', '<', '>'], ' ', $query);
+            $matchQuery = trim($matchQuery);
+            if ($matchQuery !== '') {
+                $conditions[] = 'MATCH(share_title, share_desc, share_url) AGAINST(:term_match IN BOOLEAN MODE)';
+                $params['term_match'] = $matchQuery;
+            }
         }
     }
     return [implode(' AND ', $conditions), $params];
