@@ -54,40 +54,40 @@ function run_quark_check_tasks($db) {
     }
 }
 
-allow_request_method(['GET']);
-
-$lockDir = dirname(RUN_LOCK);
-if (!is_dir($lockDir) && !mkdir($lockDir, 0755, true)) {
-    error_log('cannot create lock dir');
-    output_error(500, 'cannot create lock dir');
-}
-
-$lock = fopen(RUN_LOCK, 'c');
-if ($lock === false) {
-    error_log('cannot open run lock');
-    output_error(500, 'cannot open run lock');
-}
-if (!flock($lock, LOCK_EX | LOCK_NB)) {
-    output_json(200, ['message' => 'locked, skip']);
-}
-
-$db = open_quark_db();
-
-output_json(200, ['message' => 'start checking'], false);
-
-while (ob_get_level() > 0) {
-    ob_end_flush();
-}
-flush();
-
-if (function_exists('fastcgi_finish_request')) {
-    fastcgi_finish_request();
-} else {
-    ignore_user_abort(true);
-}
-set_time_limit(0);
-
 try {
+    allow_request_method(['GET']);
+
+    $lockDir = dirname(RUN_LOCK);
+    if (!is_dir($lockDir) && !mkdir($lockDir, 0755, true)) {
+        error_log('cannot create lock dir');
+        output_error(500, 'cannot create lock dir');
+    }
+
+    $lock = fopen(RUN_LOCK, 'c');
+    if ($lock === false) {
+        error_log('cannot open run lock');
+        output_error(500, 'cannot open run lock');
+    }
+    if (!flock($lock, LOCK_EX | LOCK_NB)) {
+        output_json(200, ['message' => 'locked, skip']);
+    }
+
+    $db = open_quark_db();
+
+    output_json(200, ['message' => 'start checking'], false);
+
+    while (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+    flush();
+
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    } else {
+        ignore_user_abort(true);
+    }
+    set_time_limit(0);
+
     run_quark_check_tasks($db);
     publish_quark_exports($db);
 } catch (Throwable $exception) {

@@ -27,6 +27,10 @@ function import_quark_urls($db, $urls) {
     ];
 }
 
-allow_request_method(['POST']);
-
-output_json(200, import_quark_urls(open_quark_db(), read_quark_urls()));
+try {
+    allow_request_method(['POST']);
+    output_json(200, import_quark_urls(open_quark_db(), read_quark_urls()));
+} catch (Throwable $exception) {
+    error_log('import failed: ' . $exception->getMessage());
+    output_error(500, 'import failed');
+}
