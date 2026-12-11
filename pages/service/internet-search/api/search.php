@@ -10,7 +10,7 @@ function read_int_param($name, $default, $min, $max) {
     }
     $value = filter_var($_GET[$name], FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => $max]]);
     if ($value === false) {
-        output_error(400, 'invalid parameter');
+        output_error(400, 'invalid integer parameter');
     }
     return $value;
 }
