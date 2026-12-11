@@ -94,7 +94,7 @@ function build_quark_html($items, $total, $checkValidCounts, $checkValid) {
         foreach (QUARK_EXPORT_COLUMNS as $column) {
             $value = $item[$column] === null ? '' : (string)$item[$column];
             if ($column === 'share_url' && $value !== '') {
-                $lines[] = '<td><a href="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '" target="_blank">' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</a></td>';
+                $lines[] = '<td><a href="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener">' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</a></td>';
             } elseif ($column === 'share_desc') {
                 $lines[] = '<td>' . str_replace(["\r\n", "\r", "\n"], '<br>', htmlspecialchars($value, ENT_QUOTES, 'UTF-8')) . '</td>';
             } else {
