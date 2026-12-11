@@ -329,7 +329,7 @@ function write_quark_json_data($handle, $db) {
 }
 
 function write_quark_min_data($handle, $db) {
-    $statement = query_quark_share_rows($db);
+    $statement = $db->query('SELECT * FROM quark_share WHERE check_valid = 1 ORDER BY id ASC');
     $count = 0;
     while ($row = $statement->fetch()) {
         $item = output_quark_row($row);
