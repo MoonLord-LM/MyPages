@@ -11,10 +11,12 @@ const QUARK_API = 'https://drive-h.quark.cn/1/clouddrive/share/sharepage';
 const QUARK_API_CONCURRENCY = 100;
 const QUARK_DATA_DIR = '/var/www/deploy/MoonLord-LM/quark';
 const QUARK_EXPORT_KEEP_COUNT = 3;
+const ERROR_LOG_FILE = '/var/www/deploy/MoonLord-LM/php-error.log';
 
 date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
 ini_set('default_charset', 'UTF-8');
+ini_set('error_log', ERROR_LOG_FILE);
 
 function output_json($status_code, $data, $exit = true) {
     http_response_code($status_code);
@@ -39,15 +41,18 @@ function allow_request_method($allowed_methods) {
 function read_database_config() {
     $content = @file_get_contents(LOCAL_CONFIG_FILE);
     if ($content === false) {
+        error_log('database config unavailable');
         output_error(500, 'database config unavailable');
     }
     $config = json_decode($content, true);
     if (!is_array($config) || !isset($config['MySQL']) || !is_array($config['MySQL'])) {
+        error_log('database config empty');
         output_error(500, 'database config empty');
     }
     $database = $config['MySQL'];
     foreach (['host', 'port', 'username', 'password'] as $field) {
         if (!isset($database[$field]) || !is_string($database[$field]) || $database[$field] === '') {
+            error_log('database config incomplete: ' . $field);
             output_error(500, 'database config incomplete');
         }
     }
@@ -56,6 +61,7 @@ function read_database_config() {
 
 function open_quark_db() {
     if (!extension_loaded('pdo_mysql')) {
+        error_log('pdo_mysql extension unavailable');
         output_error(500, 'pdo_mysql extension unavailable');
     }
     $config = read_database_config();
@@ -82,6 +88,7 @@ function open_quark_db() {
             $db->exec(CREATE_QUARK_SHARE_TABLE);
         }
     } catch (Throwable $exception) {
+        error_log('database unavailable: ' . $exception->getMessage());
         output_error(500, 'database unavailable');
     }
     return $db;
@@ -201,6 +208,26 @@ function quark_share_record_params($record) {
     ];
 }
 
+const QUARK_STRING_LIMITS = [
+    'check_message' => 255,
+    'share_title' => 255,
+    'author' => 64,
+];
+
+function quark_params_fit_columns($params, $record_id) {
+    foreach (QUARK_STRING_LIMITS as $column => $limit) {
+        if (!isset($params[$column]) || !is_string($params[$column])) {
+            continue;
+        }
+        $length = mb_strlen($params[$column], 'UTF-8');
+        if ($length > $limit) {
+            error_log('quark record ' . $record_id . ' skipped, ' . $column . ' length ' . $length);
+            return false;
+        }
+    }
+    return true;
+}
+
 function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks) {
     $valid_statement = $db->prepare(UPDATE_QUARK_VALID_LINK);
     $invalid_statement = $db->prepare(UPDATE_QUARK_INVALID_LINK);
@@ -209,22 +236,34 @@ function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks
     $db->beginTransaction();
     try {
         foreach ($valid_records as $record) {
-            $valid_statement->execute(array_merge(
+            $params = array_merge(
                 ['id' => $record['id'], 'check_time' => $check_time],
                 quark_share_record_params($record),
                 $record['check']
-            ));
+            );
+            if (!quark_params_fit_columns($params, $record['id'])) {
+                continue;
+            }
+            $valid_statement->execute($params);
         }
         foreach ($invalid_checks as $id => $result) {
             $record = $result['record'] ?? [];
-            $invalid_statement->execute(array_merge(
+            $params = array_merge(
                 ['id' => $id, 'check_time' => $check_time],
                 quark_share_record_params($record),
                 $result['check']
-            ));
+            );
+            if (!quark_params_fit_columns($params, $id)) {
+                continue;
+            }
+            $invalid_statement->execute($params);
         }
         foreach ($failed_checks as $id => $check) {
-            $failed_statement->execute(array_merge(['id' => $id, 'check_time' => $check_time], $check));
+            $params = array_merge(['id' => $id, 'check_time' => $check_time], $check);
+            if (!quark_params_fit_columns($params, $id)) {
+                continue;
+            }
+            $failed_statement->execute($params);
         }
         $db->commit();
     } catch (Throwable $exception) {
