@@ -359,7 +359,7 @@ body { overflow-x: clip; }
   </ul>
 </nav>
 <div class="auto-list-content">
-<p>2026-12-09 11:45:27 +08:00<br>
+<p>2026-12-11 14:35:41 +08:00<br>
 https://github.com/MoonLord-LM/MyPages</p>
 <hr>
 <h1>MyPages</h1>
@@ -417,14 +417,13 @@ https://github.com/MoonLord-LM/MyPages</p>
 然后，对此文件夹下的每个页面的 html 增加内容，在页面左侧展示一个简单的竖向列表菜单，可以在列表间跳转以及返回 index 页面</p>
 <h3>站点地图</h3>
 <p>自动列举 <code>/dist</code> 中所有的 html、php 文件，生成站点地图，存放到 <code>/dist/sitemap.xml</code> 中<br>
-站点地图精确到文件名，例如 <code>index.html</code> 和 <code>index.php</code> 是两个不同的文件，都列举出来<br>
 去除重复，对链接按字母做排序<br>
-特殊路径： <code>/404.php</code>、<code>/404.html</code>、<code>*/webhook/*</code> 匹配的文件，不列举到站点地图中</p>
+特殊路径：<code>/404.html</code>、<code>/404.php</code>、<code>*/webhook/*</code>、<code>*/api/*</code> 匹配的文件，不列举</p>
 <h3>外链清单</h3>
-<p>尝试扫描 <code>/dist</code> 中所有的 html、php 文件，将引用的外部站点的链接清单，存放到 <code>/dist/external-url.json</code> 中<br>
+<p>尝试扫描 <code>/dist</code> 中所有的 html、php、js 文件，将引用的外部站点的链接清单，存放到 <code>/dist/external-url.json</code> 中<br>
 包含完整的 URL 链接和参数，例如 <code>index.html?q=1</code> 和 <code>index.html?q=2</code> 是两个不同的链接，都列举出来<br>
 去除重复，对链接按字母做排序<br>
-由于密码保护的页面已加密，实际内容中的链接无法采集，不会列举到外链清单中</p>
+特殊说明：由于密码保护的页面已加密，实际内容中的链接无法采集，不会列举到外链清单中</p>
 <h2>[工程结构]</h2>
 <pre><code>MyPages/
 ├── dist/                                 # 站点构建产物
