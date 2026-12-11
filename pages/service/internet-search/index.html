@@ -183,7 +183,7 @@
 
     function showCount() {
       const label = terms.length ? '共 ' + total + ' 条结果' : '已收录 ' + total + ' 条资源';
-      setStatus(label + '，总文件大小 ' + formatSize(totalSize) + '，耗时 ' + (costTimeMs / 1000).toFixed(3) + ' 秒');
+      setStatus(label + '，总文件大小 ' + formatSize(totalSize) + '，查询耗时 ' + (costTimeMs / 1000).toFixed(3) + ' 秒');
     }
 
     async function requestPage(offset, reset) {
