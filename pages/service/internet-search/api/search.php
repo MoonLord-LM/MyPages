@@ -77,4 +77,9 @@ if ($mode !== 'like' && $mode !== 'ngram') {
 }
 $limit = read_int_param('limit', 100, 1, 1000);
 $offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
-search_quark_links(open_quark_db(), $query, $mode, $limit, $offset, $startTime);
+try {
+    search_quark_links(open_quark_db(), $query, $mode, $limit, $offset, $startTime);
+} catch (Throwable $exception) {
+    error_log('search failed: ' . $exception->getMessage());
+    output_error(500, 'search failed');
+}
