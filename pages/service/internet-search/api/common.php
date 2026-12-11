@@ -420,7 +420,8 @@ function write_quark_sql_data($handle, $db) {
 }
 
 function quark_export_files($format) {
-    $files = glob(QUARK_DATA_DIR . '/data-*.' . $format . '.gz');
+    $suffix = str_replace('-', '.', $format);
+    $files = glob(QUARK_DATA_DIR . '/data-' . str_repeat('?', 14) . '.' . $suffix . '.gz');
     return $files === false ? [] : $files;
 }
 
@@ -446,12 +447,13 @@ function publish_quark_exports($db) {
         'sql' => function ($handle) use ($db) { write_quark_sql_data($handle, $db); },
     ];
     foreach ($writers as $format => $writer) {
+        $suffix = str_replace('-', '.', $format);
         $tempPath = tempnam('/var/tmp', 'quark_export_');
         if ($tempPath === false || strpos($tempPath, '/var/tmp/') !== 0) {
             throw new RuntimeException('temp file unavailable');
         }
         write_quark_export_gzip($tempPath, $writer);
-        $stagingPath = QUARK_DATA_DIR . '/data-' . $timestamp . '.' . $format . '.gz.tmp';
+        $stagingPath = QUARK_DATA_DIR . '/data-' . $timestamp . '.' . $suffix . '.gz.tmp';
         if (!@rename($tempPath, $stagingPath)) {
             if (!@copy($tempPath, $stagingPath)) {
                 @unlink($tempPath);
@@ -460,7 +462,7 @@ function publish_quark_exports($db) {
             }
             @unlink($tempPath);
         }
-        $targetPath = QUARK_DATA_DIR . '/data-' . $timestamp . '.' . $format . '.gz';
+        $targetPath = QUARK_DATA_DIR . '/data-' . $timestamp . '.' . $suffix . '.gz';
         if (!rename($stagingPath, $targetPath)) {
             @unlink($stagingPath);
             throw new RuntimeException('export publish failed');
