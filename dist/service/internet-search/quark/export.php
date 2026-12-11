@@ -82,7 +82,7 @@ function build_quark_html($items, $total, $checkValidCounts) {
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         '<title>夸克分享链接</title>',
         '<style>',
-        'body { font-family: sans-serif; margin: 24px; }',
+        'body { font-family: "Microsoft YaHei UI", sans-serif; margin: 24px; }',
         'table { border-collapse: collapse; margin-top: 16px; }',
         'th, td { border: 1px solid #ccc; padding: 2px 4px; text-align: left; font-size: 10px; line-height: 1.2; }',
         '</style>',
@@ -103,9 +103,9 @@ function build_quark_html($items, $total, $checkValidCounts) {
         foreach (QUARK_EXPORT_COLUMNS as $column) {
             $value = $item[$column] === null ? '' : (string)$item[$column];
             if ($column === 'share_url' && $value !== '') {
-                $lines[] = '<td><a href="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</a></td>';
+                $lines[] = '<td><a href="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '" target="_blank">' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</a></td>';
             } elseif ($column === 'share_desc') {
-                $lines[] = '<td>' . str_replace(["\r\n", "\r", "\n"], '</br>', htmlspecialchars($value, ENT_QUOTES, 'UTF-8')) . '</td>';
+                $lines[] = '<td>' . str_replace(["\r\n", "\r", "\n"], '<br>', htmlspecialchars($value, ENT_QUOTES, 'UTF-8')) . '</td>';
             } else {
                 $lines[] = '<td>' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</td>';
             }
@@ -171,16 +171,11 @@ function build_quark_sql_head($db) {
 function output_quark_sql($db) {
     $head = build_quark_sql_head($db);
     $columns = [];
-    $updates = [];
     foreach (QUARK_EXPORT_COLUMNS as $column) {
         $columns[] = '`' . $column . '`';
-        if ($column !== 'id' && $column !== 'share_url') {
-            $updates[] = $column . ' = VALUES(' . $column . ')';
-        }
     }
     $column_list = implode(', ', $columns);
-    $update_list = implode(', ', $updates);
-    output_quark_gzip('quark_share.sql.gz', function ($handle) use ($db, $head, $column_list, $update_list) {
+    output_quark_gzip('quark_share.sql.gz', function ($handle) use ($db, $head, $column_list) {
         fwrite($handle, $head);
         $statement = $db->query('SELECT * FROM quark_share ORDER BY id ASC');
         while ($row = $statement->fetch()) {
@@ -189,7 +184,7 @@ function output_quark_sql($db) {
             foreach (QUARK_EXPORT_COLUMNS as $column) {
                 $values[] = sql_literal($db, $item[$column]);
             }
-            fwrite($handle, 'INSERT INTO `quark_share` (' . $column_list . ') VALUES (' . implode(', ', $values) . ') ON DUPLICATE KEY UPDATE ' . $update_list . ';' . "\n");
+            fwrite($handle, 'INSERT IGNORE INTO `quark_share` (' . $column_list . ') VALUES (' . implode(', ', $values) . ');' . "\n");
         }
     });
 }
