@@ -304,7 +304,7 @@ foreach ($bodyChunk in $bodyChunks) {
                 Write-Host ('错误：上报失败：' + $_.Exception.Message) -ForegroundColor Red
                 exit 1
             }
-            Start-Sleep -Seconds 2
+            Start-Sleep -Seconds 30
         }
     }
     if ($null -eq $response.received) {
