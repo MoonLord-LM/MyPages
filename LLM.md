@@ -43,30 +43,6 @@
 自动上传脚本 [cloudflare-pages-deploy.bat](./tools/cloudflare/cloudflare-pages-deploy.bat)，将 dist 目录部署到 Cloudflare Pages  
 刷新清单脚本 [cloudflare-list-refresh.bat](./tools/cloudflare/cloudflare-list-refresh.bat)，扫描 dist/static 生成 list.json，并按 SHA-512 指纹自动重命名文件  
 
-## 静态文件的压缩
-
-利用 Nginx 的 gzip_static 和 brotli_static 机制，来加速访问  
-在 build.bat 中，对以下静态文件进行压缩处理，提前生成 `.gz` 和 `.br` 文件  
-```
-text/html
-text/css
-text/csv
-text/javascript
-text/plain
-text/xml
-application/javascript
-application/json
-application/manifest+json
-application/rss+xml
-application/toml
-application/vnd.api+json
-application/wasm
-application/xml
-application/yaml
-image/svg+xml
-image/x-icon
-```
-
 
 
 # TODO

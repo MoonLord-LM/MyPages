@@ -8,7 +8,7 @@ Static Site Generator
 静态页面生成工具  
 
 将 `/pages` 目录下的 Markdown / HTML 等源文件，构建为可部署的静态站点文件，输出到 `/dist` 目录  
-支持公共模板拼接、代码高亮、远程图片本地化、页面密码保护、自动生成列表页、自动生成站点地图和外链清单  
+支持公共模板拼接、代码高亮、远程图片本地化、页面密码保护、自动生成列表页、自动生成站点地图和外链清单、静态预压缩  
 
 ## [使用说明]
 
@@ -83,6 +83,11 @@ Static Site Generator
 去除重复，对链接按字母做排序  
 特殊说明：由于密码保护的页面已加密，实际内容中的链接无法采集，不会列举到外链清单中  
 
+### 静态预压缩
+
+构建时，对 `/dist` 中的 html、css、js、json、xml 等常见的文本文件，提前生成 `.gz` 和 `.br` 压缩文件  
+配合 Nginx 的 gzip_static 和 brotli_static 机制，由服务器直接返回压缩文件，避免每次请求实时压缩  
+
 ## [工程结构]
 
 ```
@@ -90,6 +95,10 @@ MyPages/
 ├── dist/                                 # 站点构建产物
 ├── pages/                                # 站点源文件
 ├── tools/                                # 辅助工具
+│   ├── cloudflare/                       # Cloudflare 相关工具
+│   │   ├── cloudflare-list-download.bat  # 下载同步静态资源
+│   │   ├── cloudflare-list-refresh.bat   # 刷新静态资源清单
+│   │   └── cloudflare-pages-deploy.bat   # 上传部署到 Cloudflare Pages
 │   ├── github/                           # GitHub 相关工具
 │   │   ├── github.bat                    # GitHub 工具入口
 │   │   ├── github-profile.bat            # 采集 GitHub 用户资料
