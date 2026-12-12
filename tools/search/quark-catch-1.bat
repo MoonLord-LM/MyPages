@@ -10,7 +10,7 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 powershell -NoProfile -Command "Write-Host '从指定的链接的文件内容中，采集夸克网盘分享链接' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://www.quarke.cc/pixiu.csv' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/ 接口' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/import.php 接口' -ForegroundColor Green"
 echo.
 
 
@@ -73,9 +73,12 @@ function Download-Resource([bool]$useProxy) {
     }
 }
 
+Write-Host ''
+Write-Host '开始下载采集数据'
 try {
     $contentBytes = Download-Resource $false
 } catch {
+    Write-Host '直连下载失败，尝试代理下载'
     try {
         $contentBytes = Download-Resource $true
     } catch {
@@ -83,6 +86,7 @@ try {
         exit 1
     }
 }
+Write-Host ('采集数据下载完成，大小 ' + $contentBytes.Length + ' 字节')
 $content = [System.Text.Encoding]::UTF8.GetString($contentBytes)
 
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)

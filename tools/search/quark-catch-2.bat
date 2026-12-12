@@ -14,7 +14,7 @@ powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/yoyok
 powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/Quark_Movies' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/QuarkFree' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/Aliyun_4K_Movies' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/ 接口' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/import.php 接口' -ForegroundColor Green"
 echo.
 
 
@@ -71,6 +71,7 @@ try {
 
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($channel in $channels) {
+    Write-Host ('开始采集频道 ' + $channel)
     $before = $null
     for ($page = 0; $page -lt $maxPages; $page++) {
         $uri = 'https://t.me/s/' + $channel
@@ -85,6 +86,7 @@ foreach ($channel in $channels) {
         foreach ($match in [regex]::Matches($html, $extractPattern)) {
             [void]$urls.Add($match.Value)
         }
+        Write-Host ('采集进度：第 ' + ($page + 1) + ' 页，累计 ' + $urls.Count + ' 条')
         $postIds = [regex]::Matches($html, 'data-post="' + [regex]::Escape($channel) + '/(\d+)"')
         if ($postIds.Count -eq 0) { break }
         $minId = [int]::MaxValue
