@@ -1,10 +1,11 @@
-2026-12-12 20:58:56 +08:00  
+2026-12-12 22:56:44 +08:00  
 https://github.com/MoonLord-LM/MyPages  
 
 ---
 # MyPages
 
 [![build](https://github.com/MoonLord-LM/MyPages/actions/workflows/build.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/build.yml)
+[![tools-cloudflare](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-cloudflare.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-cloudflare.yml)
 [![tools-github](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-github.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-github.yml)
 [![tools-search](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-search.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-search.yml)
 
@@ -12,7 +13,7 @@ Static Site Generator
 静态页面生成工具  
 
 将 `/pages` 目录下的 Markdown / HTML 等源文件，构建为可部署的静态站点文件，输出到 `/dist` 目录  
-支持公共模板拼接、代码高亮、远程图片本地化、页面密码保护、自动生成列表页、自动生成站点地图和外链清单  
+支持静态预压缩、公共模板拼接、代码高亮、远程图片本地化、页面密码保护、自动生成列表页、站点地图和外链清单  
 
 ## [使用说明]
 
@@ -45,6 +46,11 @@ Static Site Generator
 例如 `/pages/favicon.ico` → `/dist/favicon.ico`  
 页面中引用静态资源时，必须使用相对路径，例如 `./assets/image/logo.png`  
 如果 Markdown 中使用远程图片链接（`http(s)://`），生成时，会自动下载到 `assets` 目录，并改写为相对路径  
+
+### 静态预压缩
+
+构建时，对 `/dist` 中的 `html`、`css`、`js`、`json`、`xml` 等常见的文本文件，提前生成 `.gz` 和 `.br` 压缩文件  
+配合 Nginx 的 `gzip_static` 和 `brotli_static` 机制，由服务器直接返回压缩文件，避免每次请求实时压缩  
 
 ### 公共模板
 
@@ -94,12 +100,14 @@ MyPages/
 ├── dist/                                 # 站点构建产物
 ├── pages/                                # 站点源文件
 ├── tools/                                # 辅助工具
+│   ├── cloudflare/                       # Cloudflare 相关工具
+│   │   ├── cloudflare-list-download.bat  # 下载同步静态资源
+│   │   ├── cloudflare-list-refresh.bat   # 刷新静态资源清单
+│   │   └── cloudflare-pages-deploy.bat   # 上传部署到 Cloudflare Pages
 │   ├── github/                           # GitHub 相关工具
-│   │   ├── github.bat                    # GitHub 工具入口
 │   │   ├── github-profile.bat            # 采集 GitHub 用户资料
 │   │   ├── github-languages-color.bat    # 采集 GitHub Linguist 语言配色
 │   └── search/                           # 搜索功能相关工具
-│       ├── search.bat                    # 搜索工具入口
 │       ├── 0-quark-file.bat              # 从 txt 文件，采集链接
 │       ├── 1-quark-url.bat               # 从网址链接，采集链接
 │       ├── 2-quark-telegram.bat          # 从 Telegram 频道，采集链接
