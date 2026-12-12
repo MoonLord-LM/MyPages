@@ -455,7 +455,8 @@ Vercel 的效果依赖于 <code>/vercel.json</code> 文件的配置</p>
 <p>CloudFlare 存在 <a href="https://developers.cloudflare.com/pages/configuration/serving-pages/" target="_blank" rel="noopener">Single-page application (SPA) rendering</a> 机制，因此存在差异</p>
 <h2>站点静态资源压缩效果</h2>
 <p>所有站点均已部署 <code>.br</code> 和 <code>.gz</code> 预压缩文件，未部署 <code>.zst</code> 文件<br>
-发送不同的 <code>Accept-Encoding</code> 请求头，测试 <code>/index.html</code>，对比 <code>Content-Encoding</code>、<code>ETag</code> 和传输大小，判断压缩方式</p>
+发送不同的 <code>Accept-Encoding</code> 请求头，测试 <code>/index.html</code><br>
+对比 <code>Content-Encoding</code>、<code>ETag</code> 和传输大小，判断压缩方式</p>
 <table>
 <thead>
 <tr>
