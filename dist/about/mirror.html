@@ -453,6 +453,57 @@ Vercel 的效果依赖于 <code>/vercel.json</code> 文件的配置</p>
 </tbody>
 </table>
 <p>CloudFlare 存在 <a href="https://developers.cloudflare.com/pages/configuration/serving-pages/" target="_blank" rel="noopener">Single-page application (SPA) rendering</a> 机制，因此存在差异</p>
+<h2>站点 HTML 压缩效果</h2>
+<p>所有站点均已部署 <code>.br</code> 和 <code>.gz</code> 预压缩文件<br>
+发送不同的 <code>Accept-Encoding</code> 请求头，测试 <code>/index.html</code>，对比 <code>Content-Encoding</code>、<code>ETag</code> 和传输大小，判断压缩方式</p>
+<table>
+<thead>
+<tr>
+<th>站点</th>
+<th>支持 br 压缩</th>
+<th>支持 gz 压缩</th>
+<th>使用 br 预压缩文件</th>
+<th>使用 gz 预压缩文件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主站</td>
+<td>✅</td>
+<td>✅</td>
+<td>⚠️未使用</td>
+<td>⚠️未使用</td>
+</tr>
+<tr>
+<td>GitHub</td>
+<td>❌</td>
+<td>✅</td>
+<td>⚠️未使用</td>
+<td>⚠️未使用</td>
+</tr>
+<tr>
+<td>CloudFlare</td>
+<td>✅</td>
+<td>✅</td>
+<td>⚠️未使用</td>
+<td>⚠️未使用</td>
+</tr>
+<tr>
+<td>Vercel</td>
+<td>✅</td>
+<td>✅</td>
+<td>⚠️未使用</td>
+<td>⚠️未使用</td>
+</tr>
+<tr>
+<td>Netlify</td>
+<td>✅</td>
+<td>✅</td>
+<td>⚠️未使用</td>
+<td>⚠️未使用</td>
+</tr>
+</tbody>
+</table>
 
 </article>
 </div>
