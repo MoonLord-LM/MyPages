@@ -9,10 +9,10 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 powershell -NoProfile -Command "Write-Host '调用当前目录中的工具脚本' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '调用 quark-catch-1.bat 脚本，采集夸克网盘资源链接' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '调用 quark-catch-2.bat 脚本，采集夸克网盘资源链接' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '调用 quark-catch-3.bat 脚本，采集夸克网盘资源链接' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '调用 quark-update-3000.bat 脚本，更新搜索数据与资源收录页面' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '调用 quark-catch-1.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '调用 quark-catch-2.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '调用 quark-catch-3.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '请求服务器端的链接检查与数据导出接口' -ForegroundColor Green"
 echo.
 
 
@@ -35,7 +35,7 @@ echo.
 set "tool1=!script_dir!quark-catch-1.bat"
 set "tool2=!script_dir!quark-catch-2.bat"
 set "tool3=!script_dir!quark-catch-3.bat"
-set "tool4=!script_dir!quark-update-3000.bat"
+set "check_url=https://www.moonlord.cc/service/internet-search/api/data.php"
 
 echo 开始调用: !tool1! & REM
 echo.
@@ -67,11 +67,11 @@ if !errorlevel! neq 0 (
     exit /b 1
 )
 
-echo 开始调用: !tool4! & REM
+echo 开始请求: !check_url! & REM
 echo.
-call "!tool4!" <nul
+curl -sS "!check_url!"
 if !errorlevel! neq 0 (
-    echo 错误：执行失败
+    echo 错误：请求失败
     echo.
     pause
     exit /b 1
