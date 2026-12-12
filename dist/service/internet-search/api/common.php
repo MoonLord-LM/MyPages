@@ -70,6 +70,7 @@ function open_quark_db() {
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_PERSISTENT => true,
     ];
     if (isset($config['tls']) && $config['tls'] === true) {
         $options[PDO::MYSQL_ATTR_SSL_CAPATH] = '/etc/ssl/certs';
@@ -77,6 +78,7 @@ function open_quark_db() {
     }
     try {
         $db = new PDO($dsn, $config['username'], $config['password'], $options);
+        $db->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, true);
         try {
             $db->query('SELECT 1 FROM `' . QUARK_DB_NAME . '`.`quark_share` LIMIT 0')->closeCursor();
         } catch (PDOException $exception) {
