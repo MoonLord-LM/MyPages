@@ -70,7 +70,10 @@ try {
 }
 
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$channelIndex = 0
 foreach ($channel in $channels) {
+    $channelIndex++
+    $channelStartCount = $urls.Count
     Write-Host ('开始采集频道 ' + $channel)
     $before = $null
     for ($page = 0; $page -lt $maxPages; $page++) {
@@ -86,7 +89,7 @@ foreach ($channel in $channels) {
         foreach ($match in [regex]::Matches($html, $extractPattern)) {
             [void]$urls.Add($match.Value)
         }
-        Write-Host ('采集进度：第 ' + ($page + 1) + ' 页，累计 ' + $urls.Count + ' 条')
+        Write-Host ('采集进度：频道 ' + $channelIndex + '/' + $channels.Count + '，第 ' + ($page + 1) + '/' + $maxPages + ' 页，本频道 ' + ($urls.Count - $channelStartCount) + ' 条，累计 ' + $urls.Count + ' 条')
         $postIds = [regex]::Matches($html, 'data-post="' + [regex]::Escape($channel) + '/(\d+)"')
         if ($postIds.Count -eq 0) { break }
         $minId = [int]::MaxValue
