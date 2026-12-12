@@ -88,7 +88,7 @@
     .song-cover {
       width: 30px; height: 30px; border-radius: 8px; flex: 0 0 auto;
       object-fit: cover; background: #eef2f8;
-      opacity: 0; transition: opacity .4s ease;
+      opacity: 0; transition: opacity 6s ease;
     }
     .song-cover.loaded { opacity: 1; }
     .song-index { width: 22px; text-align: right; color: #8a949e; font-size: 13px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
@@ -729,9 +729,19 @@ body { overflow-x: clip; }
       renderList();
       pendingCover = song.cover || null;
       if (coverViewer.classList.contains('open')) syncViewer();
-      audio.src = song.src;
-      audio.currentTime = 0;
-      if (autoplay) { ld.started = true; audio.play().catch(() => {}); }
+      const startAudio = () => {
+        if (activeLoad !== ld) return;
+        audio.src = song.src;
+        audio.currentTime = 0;
+        if (autoplay) { ld.started = true; audio.play().catch(() => {}); }
+      };
+      if (song.cover) {
+        const img = new Image();
+        img.onload = img.onerror = startAudio;
+        img.src = song.cover;
+      } else {
+        startAudio();
+      }
     }
 
     function playIndex(i) {
@@ -862,7 +872,7 @@ body { overflow-x: clip; }
     audio.addEventListener('play', () => { if (activeLoad) activeLoad.started = true; setPlayIcon(true); revealCover(); });
     audio.addEventListener('pause', () => setPlayIcon(false));
     audio.addEventListener('progress', updateBufferBar);
-    audio.addEventListener('canplay', updateBufferBar);
+    audio.addEventListener('canplay', () => { updateBufferBar(); loadCovers(); });
     audio.addEventListener('error', () => {
       if (activeLoad) titleEl.textContent = '加载失败';
     });
@@ -963,10 +973,13 @@ body { overflow-x: clip; }
       songEls.forEach((li, i) => li.addEventListener('click', () => playIndex(i)));
       if (songs.length) load(0, true);
       else titleEl.textContent = '列表为空';
-      loadCovers();
+      setTimeout(loadCovers, 15000);
     }
 
+    let coversLoaded = false;
     function loadCovers() {
+      if (coversLoaded) return;
+      coversLoaded = true;
       songEls.forEach((li) => {
         const img = li.querySelector('.song-cover');
         const url = img.getAttribute('data-src');
