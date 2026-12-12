@@ -544,6 +544,7 @@
         if (activeLoad !== ld) return;
         audio.src = song.src;
         audio.currentTime = 0;
+        revealCover();
         if (autoplay) { ld.started = true; audio.play().catch(() => {}); }
       };
       if (song.cover) {
