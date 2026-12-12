@@ -209,13 +209,15 @@ foreach ($site in $sites) {
     Write-Host ('开始采集站点 ' + $site.Root)
     $sitemapCount = 0
     $pageCount = 0
+    $processedCount = 0
 
     $inFlight = [System.Collections.Generic.List[object]]::new()
     while ($sitemapQueue.Count -gt 0 -or $inFlight.Count -gt 0) {
         $result = Receive-Collect-Result $sitemapQueue $inFlight 'sitemap'
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
         $sitemapCount++
-        Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
+        $processedCount++
+        if ($processedCount % 100 -eq 0) { Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条') }
         if (-not $result.Ok) { if ($result.Error) { Write-Host ('站点地图采集失败：' + $result.Error) }; continue }
         foreach ($location in $result.Locs) {
             $absolute = $null
@@ -237,7 +239,8 @@ foreach ($site in $sites) {
         $result = Receive-Collect-Result $pageQueue $inFlight 'page'
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
         $pageCount++
-        Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
+        $processedCount++
+        if ($processedCount % 100 -eq 0) { Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条') }
         if ($result.Error) { Write-Host ('网页采集失败：' + $result.Error) }
         if ($result.Ok) {
             foreach ($link in $result.Links) { [void]$urls.Add($link) }
