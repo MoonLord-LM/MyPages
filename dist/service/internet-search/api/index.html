@@ -314,11 +314,11 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/search.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/search.php</a></td>
-<td>模糊搜索数据，只返回 <code>check_valid</code>=1 的验证有效数据<br><br>可选参数：<br><code>q</code> 搜索关键词（最长 100 字符，不传返回全部数据）<br><code>match_mode</code> 指定匹配模式（ngram、like，默认值 ngram）<br><code>limit</code> 每页条数（1-1000，默认值 100）<br><code>offset</code> 起始位置（默认值 0）</td>
+<td>模糊搜索数据<br>只返回 <code>check_valid</code>=1 的验证有效的数据<br><br>可选参数：<br><code>q</code> 搜索关键词（最长 100 字符，不传返回全部数据）<br><code>match_mode</code> 指定匹配模式（ngram、like，默认值 ngram）<br><code>limit</code> 每页条数（1-1000，默认值 100）<br><code>offset</code> 起始位置（默认值 0）</td>
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/internet-search/api/export.php" target="_blank" rel="noopener">https://www.moonlord.cc/service/internet-search/api/export.php</a></td>
-<td>查看或导出数据<br>默认只查看数据统计，以及最近更新的 20 条数据<br><br>可选参数：<br><code>check_valid</code> 按有效性过滤（0=未验证、1=验证有效、2=验证失效）<br><code>download_format</code> 按指定的格式，下载全量数据的 gzip 压缩包（json、min-json、csv、sql）</td>
+<td>查看或导出数据<br>默认只查看数据统计，以及最近更新的 20 条数据<br><br>可选参数：<br><code>check_valid</code> 按有效性过滤（0=未验证、1=验证有效、2=验证失效、3=需要密码）<br><code>download_format</code> 按指定的格式，下载全量数据的 gzip 压缩包（json、min-json、csv、sql）</td>
 </tr>
 </tbody>
 </table>
