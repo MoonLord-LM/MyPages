@@ -10,7 +10,7 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 powershell -NoProfile -Command "Write-Host '从指定的网站的 /sitemap.xml 列出的网页中，采集夸克网盘分享链接' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://www.gequhai.com' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/ 接口' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/import.php 接口' -ForegroundColor Green"
 echo.
 
 
@@ -202,11 +202,15 @@ foreach ($site in $sites) {
     [void]$sitemapSeen.Add($startUrl)
     $sitemapQueue.Enqueue($startUrl)
     Write-Host ('开始采集站点 ' + $site.Root)
+    $sitemapCount = 0
+    $pageCount = 0
 
     $inFlight = [System.Collections.Generic.List[object]]::new()
     while ($sitemapQueue.Count -gt 0 -or $inFlight.Count -gt 0) {
         $result = Receive-Collect-Result $sitemapQueue $inFlight 'sitemap'
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
+        $sitemapCount++
+        Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
         if (-not $result.Ok) { continue }
         foreach ($location in $result.Locs) {
             $absolute = $null
@@ -227,6 +231,8 @@ foreach ($site in $sites) {
     while ($pageQueue.Count -gt 0 -or $inFlight.Count -gt 0) {
         $result = Receive-Collect-Result $pageQueue $inFlight 'page'
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
+        $pageCount++
+        Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
         if ($result.Ok) {
             foreach ($link in $result.Links) { [void]$urls.Add($link) }
             $pageBase = $null
