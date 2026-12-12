@@ -1,0 +1,17 @@
+# Cloudflare Pages 响应头规则
+
+/static/*
+  Cache-Control: public, max-age=31536000, immutable
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET,POST,OPTIONS,HEAD,PUT,DELETE
+  Access-Control-Allow-Headers: Content-Type,X-Requested-With
+  X-Content-Type-Options: nosniff
+
+/static/*.json
+  ! Cache-Control
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/static/*.html
+  ! Cache-Control
+  Cache-Control: no-store, no-cache, must-revalidate

@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>音乐推荐</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    .head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; margin-bottom: 24px; padding-bottom: .3em;
+      border-bottom: 1px solid #d8dee4; flex-wrap: wrap;
+    }
+    .head h1 { font-size: 28px; color: #1f2328; }
+    .genre-filter { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #59636e; }
+    .genre-btn {
+      border: 1px solid rgba(30, 60, 114, .25);
+      background: linear-gradient(135deg, #cfe1f7, #e4d8f6);
+      color: rgba(30, 60, 114, .78);
+      padding: 4px 13px; border-radius: 999px; cursor: pointer; font-size: 13px;
+      line-height: 1.4; transition: border-color .15s, background .15s, color .15s;
+    }
+    .genre-btn:hover { background: linear-gradient(135deg, #bcd6f5, #d8c8f0); }
+    .genre-btn.active {
+      background: linear-gradient(135deg, #6ba0ea, #9b6fe0);
+      border-color: transparent; color: #fff; font-weight: 600;
+    }
+    .player {
+      background: #fff; border: 1px solid #e3e8ef; border-radius: 16px;
+      padding: 6px 16px; box-shadow: 0 6px 20px rgba(0,0,0,.06); margin-bottom: 28px;
+      display: flex; align-items: center; gap: 14px; transition: background .6s ease;
+    }
+    .controls { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; }
+    .player-center { flex: 1 1 auto; min-width: 0; align-self: stretch; position: relative; margin: 0 14px; }
+    .player-meta { position: absolute; top: 12px; left: 0; right: 0; text-align: center; }
+    .player-bottom { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); }
+    .player-cover {
+      width: 100px; height: 100px; border-radius: 16px; flex: 0 0 auto;
+      background: linear-gradient(135deg, #bcd6f6, #d6c4f0);
+      display: flex; align-items: center; justify-content: center; color: #6b8fc8;
+      box-shadow: 0 4px 14px rgba(107,160,234,.18); overflow: hidden;
+    }
+    .player-cover svg { width: 46px; height: 46px; }
+    .player-title { font-size: 18px; font-weight: 600; color: #1f2328; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .progress-track {
+      position: relative; flex: 0 0 auto; width: 100%; height: 6px; border-radius: 3px;
+      background: #e3e8ef; cursor: pointer; touch-action: none;
+    }
+    .progress-buffer {
+      position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+      border-radius: 3px; background: rgba(107,160,234,.28);
+    }
+    .progress-fill {
+      position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+      border-radius: 3px; background: linear-gradient(135deg, #6ba0ea, #9b6fe0);
+    }
+    .progress-thumb {
+      position: absolute; top: 50%; left: 0%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; border-radius: 50%; background: #fff;
+      border: 3px solid #6ba0ea; box-shadow: 0 1px 4px rgba(0,0,0,.2); pointer-events: none;
+    }
+    .time { position: absolute; top: 100%; left: 0; right: 0; margin-top: 16px; font-size: 12px; color: #59636e; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+    .ctrl-btn {
+      border: none; background: transparent; cursor: pointer; color: #1f2328;
+      display: flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .ctrl-btn svg { width: 26px; height: 26px; }
+    .play-btn {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: linear-gradient(135deg, #6ba0ea, #9b6fe0); color: #fff;
+      box-shadow: 0 6px 18px rgba(107,160,234,.4); transition: transform .15s;
+    }
+    .play-btn:hover { transform: scale(1.06); }
+    .play-btn svg { width: 24px; height: 24px; }
+    .song-list {
+      list-style: none; margin-top: 14px;
+      border: 1px solid #e3e8ef; border-radius: 12px;
+      overflow: hidden; background: #fff; transition: background .6s ease;
+    }
+    .song-item {
+      display: flex; align-items: center; gap: 12px; padding: 2px 12px;
+      border-bottom: 1px solid #f2f4f7; cursor: pointer; color: #1f2329;
+      transition: background .12s, color .12s;
+    }
+    .song-item:last-child { border-bottom: none; }
+    .song-item:hover { background: #f6f8fb; }
+    .song-item.active { color: #4a72c4; font-weight: 600; }
+    .song-cover {
+      width: 30px; height: 30px; border-radius: 8px; flex: 0 0 auto;
+      object-fit: cover; background: #eef2f8;
+    }
+    .song-index { width: 22px; text-align: right; color: #8a949e; font-size: 13px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+    .song-item.active .song-index { color: #4a72c4; }
+    .song-title { flex: 1; min-width: 0; margin-left: 10px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .song-dur { font-size: 12px; color: #8a949e; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+    .vol-btn {
+      border: none; background: transparent; cursor: pointer; color: #1f2328;
+      display: flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .vol-btn svg { width: 24px; height: 24px; }
+    .vol-wrap { position: relative; display: flex; align-items: center; }
+    .vol-pop {
+      position: absolute; bottom: calc(100% + 14px); left: 50%; transform: translateX(-50%);
+      background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.14); display: none; flex-direction: column;
+      align-items: center; gap: 10px;
+    }
+    .vol-pop.open { display: flex; }
+    .vol-pop::after {
+      content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+      border: 7px solid transparent; border-top-color: #fff;
+    }
+    .vol-track {
+      position: relative; width: 6px; height: 100px; border-radius: 3px;
+      background: #e3e8ef; cursor: pointer; touch-action: none;
+    }
+    .vol-fill {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 50%;
+      border-radius: 3px; background: linear-gradient(180deg, #9b6fe0, #6ba0ea);
+    }
+    .vol-thumb {
+      position: absolute; left: 50%; bottom: 50%; transform: translate(-50%, 50%);
+      width: 14px; height: 14px; border-radius: 50%; background: #fff;
+      border: 3px solid #6ba0ea; box-shadow: 0 1px 4px rgba(0,0,0,.2); pointer-events: none;
+    }
+    .loop-btn {
+      border: none; background: transparent; cursor: pointer; color: #1f2328;
+      display: flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .loop-btn svg { width: 24px; height: 24px; }
+    /* 封面原图预览：黑色全屏遮罩，图片按原始尺寸居中，超出视口时等比缩小 */
+    .cover-viewer {
+      position: fixed; inset: 0; z-index: 9999; display: none;
+      grid-template: 100% / 100%; place-items: center;
+      background: #000; cursor: zoom-out;
+    }
+    .cover-viewer.open { display: grid; }
+    .cover-viewer img { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+    /* 播放时的全屏模糊氛围背景（用当前封面图的颜色） */
+    .bg-layer {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background-size: cover; background-position: center;
+      filter: blur(60px) saturate(1.3); transform: scale(1.3);
+      opacity: 0; transition: opacity .6s ease;
+    }
+    /* 氛围背景开启时，仅让面板背景半透明（毛玻璃），文字与图标保持不透明 */
+    body.ambient .player,
+    body.ambient .song-list { background: rgba(255,255,255,.9); }
+    @media (max-width: 560px) {
+      .player { flex-wrap: wrap; }
+      /* 换行后中间区独占一行，子元素均为绝对定位，需显式高度撑起整行 */
+      .player-center { flex: 1 1 100%; order: -1; height: 100px; }
+    }
+  </style>
+<link rel="canonical" href="https://www.moonlord.cc/service/music-collection/index.html">
+</head>
+<body>
+<style>
+:root { --nav-h: 54px; }
+/* 字号只用 px 常用档位 10/12/14/16/18/20/24/28/32/40px；普通文本 14px，控件文字 16px */
+html, body, *, *::before, *::after { font-family: "Microsoft YaHei UI", sans-serif; }
+pre, code, kbd, samp, tt {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-variant-ligatures: none;
+}
+/* 表单控件带 UA 默认字号，需显式声明才能与普通文本一起统一到 14px */
+body, input, button, textarea, select { font-size: 14px; }
+h1 { font-size: 28px; } h2 { font-size: 24px; } h3 { font-size: 20px; }
+h4 { font-size: 16px; } h5 { font-size: 14px; } h6 { font-size: 12px; }
+/* 显式 content-box，避免各页面全局 border-box 让容器宽度不一致：内容区 900px */
+.wrap { box-sizing: content-box; max-width: 900px; margin: 0 auto; padding: 30px 24px 48px; }
+/* 固定滚动条槽位：避免长短页面切换时 50vw 出血计算让顶栏左右跳动 */
+html { scrollbar-gutter: stable; }
+/* 旧版浏览器（不支持 scrollbar-gutter）退化为常驻竖向滚动条，效果相同 */
+@supports not (scrollbar-gutter: stable) {
+  html { overflow-y: scroll; }
+}
+/* 自带最小化 reset：不依赖宿主页面的全局重置，保证各页顶栏完全一致 */
+#site-nav, #site-nav * { box-sizing: border-box; }
+#site-nav ul, #site-nav ol, #site-nav li { margin: 0; padding: 0; list-style: none; }
+#site-nav a { text-decoration: none; }
+#site-nav {
+  position: sticky; top: 0; height: var(--nav-h, 54px); z-index: 1000;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  display: flex; align-items: stretch;
+  background: linear-gradient(135deg, #d8e9fb 0%, #e6f0fc 50%, #f1e9fb 100%);
+  box-shadow: 0 4px 18px rgba(31, 60, 114, 0.12);
+}
+#site-nav .nav-container {
+  width: 100%; max-width: 960px; margin: 0 auto; padding: 0;
+  display: flex; align-items: center;
+}
+#site-nav .nav-menu { display: flex; align-items: stretch; align-self: stretch; }
+#site-nav .nav-menu li { display: flex; align-items: stretch; }
+#site-nav .nav-menu .nav-link {
+  color: rgba(30, 60, 114, 0.78); font-weight: 600; font-size: 16px;
+  display: flex; align-items: center; height: 100%; padding: 0 18px; position: relative;
+  transition: color .25s, background .25s;
+}
+#site-nav .nav-menu .nav-link::after {
+  content: ""; position: absolute; left: 18px; right: 18px; bottom: 8px;
+  height: 2px; background: #00e0ff; transform: scaleX(0); transform-origin: center;
+  transition: transform .25s ease;
+}
+#site-nav .nav-menu .nav-link:hover { color: #1e3c72; background: rgba(30, 60, 114, 0.08); }
+#site-nav .nav-menu .nav-link:hover::after { transform: scaleX(1); }
+#site-nav .nav-menu .nav-link.active {
+  color: #fff; font-weight: 700; border-radius: 0;
+  background: linear-gradient(135deg, #6ba0ea, #9b6fe0);
+}
+
+#site-nav .nav-search-btn {
+  margin-left: auto; width: 40px; height: 40px;
+  border: 1px solid rgba(30, 60, 114, .25); border-radius: 50%;
+  background: linear-gradient(135deg, #cfe1f7, #e4d8f6); color: #1e3c72; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 8px rgba(31, 60, 114, .12);
+  transition: background .25s, transform .25s;
+}
+#site-nav .nav-search-btn:hover {
+  background: linear-gradient(135deg, #bcd6f5, #d8c8f0); transform: translateY(-1px);
+}
+#site-nav .nav-search-btn svg { width: 15px; height: 15px; }
+
+#searchOverlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, .45);
+  display: none; align-items: flex-start; justify-content: center;
+  padding-top: 120px; z-index: 2000;
+}
+#searchOverlay.open { display: flex; }
+#searchOverlay .search-box {
+  width: min(560px, 90vw); background: #fff; border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .3); padding: 20px;
+}
+#searchOverlay .search-box h3 { font-size: 20px; margin-bottom: 12px; color: #222; }
+#searchOverlay .search-row { display: flex; gap: 10px; }
+#searchOverlay .search-input {
+  flex: 1; padding: 11px 14px; font-size: 16px;
+  border: 1px solid #ccc; border-radius: 8px; outline: none;
+}
+#searchOverlay .search-input:focus { border-color: #2a5298; }
+#searchOverlay .search-submit {
+  padding: 11px 20px; border: none; border-radius: 8px;
+  background: linear-gradient(135deg, #6ba0ea, #9b6fe0); color: #fff;
+  font-weight: 600; font-size: 16px; cursor: pointer;
+}
+#searchOverlay .search-submit:hover { opacity: .92; }
+#searchOverlay .search-hint { margin-top: 10px; font-size: 14px; color: #888; }
+
+/* 防止满宽出血（100vw）在存在竖向滚动条时产生横向滚动；
+   用 clip 而非 hidden：不会把 body 变成滚动容器，因而不会破坏 sticky 吸顶 */
+body { overflow-x: clip; }
+
+.auto-list { top: var(--nav-h, 54px) !important; }
+
+@media (max-width: 640px) {
+  #site-nav .nav-menu .nav-link { white-space: nowrap; flex-shrink: 0; }
+  #site-nav .nav-container { overflow-x: auto; scrollbar-width: none; }
+  #site-nav .nav-container::-webkit-scrollbar { display: none; }
+  #site-nav .nav-search-btn { flex-shrink: 0; }
+}
+</style>
+
+<nav id="site-nav">
+  <div class="nav-container">
+    <ul class="nav-menu">
+      <li><a class="nav-link" href="../../index.html">首页</a></li>
+      <li><a class="nav-link" href="../../service/index.html">服务</a></li>
+      <li><a class="nav-link" href="../../tools/index.html">工具</a></li>
+      <li><a class="nav-link" href="../../share/index.html">分享</a></li>
+      <li><a class="nav-link" href="../../github/index.html">开源</a></li>
+      <li><a class="nav-link" href="../../admin/index.html">监控</a></li>
+      <li><a class="nav-link" href="../../about/index.html">关于</a></li>
+    </ul>
+    <button class="nav-search-btn" id="searchToggle" aria-label="搜索">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+    </button>
+  </div>
+</nav>
+
+<!-- 根据当前页面所属文件夹高亮菜单 -->
+<script>
+  (function () {
+    function folder(path) {
+      var parts = path.replace(/^(?:\/|\.\.?\/)+/, '').split('/');
+      return parts.length > 1 ? parts[0] : '';
+    }
+    var current = folder(location.pathname);
+    var links = document.querySelectorAll('#site-nav .nav-link');
+    for (var i = 0; i < links.length; i++) {
+      if (folder(links[i].getAttribute('href') || '') === current) {
+        links[i].classList.add('active');
+      }
+    }
+  })();
+</script>
+
+<div id="searchOverlay">
+  <div class="search-box">
+    <h3>全网搜索</h3>
+    <div class="search-row">
+      <input type="text" class="search-input" id="searchInput" placeholder="输入关键词…" autocomplete="off">
+      <button class="search-submit" id="searchSubmit">搜索</button>
+    </div>
+    <p class="search-hint">使用 Google 搜索 “site:moonlord.cc + 关键词”</p>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const toggle  = document.getElementById('searchToggle');
+    const overlay = document.getElementById('searchOverlay');
+    const input   = document.getElementById('searchInput');
+    const submit  = document.getElementById('searchSubmit');
+
+    function openSearch() { overlay.classList.add('open'); input.focus(); }
+    function closeSearch() { overlay.classList.remove('open'); }
+    function doSearch() {
+      const q = input.value.trim();
+      const site = 'site:moonlord.cc';
+      const url = 'https://www.google.com/search?q=' + encodeURIComponent(q ? site + ' ' + q : site);
+      window.open(url, '_blank');
+      closeSearch();
+    }
+
+    toggle.addEventListener('click', openSearch);
+    submit.addEventListener('click', doSearch);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeSearch(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && overlay.classList.contains('open')) closeSearch();
+    });
+  })();
+</script>
+
+<!-- Google Analytics Tag -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-3WLVV25DZ0"></script>
+<script>window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-3WLVV25DZ0');</script>
+<!-- End Google Analytics Tag -->
+
+  <div class="bg-layer" id="bgLayer"></div>
+  <div class="bg-layer" id="bgLayer2"></div>
+  <main class="wrap">
+    <header class="head">
+      <h1>音乐推荐</h1>
+      <div class="genre-filter" id="genreFilter">
+        <button class="genre-btn" data-genre="安静">安静</button>
+        <button class="genre-btn" data-genre="忧伤">忧伤</button>
+        <button class="genre-btn" data-genre="温暖">温暖</button>
+        <button class="genre-btn" data-genre="欢快">欢快</button>
+      </div>
+    </header>
+    <div class="player">
+      <div class="player-cover" id="cover">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+      </div>
+      <div class="controls">
+        <button class="ctrl-btn" id="prev" aria-label="上一首">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button class="ctrl-btn play-btn" id="play" aria-label="播放/暂停">
+          <svg viewBox="0 0 24 24" fill="currentColor" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="ctrl-btn" id="next" aria-label="下一首">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zm-9.5 0l8.5 6-8.5 6z"/></svg>
+        </button>
+      </div>
+      <div class="player-center">
+        <div class="player-meta">
+          <div class="player-title" id="title">未选择歌曲</div>
+        </div>
+        <div class="player-bottom">
+          <span class="time" id="time"></span>
+          <div class="progress-track" id="track">
+            <div class="progress-buffer" id="buffer"></div>
+            <div class="progress-fill" id="fill"></div>
+            <div class="progress-thumb" id="thumb"></div>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="vol-wrap">
+          <button class="vol-btn" id="mute" aria-label="音量">
+            <svg viewBox="0 0 24 24" fill="currentColor" id="volIcon"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 16.5 12z"/></svg>
+          </button>
+          <div class="vol-pop" id="volPop">
+            <div class="vol-track" id="volTrack">
+              <div class="vol-fill" id="volFill"></div>
+              <div class="vol-thumb" id="volThumb"></div>
+            </div>
+          </div>
+        </div>
+        <button class="loop-btn" id="loop" aria-label="循环模式">
+          <svg viewBox="0 0 24 24" fill="currentColor" id="loopIcon"></svg>
+        </button>
+      </div>
+    </div>
+    <ul class="song-list" id="list">
+      <li class="song-item" data-genre="欢快" data-src="https://cloudflare.moonlord.cc/static/music/2024%20庄东茹%20-%20又活了一天.5fd70ab53a75cc09bc1b80a55d5654347505d301c9c69b51f9dcd8aa9c748cd14678e7f27fc7e3c9072eab48799188634bb218a7ffce1cf244e44770299220ae.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2024%20庄东茹%20-%20又活了一天.67bcca6abf7973e4e89d1b3249b1397deef78531ca34cda907c28530bc6f40e93fb7af7390e534ed8d15ab17e24be1c5cc781729e924d9d17522aefe84a1fea7.jpg" alt="2024 庄东茹 - 又活了一天" loading="lazy">
+        <span class="song-index">1</span>
+        <span class="song-title">2024 庄东茹 - 又活了一天</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="欢快" data-src="https://cloudflare.moonlord.cc/static/music/2022%20yihuik苡慧%20-%20麦浪.2cbcd0e2e66054689b99e2bfb34e9befca198ed3452a09f26aef23bc4a2d49d0f38aa18efe35f2e06ffef59d0937c7d0e8c253244e93023c8216d6d9b52b8665.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2022%20yihuik苡慧%20-%20麦浪.b8277119f975414a0cbbe3104efdcf6b91df17af42e0a8d1f9eb7a5f2d68a2976d4aef0934c00d1166151a01d7ecad0a4474e0ca7a7bf9aa9ce9bcae00238cbf.jpg" alt="2022 yihuik苡慧 - 麦浪" loading="lazy">
+        <span class="song-index">2</span>
+        <span class="song-title">2022 yihuik苡慧 - 麦浪</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2021%20陈子晴%20-%20偏向.db134004f1ff29a5d1a277259bd3dead353c6b68059d1d820bf2d31f4460ae1e58ed5e30d41193cb94baf9d30e317ad076bb67a6c4e14fdb4b7944800f58426e.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20陈子晴%20-%20偏向.d0fda4f6f83d08c20579995eb4564a5bda7b655f6176b1f74d305e87a61e8b8310fecdbfef413afa569d9d2fa1bb05832f2703567bc52c0a1d915a5e9ff70b4b.jpg" alt="2021 陈子晴 - 偏向" loading="lazy">
+        <span class="song-index">3</span>
+        <span class="song-title">2021 陈子晴 - 偏向</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2021%20苏星婕%20-%20风吹过八千里.1a0c06f6b9f2fb83e8a576ea271fb8fb2018e4154fae240482ee03ca711335cef01e9b29c35133f45e3575365239f64bf458a233a6389d2bb1f970d6c1e8332d.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20苏星婕%20-%20风吹过八千里.b272b627ec2c0b6b8484a2dd00826203189505defdcfcd12ddf241f9bd0360018321ec60d64ee074948953c5859bc7ecb5289a39d1dde3f8054be7818bf97cf3.jpg" alt="2021 苏星婕 - 风吹过八千里" loading="lazy">
+        <span class="song-index">4</span>
+        <span class="song-title">2021 苏星婕 - 风吹过八千里</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2021%20戴羽彤%20-%20来迟.7c4865570c57e2e34bc3ac294dd99b3df630392922fb5caa4e8489a1a7776da14747b07bc81b1c0e43eba73f5a304a34e6d50b5ae4b89bd6113db47e86301f69.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20戴羽彤%20-%20来迟.9bf0876f071dc3f26440b4c9115765ddfe20d318324b4d8d8fdacd2d83bb2d070b7f1294eb1bcc5ce431d6fb636686f0458ad63ace70596f04c84b55b2538322.jpg" alt="2021 戴羽彤 - 来迟" loading="lazy">
+        <span class="song-index">5</span>
+        <span class="song-title">2021 戴羽彤 - 来迟</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="安静" data-src="https://cloudflare.moonlord.cc/static/music/2021%20刘梦妤Uu%20-%20气象站台.833873e46003447eaa645a61c1531a767c95fc165d9062fa64711af6642bb231c101701825b4955aa564e3541f6135c4094bb7ee7b66270daefdcad588f4b5cc.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20刘梦妤Uu%20-%20气象站台.9fef0c4c7e013f70a1aa5b27402db7242b0dbe392b1c3b14c16358586d444987466e13bea7db1883608f18c0e39cbabbd7a282b91d65df505736da600d8f2720.jpg" alt="2021 刘梦妤Uu - 气象站台" loading="lazy">
+        <span class="song-index">6</span>
+        <span class="song-title">2021 刘梦妤Uu - 气象站台</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2021%20yihuik苡慧%20-%20致你.0b385c3cc8422683949f9a805a7fed69622bb07bf57da4266c22c4ca1b61b119a61f818bdf977fcd48131ef4a2baab4d42b55883a4b597e29cb174e81259a17e.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20yihuik苡慧%20-%20致你.582bfbbdf85ef8bb5bb1e6c114d8a16cdc525e39b3e9c979775a34e367bdc161033e5133f66f4ce3d0d4525f882c9a3a5a8bd0f9a6be04fbde71fc281a4506e8.jpg" alt="2021 yihuik苡慧 - 致你" loading="lazy">
+        <span class="song-index">7</span>
+        <span class="song-title">2021 yihuik苡慧 - 致你</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2021%20yihuik苡慧%20-%20热恋冰淇淋.d215cdf2a4c86348fc6c79bc3bc256c5d96dfe941d262a8c227b2e618b60e98d362a3423a0a0d0a8d2c14cb7abddbdccda4001cbaa36ff86239aedde9bfa2e8d.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20yihuik苡慧%20-%20热恋冰淇淋.54bac0833085da8ae2451bbe79bea1f2c550f4c54dd7eabf3d3dca959c2a8950c216c3000959e3bc776ee2d219f0d3364fdd9294def8459ce7e62f32252676bb.jpg" alt="2021 yihuik苡慧 - 热恋冰淇淋" loading="lazy">
+        <span class="song-index">8</span>
+        <span class="song-title">2021 yihuik苡慧 - 热恋冰淇淋</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2021%20Joysaaaa%20-%20你不明白.da37150a94a0ba09fa8cfbf08fbe23fbf5090c8440eea07ee5b91246f65ae0fa1bc5c07d9446b3f453067c5e714c5a7e0c91cd1a6102cd7c3a914aced5a3d87c.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20Joysaaaa%20-%20你不明白.f30133625e40c8810f98fa665d837f79f75616cb9fc118eb03fe51bfaf45b06d9ae7fe4055e5d2073a15ccfa4d9ae70887f87f10b71f7fadf9ec2520b24abeb7.jpg" alt="2021 Joysaaaa - 你不明白" loading="lazy">
+        <span class="song-index">9</span>
+        <span class="song-title">2021 Joysaaaa - 你不明白</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2021%20小蓝背心%20-%20目及皆是你.26a29f74b563d3aebcc8da59b0d3bdbd8e94edff625f699fc8789692544b17fc21537f4e43a1d3e84e84252c718f6e37ccc62efb965cb96fc1442600fd268469.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20小蓝背心%20-%20目及皆是你.d04336a3323b639b4af9f02019bee349208a41a629054f633a63bc1c180a4ef154654a46fad593490df67b1365db0e3f73aee6a47000618ad093df2417224156.jpg" alt="2021 小蓝背心 - 目及皆是你" loading="lazy">
+        <span class="song-index">10</span>
+        <span class="song-title">2021 小蓝背心 - 目及皆是你</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2021%20尹昔眠%20-%20落在生命里的光.c42bda4623d687acbad00bc83170764c21c06c4217b02e6c9213b0803e091288fdf0ea9ba81b8c72d17665f03399a13df78fc537d8e434f74499aaf05cdc0959.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2021%20尹昔眠%20-%20落在生命里的光.8bc309e88ab786e85b37de407d27f064d9e16e3346245c7333250d10d2e6e695b9d6024190958c1ddaa6567aeb6e783efd28030769b73e02d86855fc50fb58be.jpg" alt="2021 尹昔眠 - 落在生命里的光" loading="lazy">
+        <span class="song-index">11</span>
+        <span class="song-title">2021 尹昔眠 - 落在生命里的光</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2020%20阿YueYue&amp;戾格&amp;小田音乐社%20-%20沈园外.0b59d89a0c1efecdbd817b0d805c3913d0e2ed1003554496c0cbb9ebd88bea67899911d831dcb669e142cc3ecf8effeaf7e52f2500000fdade4fb472607180b9.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2020%20阿YueYue&amp;戾格&amp;小田音乐社%20-%20沈园外.3d7b309f2e9f6bd889fd4702a95ba04c4c7b0b849ee5a561bb489f4bd5c9fae8353808b5dee056dbf1228290a6a6e111943005c89251a28c3d59cd38a46a0e38.jpg" alt="2020 阿YueYue&amp;戾格&amp;小田音乐社 - 沈园外" loading="lazy">
+        <span class="song-index">12</span>
+        <span class="song-title">2020 阿YueYue&amp;戾格&amp;小田音乐社 - 沈园外</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2020%20王艳薇%20-%20离开我的依赖.effb730b6f7413fbd3e4a46df6437a2314436911ca751da65afb01cb936288bfec2d058d52ba4a36f00b815c3ffde0f0a77ec31b4953c7147d6c0ffe8922d186.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2020%20王艳薇%20-%20离开我的依赖.fa94233a682a81ef2525621527748410cbbbf7978293e89c823a3cd49bd73d0636922ecd5a10027eb52da204eaa2985e4671f3030ddf7617b69ad7ab4321c2b7.jpg" alt="2020 王艳薇 - 离开我的依赖" loading="lazy">
+        <span class="song-index">13</span>
+        <span class="song-title">2020 王艳薇 - 离开我的依赖</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2020%20火羊瞌睡了%20-%20夏天的风.ec8b2e2000e39aca6d743aaebcedd96a751dc374fbda4911b566e01d17a970a486c59b8d10f6e2720db9f050ec6d1b22b206b449c903c3c42ec40b2b509aa485.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2020%20火羊瞌睡了%20-%20夏天的风.d75db24af34bb5ffbbd2fbeea7283daaf173231ba59c86517a6d8a734fc8d46df9a1e4a8cea1c784f689f9987c7c2ccdec1454890f21800c57f3c865a56b6217.jpg" alt="2020 火羊瞌睡了 - 夏天的风" loading="lazy">
+        <span class="song-index">14</span>
+        <span class="song-title">2020 火羊瞌睡了 - 夏天的风</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2020%20江偌绮%20-%20是想你的声音啊.7cb912f5aa34a7abbc48ff485300cd3547564f1b86200c557ed6dca87b3a746bddc76912bcf4ee976ccf9856c40bfb47620990172de984850925da9737cb3a49.mp3">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2020%20江偌绮%20-%20是想你的声音啊.efd1089e6655d18ae66437c7d9f8baea361611197bd45bae00fc9820fb9d7b7d60ab395a8c96b520f965775135122ad34fd0bbe05a74b7d35a5ae1f613a61282.jpg" alt="2020 江偌绮 - 是想你的声音啊" loading="lazy">
+        <span class="song-index">15</span>
+        <span class="song-title">2020 江偌绮 - 是想你的声音啊</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="欢快" data-src="https://cloudflare.moonlord.cc/static/music/2020%20刘亦心%20-%20熬夜上瘾.d5ac614916e38c229ea156c5d64958c02822110580d1d777a56dbe954ee9d6cbc403f9dbf0d8c99e82eb71ad4f5b0bfa07618f2f6cc746a4587e6c1591ecbe6b.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2020%20刘亦心%20-%20熬夜上瘾.b42b4813191a46913aec7bda7068ff06fd271d9cda3d37aca0bf8826c650b2cbeb088367126faf5e1bce6eaa29eceb0ac63f3eddc9c55b68989fdd3fe642e307.jpg" alt="2020 刘亦心 - 熬夜上瘾" loading="lazy">
+        <span class="song-index">16</span>
+        <span class="song-title">2020 刘亦心 - 熬夜上瘾</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2020%20傅梦彤%20-%20潮汐.85c22a50a1eca7deb11b7882debcc930fc0342f5b7c2391d9fa36aaa262f9b17c2e8cdeb59b17e9f870da2b9327751d44c728d296de016201972a60f6ee2d31f.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2020%20傅梦彤%20-%20潮汐.151a0b7e9bf4283c748c6de7d0237757b51be0d1f1e2b38c000963c2f8b1f0b069f25e20d0a6dd5e3107b13c662ec59909a97d6057c3480b0f89c65121ddb99c.jpg" alt="2020 傅梦彤 - 潮汐" loading="lazy">
+        <span class="song-index">17</span>
+        <span class="song-title">2020 傅梦彤 - 潮汐</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2020%20任然%20-%20飞鸟和蝉.6798f1890e483c3cb7da825268b9d76ed1eba8cf419a83356d19497d7f153f4b6ce99a7f641963835c6c38edd23363b2be15be0a408c6514a6bd7e4120582610.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2020%20任然%20-%20飞鸟和蝉.21c93c9dc29fa34f2f2c125836ea2458362969d1cc38d1cc0c68b5df392b0ce56fbb2cfa29e7678475e48925bcf9cea025c9e4445674870feda5567478227fcb.jpg" alt="2020 任然 - 飞鸟和蝉" loading="lazy">
+        <span class="song-index">18</span>
+        <span class="song-title">2020 任然 - 飞鸟和蝉</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2019%20黄诗扶%20-%20九万字.a98d01dfa18122da1ccf6a0f66590de7e37064279d90d5ba5f1bb26ef09ac4af52a14c3e952eecc65eca20f01ad38eec7aaa5a5c33289f1f22110767f2da3931.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2019%20黄诗扶%20-%20九万字.1f8e03e417960a099ee784e7c45793c8971316ce1e5d383b80dd1022e4a4874a54d502e4b972d875b91718796a17f3ff79b74bfe5417800473ad9e75153a8a33.jpg" alt="2019 黄诗扶 - 九万字" loading="lazy">
+        <span class="song-index">19</span>
+        <span class="song-title">2019 黄诗扶 - 九万字</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2019%20泠鸢yousa%20-%20勾指起誓.fe4b9f1d423b7210efb5436cb34351e859696a00929fc73ab9c98285be315ba338d0a50806700e4c0cc3b0dfcd846ed663fdd840eb303fde394facaaaa199e13.mp3">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2019%20泠鸢yousa%20-%20勾指起誓.09e541d9367449ddfc4fc16fc1cf2b59f17944c3b67d84ac8b564bbc3a249891cd1d878e569e55fc9ca91773211861b9da759bc79d2360ac815998b92c484722.jpg" alt="2019 泠鸢yousa - 勾指起誓" loading="lazy">
+        <span class="song-index">20</span>
+        <span class="song-title">2019 泠鸢yousa - 勾指起誓</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2019%20司南%20-%20冬眠.20767f62066d16dc476b5722fbecb5687548ddc6252ee52290449bf772ec5dfc78cd6f93b3905a77900324a3e4645eb2266be2fae2adfba31887fc455507736d.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2019%20司南%20-%20冬眠.3ce8935ec6a9a4a0f3e8a05ef903b1608a9e9de0689f15901fff76cf9f624bc7b7328da947afe842e0c8adeab5b5cf220f6cf6c3af89d7865eca1f9ae7fc119b.jpg" alt="2019 司南 - 冬眠" loading="lazy">
+        <span class="song-index">21</span>
+        <span class="song-title">2019 司南 - 冬眠</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2019%20刘梦妤Uu%20-%20那女孩对我说.8b82ee1d6d4b2a6047257605bb7d78454ea91487c362cc8106c127d32513c5dff6df7e253a0aa0e48c32ba0b9e7492dd116cba77ae168bfd5f960eaf38148263.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2019%20刘梦妤Uu%20-%20那女孩对我说.0e54c24866fde35fb23245db2387aa7151c6c0ac24d7e0a1015556b9de5c0ef77e22241588a8bbb06e2f61035e2bdb90c1591b9d27c681647a02dd9cdfa402ac.jpg" alt="2019 刘梦妤Uu - 那女孩对我说" loading="lazy">
+        <span class="song-index">22</span>
+        <span class="song-title">2019 刘梦妤Uu - 那女孩对我说</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2018%20鞠婧祎%20-%20叹云兮.0ac2441113ed82dd3f604a82c0f07d2ed239c5c1fea153a3a72c9ac5f3c4aed5f8ef4e6d8f6ee0ad0b23c2e0a675d5ce812d6d0c67a9f4e086da8667fe4a9f6e.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2018%20鞠婧祎%20-%20叹云兮.d39b60a6a2cf270e215001592796ee2a3f7723a8efd37a6b9ab1016ec9e2b259707ac80b5238ef7e7ddb9345dee9333007c4225f0b7ac07cf590a548f63a4296.jpg" alt="2018 鞠婧祎 - 叹云兮" loading="lazy">
+        <span class="song-index">23</span>
+        <span class="song-title">2018 鞠婧祎 - 叹云兮</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2016%20任然%20-%20疑心病.9f8401739d0d116dccda18dec8aef1e3bde8669f3722269af0a2cf256a76fe5029745f3f26d0b798840bbea8bc1e2df49378b7df69accf198f4e51b7b2ebf720.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2016%20任然%20-%20疑心病.62ef5b892e81ac7c27ee7bde469c96775b4b95b282407d7894d2c6e9cabbb7d3fc4a1d8e61ba03880ffcd2e3d5d2bdab460a34fae10c454e7b7bca3701e51b8a.jpg" alt="2016 任然 - 疑心病" loading="lazy">
+        <span class="song-index">24</span>
+        <span class="song-title">2016 任然 - 疑心病</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2015%20阿肆%20-%20直到你降临.31f66a15dc10382bd19930e8338eb884ce10ba54b772884ad5e49421885dbe37eab84fc132ace94310caa2112de05aecaf00e4bcdd156a4094222c67417d95d5.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2015%20阿肆%20-%20直到你降临.2f9922295368a6b6debe105b9a488d43a9b7891328e0668c4a5a92f6e88ce0842e22f2b8413338ca9cc72e72296daae3e562b744f92f22e17a6a132538d5fbff.jpg" alt="2015 阿肆 - 直到你降临" loading="lazy">
+        <span class="song-index">25</span>
+        <span class="song-title">2015 阿肆 - 直到你降临</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="欢快" data-src="https://cloudflare.moonlord.cc/static/music/2014%20童可可%20-%20萌萌哒.e25689909d2d3f8c3207b826412fc695044c0da2c9bcd541ce51ca936fd602392ae4b712903f05aa56cae9114a283fad88a1b659b6a24c4b71f0b4e12d2a77e8.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2014%20童可可%20-%20萌萌哒.7add9b1240fbf43cf5a56b1a5751d297494dae73e733eb9cf28f72e89e1d611b79583723772b9175dfeb3ed4b411befec59c83fb6eea9f64d8b5770eb2387864.jpg" alt="2014 童可可 - 萌萌哒" loading="lazy">
+        <span class="song-index">26</span>
+        <span class="song-title">2014 童可可 - 萌萌哒</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2012%20陈芳语%20-%20爱你.f7b97b3e9d21f5415a06b6b206dbe34bec3e679ed48fa8ba87634ea9dfd7cf88b86cf8bca663e5c2739eb066283eeca681fde49c11c8354065fae8d1f9b4e243.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2012%20陈芳语%20-%20爱你.442156f0a6c2c4385d780e850ea34a63009bdc5d33c11adf1c01b050d22c102d8c559b61972f6f92701ea7b9e16d5ba32702871d106fb1ef3f84603dab03cae8.jpg" alt="2012 陈芳语 - 爱你" loading="lazy">
+        <span class="song-index">27</span>
+        <span class="song-title">2012 陈芳语 - 爱你</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2010%20金莎%20-%20星月神话.107fd0e8e99bbfef0538eedaddb8ecd0b8c883ea5a8f9ad6b54720e7ac615eb8d1615ab70536502a2fa6fff3e1a821e39f45dbe2ad87676e1923adb9e0f905fc.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2010%20金莎%20-%20星月神话.c68e57d9d5ebd2e4e14126ec5afbb160043a77adb6ad1f54f8b9b75c127ad0ce78e1eca24f6acd5c661e024a7dc97180ae862187c56799b5adf38e9a92f45d98.jpg" alt="2010 金莎 - 星月神话" loading="lazy">
+        <span class="song-index">28</span>
+        <span class="song-title">2010 金莎 - 星月神话</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="忧伤" data-src="https://cloudflare.moonlord.cc/static/music/2009%20BY2%20-%20我知道.33e8afc4032ef94b47bee1983e2aee6619e10dea51a02e36afcb4956fe65485e878d8b42905a4b3ce332ab1642e84ae09474dbf1d40f8a643181417f0b1406a6.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2009%20BY2%20-%20我知道.a2d762eb9e6f2ef49a586377ab47e1769aa310879cc791f666b9bbabf6ad9c83be386251f801fdcf33a8052b00bca78c6a9ab74c2ddcd08247e495e2a1c306f4.jpg" alt="2009 BY2 - 我知道" loading="lazy">
+        <span class="song-index">29</span>
+        <span class="song-title">2009 BY2 - 我知道</span>
+        <span class="song-dur">—</span>
+      </li>
+      <li class="song-item" data-genre="温暖" data-src="https://cloudflare.moonlord.cc/static/music/2008%20郭静%20-%20爱情讯息.e466505dd9e08cd7c00239a27d7297b1dc2b4dd4f2182017f21e20550b42d91489e5bbf5e995fbceaa18d2ebf09c58d35fd3919078b2d642f61679a274ebd558.m4a">
+        <img class="song-cover" src="https://cloudflare.moonlord.cc/static/music/2008%20郭静%20-%20爱情讯息.75d5822f27b54c2f34e3d232b8350d159fd32aae7885a92887ac4185da8b88ffc42561771b554300b2553879486c16ba0e6451d4cdedb4df65f8c3f4902bcec5.jpg" alt="2008 郭静 - 爱情讯息" loading="lazy">
+        <span class="song-index">30</span>
+        <span class="song-title">2008 郭静 - 爱情讯息</span>
+        <span class="song-dur">—</span>
+      </li>
+    </ul>
+    <audio id="audio" preload="metadata"></audio>
+  </main>
+  <div class="cover-viewer" id="coverViewer"><img id="coverViewerImg" alt=""></div>
+  <script>
+    const audio = document.getElementById('audio');
+    const titleEl = document.getElementById('title');
+    const track = document.getElementById('track');
+    const fill = document.getElementById('fill');
+    const buffer = document.getElementById('buffer');
+    const thumb = document.getElementById('thumb');
+    const timeEl = document.getElementById('time');
+    const playBtn = document.getElementById('play');
+    const playIcon = document.getElementById('playIcon');
+    const prevBtn = document.getElementById('prev');
+    const nextBtn = document.getElementById('next');
+    const listEl = document.getElementById('list');
+    const coverEl = document.getElementById('cover');
+    const coverViewer = document.getElementById('coverViewer');
+    const coverViewerImg = document.getElementById('coverViewerImg');
+    const muteBtn = document.getElementById('mute');
+    const volIcon = document.getElementById('volIcon');
+    const volTrack = document.getElementById('volTrack');
+    const volFill = document.getElementById('volFill');
+    const volThumb = document.getElementById('volThumb');
+    const volPop = document.getElementById('volPop');
+    const loopBtn = document.getElementById('loop');
+    const loopIcon = document.getElementById('loopIcon');
+
+    let songs = [];
+    let songEls = [];
+    let durEls = [];
+    let current = -1;
+    let dragging = false;
+    let volDragging = false;
+    let activeLoad = null;
+
+    const PLAY_PATH = 'M8 5v14l11-7z';
+    const PAUSE_PATH = 'M6 5h4v14H6zM14 5h4v14h-4z';
+
+    function fmt(t) {
+      if (!isFinite(t) || t < 0) return '00:00';
+      const m = Math.floor(t / 60);
+      const s = Math.floor(t % 60);
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function updateTimeLabel() {
+      const dur = audio.duration;
+      if (!isFinite(dur) || dur <= 0) { timeEl.textContent = ''; return; }
+      timeEl.textContent = fmt(audio.currentTime) + ' / ' + fmt(dur);
+    }
+
+    function renderList() {
+      songEls.forEach((li, i) => li.classList.toggle('active', i === current));
+    }
+
+    function clearLoad() {
+      if (activeLoad) {
+        if (activeLoad.controller) { try { activeLoad.controller.abort(); } catch (e) {} }
+        if (activeLoad.objectUrl) { try { URL.revokeObjectURL(activeLoad.objectUrl); } catch (e) {} }
+      }
+      try { audio.pause(); } catch (e) {}
+      activeLoad = null;
+    }
+
+    function updateBufferBar() {
+      const b = audio.buffered;
+      const total = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
+      if (b && b.length && total) {
+        buffer.style.width = Math.min(1, b.end(b.length - 1) / total) * 100 + '%';
+      }
+    }
+
+    // 封面：默认展示图标；开始播放后才显示音乐封面图
+    let coverTok = 0;
+    let pendingCover = null;
+    function clearCover() {
+      coverEl.style.backgroundImage = '';
+      coverEl.style.backgroundSize = '';
+      coverEl.style.backgroundPosition = '';
+      const svg = coverEl.querySelector('svg');
+      if (svg) svg.style.display = '';
+      pendingCover = null;
+    }
+    function showCover(url) {
+      coverEl.style.backgroundImage = 'url("' + url + '")';
+      coverEl.style.backgroundSize = 'cover';
+      coverEl.style.backgroundPosition = 'center';
+      const svg = coverEl.querySelector('svg');
+      if (svg) svg.style.display = 'none';
+    }
+
+    // 播放时以当前封面颜色铺满全屏模糊氛围背景
+    const bgLayer = document.getElementById('bgLayer');
+    const bgLayer2 = document.getElementById('bgLayer2');
+    let bgShown = bgLayer, bgHidden = bgLayer2;
+    function setAmbient(url) {
+      document.body.classList.add('ambient');
+      const img = new Image();
+      img.onload = () => {
+        bgHidden.style.backgroundImage = 'url("' + url + '")';
+        requestAnimationFrame(() => {
+          bgHidden.style.opacity = '1';
+          bgShown.style.opacity = '0';
+          const tmp = bgShown; bgShown = bgHidden; bgHidden = tmp;
+        });
+      };
+      img.src = url;
+    }
+    function loadCover(url) {
+      const tok = ++coverTok;
+      const img = new Image();
+      img.onload = () => { if (tok === coverTok) showCover(url); };
+      img.onerror = () => { if (tok === coverTok) clearCover(); };
+      img.src = url;
+    }
+    function revealCover() {
+      if (!pendingCover) return;
+      const url = pendingCover;
+      pendingCover = null;
+      setAmbient(url);
+      loadCover(url);
+    }
+    function syncViewer() {
+      const song = songs[current];
+      if (!song || !song.cover) return;
+      coverViewerImg.src = song.cover;
+      coverViewerImg.alt = song.name;
+    }
+
+    function load(i, autoplay) {
+      current = i;
+      const song = songs[i];
+      clearLoad();
+      clearCover();
+      const ld = { started: false, playing: !!autoplay };
+      activeLoad = ld;
+      titleEl.textContent = song.name;
+      fill.style.width = '0%';
+      thumb.style.left = '0%';
+      buffer.style.width = '0%';
+      timeEl.textContent = '';
+      renderList();
+      pendingCover = song.cover || null;
+      if (coverViewer.classList.contains('open')) syncViewer();
+      audio.src = song.src;
+      audio.currentTime = 0;
+      if (autoplay) { ld.started = true; audio.play().catch(() => {}); }
+    }
+
+    function playIndex(i) {
+      if (i === current) { togglePlay(); return; }
+      load(i, true);
+    }
+
+    function togglePlay() {
+      if (current < 0) { if (songs.length) load(0, true); return; }
+      if (activeLoad && !activeLoad.started) { activeLoad.playing = true; return; }
+      if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+    }
+
+    function setPlayIcon(playing) {
+      playIcon.innerHTML = '<path d="' + (playing ? PAUSE_PATH : PLAY_PATH) + '"></path>';
+    }
+
+    const VOL_HIGH = 'M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 16.5 12z';
+    const VOL_LOW  = 'M3 9v6h4l5 5V4L7 9H3zm10.5 3a4.5 4.5 0 0 0-.5-2.03v4.06A4.5 4.5 0 0 0 13.5 12z';
+    const VOL_MUTE = 'M3 9v6h4l5 5V4L7 9H3zm13.59 3l2.7-2.7-1.41-1.42-2.7 2.71-2.71-2.71-1.41 1.42 2.7 2.7-2.7 2.71 1.41 1.41 2.71-2.7 2.7 2.7 1.41-1.41-2.7-2.71z';
+
+    const LOOP_LIST = '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>';
+    const LOOP_SINGLE = '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="15.5" font-size="11" font-weight="700" text-anchor="middle" fill="currentColor">1</text>';
+    const LOOP_RANDOM = '<path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>';
+
+    // 循环模式：list(列表) | single(单曲) | random(随机)，默认列表循环
+    let loopMode = 'list';
+
+    function updateLoopIcon() {
+      const icon = loopMode === 'list' ? LOOP_LIST : (loopMode === 'single' ? LOOP_SINGLE : LOOP_RANDOM);
+      loopIcon.innerHTML = icon;
+      loopBtn.setAttribute('aria-label', loopMode === 'list' ? '列表循环' : (loopMode === 'single' ? '单曲循环' : '随机循环'));
+    }
+
+    function cycleLoop() {
+      loopMode = loopMode === 'list' ? 'single' : (loopMode === 'single' ? 'random' : 'list');
+      updateLoopIcon();
+    }
+
+    function randomIndex() {
+      const vis = visibleIndices();
+      if (!vis.length) return current;
+      if (vis.length === 1) return vis[0];
+      let i;
+      do { i = vis[Math.floor(Math.random() * vis.length)]; } while (i === current);
+      return i;
+    }
+
+    // 在当前可见（未被风格筛选隐藏）的歌曲之间切换
+    function stepVisible(dir) {
+      const vis = visibleIndices();
+      if (!vis.length) return;
+      let pos = vis.indexOf(current);
+      if (pos === -1) pos = 0;
+      else pos = (pos + dir + vis.length) % vis.length;
+      load(vis[pos], true);
+    }
+
+    let volume = 0.5;
+    let lastVolume = 0.5;
+
+    function updateVolIcon() {
+      const path = volume === 0 ? VOL_MUTE : (volume < 0.5 ? VOL_LOW : VOL_HIGH);
+      volIcon.innerHTML = '<path d="' + path + '"></path>';
+    }
+
+    function setVolume(v) {
+      v = Math.min(1, Math.max(0, v));
+      volume = v;
+      audio.volume = v;
+      if (v > 0) lastVolume = v;
+      const w = (v * 100) + '%';
+      volFill.style.height = w;
+      volThumb.style.bottom = w;
+      updateVolIcon();
+    }
+
+    function setVolumeFromEvent(e) {
+      const rect = volTrack.getBoundingClientRect();
+      let ratio = 1 - (e.clientY - rect.top) / rect.height;
+      setVolume(Math.min(1, Math.max(0, ratio)));
+    }
+
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      volPop.classList.toggle('open');
+    });
+    document.addEventListener('click', (e) => {
+      if (volPop.classList.contains('open') && !volPop.contains(e.target) && !muteBtn.contains(e.target)) {
+        volPop.classList.remove('open');
+      }
+    });
+    volTrack.addEventListener('pointerdown', (e) => {
+      volDragging = true;
+      try { volTrack.setPointerCapture(e.pointerId); } catch (err) {}
+      setVolumeFromEvent(e);
+    });
+    volTrack.addEventListener('pointermove', (e) => { if (volDragging) setVolumeFromEvent(e); });
+    volTrack.addEventListener('pointerup', () => { volDragging = false; });
+    volTrack.addEventListener('pointercancel', () => { volDragging = false; });
+
+    function seekFromEvent(e) {
+      const rect = track.getBoundingClientRect();
+      if (!rect.width) return;
+      let ratio = (e.clientX - rect.left) / rect.width;
+      ratio = Math.min(1, Math.max(0, ratio));
+      const sk = audio.seekable;
+      let start = 0, end = 0, ok = false;
+      if (sk && sk.length) {
+        start = sk.start(sk.length - 1);
+        end = sk.end(sk.length - 1);
+        ok = isFinite(end) && end > start;
+      }
+      if (!ok) {
+        const b = audio.buffered;
+        if (b && b.length) { start = b.start(b.length - 1); end = b.end(b.length - 1); ok = isFinite(end) && end > start; }
+      }
+      if (!ok) return;
+      const target = start + ratio * (end - start);
+      audio.currentTime = target;
+      const total = (audio.duration && isFinite(audio.duration) && audio.duration > 0) ? audio.duration : end;
+      const w = (target / total * 100) + '%';
+      fill.style.width = w;
+      thumb.style.left = w;
+      updateTimeLabel();
+    }
+
+    audio.addEventListener('play', () => { if (activeLoad) activeLoad.started = true; setPlayIcon(true); revealCover(); });
+    audio.addEventListener('pause', () => setPlayIcon(false));
+    audio.addEventListener('progress', updateBufferBar);
+    audio.addEventListener('canplay', updateBufferBar);
+    audio.addEventListener('error', () => {
+      if (activeLoad) titleEl.textContent = '加载失败';
+    });
+    audio.addEventListener('timeupdate', () => {
+      if (dragging) return;
+      const ratio = audio.duration ? (audio.currentTime / audio.duration) : 0;
+      fill.style.width = (ratio * 100) + '%';
+      thumb.style.left = (ratio * 100) + '%';
+      updateTimeLabel();
+    });
+    audio.addEventListener('loadedmetadata', () => {
+      updateTimeLabel();
+      const durSpan = durEls[current];
+      if (durSpan) durSpan.textContent = fmt(audio.duration);
+    });
+    audio.addEventListener('ended', () => {
+      if (loopMode === 'single') { load(current, true); return; }
+      if (loopMode === 'random') { load(randomIndex(), true); return; }
+      stepVisible(1);
+    });
+
+    coverEl.addEventListener('click', () => {
+      if (!coverEl.style.backgroundImage) return;
+      syncViewer();
+      coverViewer.classList.add('open');
+    });
+    coverViewer.addEventListener('click', () => coverViewer.classList.remove('open'));
+
+    playBtn.addEventListener('click', togglePlay);
+    prevBtn.addEventListener('click', () => {
+      if (loopMode === 'random') { load(randomIndex(), true); return; }
+      stepVisible(-1);
+    });
+    nextBtn.addEventListener('click', () => {
+      if (loopMode === 'random') { load(randomIndex(), true); return; }
+      stepVisible(1);
+    });
+    loopBtn.addEventListener('click', cycleLoop);
+
+    track.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      try { track.setPointerCapture(e.pointerId); } catch (err) {}
+      seekFromEvent(e);
+    });
+    track.addEventListener('pointermove', (e) => { if (dragging) seekFromEvent(e); });
+    track.addEventListener('pointerup', () => { dragging = false; });
+    track.addEventListener('pointercancel', () => { dragging = false; });
+
+    // 风格筛选
+    // 安静：慢节奏，忧伤主题的歌词，以单一人声为主，没有明显的高音段落，没有大音量的乐器声
+    // 忧伤：忧伤、遗憾主题的歌词
+    // 温暖：温暖、期盼主题的歌词
+    // 欢快：快节奏，温暖主题的歌词
+    const genreFilterEl = document.getElementById('genreFilter');
+    const genreBtns = Array.from(genreFilterEl.querySelectorAll('.genre-btn'));
+    let activeGenres = new Set();
+
+    function visibleIndices() {
+      if (activeGenres.size === 0) return songEls.map((_, i) => i);
+      const res = [];
+      songEls.forEach((li, i) => { if (activeGenres.has(li.dataset.genre)) res.push(i); });
+      return res;
+    }
+
+    function applyFilter() {
+      songEls.forEach((li) => {
+        const g = li.dataset.genre;
+        li.style.display = (activeGenres.size === 0 || activeGenres.has(g)) ? '' : 'none';
+      });
+    }
+
+    genreBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.genre;
+        if (activeGenres.has(g)) { activeGenres.delete(g); btn.classList.remove('active'); }
+        else { activeGenres.add(g); btn.classList.add('active'); }
+        applyFilter();
+        // 每次点击都检查：若当前播放的歌曲已不在限定范围内，自动切到选中风格的第一首
+        if (current >= 0) {
+          const vis = visibleIndices();
+          const curLi = songEls[current];
+          if (curLi && curLi.style.display === 'none' && vis.length) {
+            load(vis[0], true);
+          }
+        }
+      });
+    });
+
+    function loadSongs() {
+      // 歌曲信息从页面列表 DOM 读取
+      songEls = Array.from(listEl.querySelectorAll('.song-item'));
+      durEls = songEls.map((li) => li.querySelector('.song-dur'));
+      songs = songEls.map((li) => ({
+        name: li.querySelector('.song-title').textContent,
+        src: li.getAttribute('data-src'),
+        cover: li.querySelector('.song-cover').getAttribute('src'),
+      })).filter((s) => s.src);
+      songEls.forEach((li, i) => li.addEventListener('click', () => playIndex(i)));
+      if (songs.length) load(0, true);
+      else titleEl.textContent = '列表为空';
+    }
+
+    setVolume(0.5);
+    updateLoopIcon();
+    loadSongs();
+  </script>
+<!-- Cloudflare Web Analytics -->
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "28204d87bcf54906b3651e8f84588b48"}'></script>
+<!-- End Cloudflare Web Analytics -->
+
+</body>
+</html>
