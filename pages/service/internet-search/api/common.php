@@ -118,13 +118,13 @@ CREATE TABLE IF NOT EXISTS quark_share (
     created_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '记录创建时间',
     updated_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) COMMENT '记录更新时间',
     share_title_search VARCHAR(255) GENERATED ALWAYS AS (
-        REGEXP_REPLACE(share_title, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+        REGEXP_REPLACE(REPLACE(share_title, 'https://pan.quark.cn/s/', ''), '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
     ) STORED NULL COMMENT '搜索加速 share_title',
     share_desc_search TEXT GENERATED ALWAYS AS (
-        REGEXP_REPLACE(share_desc, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+        REGEXP_REPLACE(REPLACE(share_desc, 'https://pan.quark.cn/s/', ''), '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
     ) STORED NULL COMMENT '搜索加速 share_desc',
     share_url_search VARCHAR(64) GENERATED ALWAYS AS (
-        REGEXP_REPLACE(share_url, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+        REGEXP_REPLACE(REPLACE(share_url, 'https://pan.quark.cn/s/', ''), '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
     ) STORED NOT NULL COMMENT '搜索加速 share_url',
     PRIMARY KEY (id),
     UNIQUE KEY uk_quark_share_url (share_url),
