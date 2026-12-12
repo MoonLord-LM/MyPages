@@ -390,6 +390,10 @@ body { overflow-x: clip; }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (currentId !== requestId) return;
+        if (data.message) {
+          setStatus(data.message);
+          return;
+        }
         total = Number(data.total) || 0;
         totalSize = data.total_size || '0';
         costTimeMs = Number(data.cost_time_ms) || 0;
