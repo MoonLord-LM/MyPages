@@ -33,31 +33,22 @@
 脚本 deploy.php 内部已保证了部署的安全性，重复触发也不会有明显危害  
 不需要增加额外的鉴权机制  
 
-## 静态资源的手动管理
+## 静态资源的管理
 
 由于 GitHub 仓库大小有限制，因此一些大的静态资源，只在 CloudFlare Pages 上托管部署  
-手动上传网址 https://dash.cloudflare.com/2d295aefa3699c7b878cf0468beaf53e/pages/view/moonlord/deployments/new  
-手动上传脚本 [上传 Cloudflare Pages.bat](./tools/cloudflare/上传%20Cloudflare%20Pages.bat)  
 部署后，使用 https://cloudflare.moonlord.cc/static/* 的链接，访问静态资源文件  
-另外，还需要手动维护 [list.json](https://cloudflare.moonlord.cc/static/list.json) 静态资源清单文件  
-刷新清单脚本 [刷新 Cloudflare Pages 清单.bat](./tools/cloudflare/刷新%20list.json%20列表.bat)  
+另外，还需要维护 [list.json](https://cloudflare.moonlord.cc/static/list.json) 静态资源清单文件，记录每个文件的路径和访问 URL  
 
-
-
-# TODO
-
-这里记录一些代办事项  
-
-## 通过 header.html 注入 CSS 代码规范性问题
-
-目前，通过 header.html 注入的 `<style>` 会在 `<body>` 后面  
-虽然可以正常解析，但是不符合 HTML 规范  
+手动上传网址 https://dash.cloudflare.com/2d295aefa3699c7b878cf0468beaf53e/pages/view/moonlord/deployments/new  
+自动上传脚本 [cloudflare-pages-deploy.bat](./tools/cloudflare/cloudflare-pages-deploy.bat)，将 dist 目录部署到 Cloudflare Pages  
+刷新清单脚本 [cloudflare-list-refresh.bat](./tools/cloudflare/cloudflare-list-refresh.bat)，扫描 dist/static 生成 list.json，并按 SHA-512 指纹自动重命名文件  
 
 ## 静态文件的压缩
 
 利用 Nginx 的 gzip_static 和 brotli_static 机制，来加速访问  
-需要在 build.bat 中，增加对以下静态文件的压缩处理，提前生成 `.gz` 和 `.br` 文件  
+在 build.bat 中，对以下静态文件进行压缩处理，提前生成 `.gz` 和 `.br` 文件  
 ```
+text/html
 text/css
 text/csv
 text/javascript
@@ -75,6 +66,17 @@ application/yaml
 image/svg+xml
 image/x-icon
 ```
+
+
+
+# TODO
+
+这里记录一些代办事项  
+
+## 通过 header.html 注入 CSS 代码规范性问题
+
+目前，通过 header.html 注入的 `<style>` 会在 `<body>` 后面  
+虽然可以正常解析，但是不符合 HTML 规范  
 
 
 

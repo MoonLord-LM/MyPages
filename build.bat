@@ -1273,6 +1273,80 @@ function buildExternalUrlList() {
     console.log('已生成外链清单: ' + path.relative(DIST, out) + ' (共 ' + urls.length + ' 个地址)');
 }
 
+// 为 Nginx 的 gzip_static / brotli_static 预先生成 .gz 和 .br 文件
+function buildCompressedFiles() {
+    const mimeTypes = new Set([
+        'text/html',
+        'text/css',
+        'text/csv',
+        'text/javascript',
+        'text/plain',
+        'text/xml',
+        'application/javascript',
+        'application/json',
+        'application/manifest+json',
+        'application/rss+xml',
+        'application/toml',
+        'application/vnd.api+json',
+        'application/wasm',
+        'application/xml',
+        'application/yaml',
+        'image/svg+xml',
+        'image/x-icon'
+    ]);
+    const mimeByExt = {
+        '.html': 'text/html',
+        '.css': 'text/css',
+        '.csv': 'text/csv',
+        '.js': 'text/javascript',
+        '.mjs': 'text/javascript',
+        '.txt': 'text/plain',
+        '.xml': 'application/xml',
+        '.json': 'application/json',
+        '.webmanifest': 'application/manifest+json',
+        '.rss': 'application/rss+xml',
+        '.toml': 'application/toml',
+        '.wasm': 'application/wasm',
+        '.yaml': 'application/yaml',
+        '.yml': 'application/yaml',
+        '.svg': 'image/svg+xml',
+        '.ico': 'image/x-icon'
+    };
+    let count = 0;
+    function walk(dir) {
+        let entries;
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+        catch (e) { return; }
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) { walk(full); continue; }
+            const ext = path.extname(entry.name).toLowerCase();
+            if (!mimeTypes.has(mimeByExt[ext])) continue;
+            const data = fs.readFileSync(full);
+            const mtime = fs.statSync(full).mtime;
+            fs.writeFileSync(full + '.gz', zlib.gzipSync(data, {
+                level: zlib.constants.Z_BEST_COMPRESSION,
+                memLevel: 9,
+                windowBits: 15
+            }));
+            fs.writeFileSync(full + '.br', zlib.brotliCompressSync(data, {
+                params: {
+                    [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
+                    [zlib.constants.BROTLI_PARAM_LGWIN]: zlib.constants.BROTLI_MAX_WINDOW_BITS,
+                    [zlib.constants.BROTLI_PARAM_LGBLOCK]: zlib.constants.BROTLI_MAX_INPUT_BLOCK_BITS,
+                    [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length
+                }
+            }));
+            fs.utimesSync(full + '.gz', mtime, mtime);
+            fs.utimesSync(full + '.br', mtime, mtime);
+            console.log('已压缩: ' + path.relative(DIST, full));
+            count++;
+        }
+    }
+    walk(DIST);
+    console.log('已生成压缩文件: ' + count + ' 个源文件的 .gz 和 .br');
+}
+
 (async () => {
 try {
 // 先生成密码保护页面：产物会写回 /pages，但 collect() 已结束，本轮不会重复处理
@@ -1350,6 +1424,7 @@ console.log('处理完成：共处理 ' + pageCount + ' 个页面');
 
 buildSitemap();
 buildExternalUrlList();
+buildCompressedFiles();
 } catch (e) {
     console.error('');
     console.error('错误：构建中止 - ' + e.message);
