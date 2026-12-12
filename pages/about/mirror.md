@@ -75,15 +75,15 @@ Vercel 的效果依赖于 `/vercel.json` 文件的配置
 
 CloudFlare 存在 [Single-page application (SPA) rendering](https://developers.cloudflare.com/pages/configuration/serving-pages/) 机制，因此存在差异  
 
-## 站点 HTML 压缩效果
+## 站点静态资源压缩效果
 
-所有站点均已部署 `.br` 和 `.gz` 预压缩文件  
+所有站点均已部署 `.br` 和 `.gz` 预压缩文件，未部署 `.zst` 文件  
 发送不同的 `Accept-Encoding` 请求头，测试 `/index.html`，对比 `Content-Encoding`、`ETag` 和传输大小，判断压缩方式  
 
-| 站点 | 支持 br 压缩 | 支持 gz 压缩 | 使用 br 预压缩文件 | 使用 gz 预压缩文件 |
-| -- | -- | -- | -- | -- |
-| 主站 | ✅ | ✅ | ⚠️未使用 | ⚠️未使用 |
-| GitHub | ❌ | ✅ | ⚠️未使用 | ⚠️未使用 |
-| CloudFlare | ✅ | ✅ | ⚠️未使用 | ⚠️未使用 |
-| Vercel | ✅ | ✅ | ⚠️未使用 | ⚠️未使用 |
-| Netlify | ✅ | ✅ | ⚠️未使用 | ⚠️未使用 |
+| 站点 | 支持 gz 压缩 | 支持 br 压缩 | 支持 zstd 压缩 | 使用 gz 预压缩文件 | 使用 br 预压缩文件 |
+| -- | -- | -- | -- | -- | -- |
+| 主站 | ✅ | ✅ | ✅ | ⚠️未使用 | ⚠️未使用 |
+| GitHub | ✅ | ❌ | ❌ | ⚠️未使用 | ⚠️未使用 |
+| CloudFlare | ✅ | ✅ | ❌ | ⚠️未使用 | ⚠️未使用 |
+| Vercel | ✅ | ✅ | ❌ | ⚠️未使用 | ⚠️未使用 |
+| Netlify | ✅ | ✅ | ❌ | ⚠️未使用 | ⚠️未使用 |
