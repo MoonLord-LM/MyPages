@@ -29,11 +29,10 @@ function build_search_condition($query, $mode) {
         $params['term_url'] = $value;
 
         if ($mode === 'ngram') {
-            // 布尔操作符会改变 AGAINST 语义，统一替换为空格后再参与全文召回
-            $matchQuery = str_replace(['+', '-', '"', '*', '(', ')', '~', '@', '<', '>'], ' ', $query);
-            $matchQuery = trim($matchQuery);
-            if ($matchQuery !== '') {
-                $conditions[] = 'MATCH(share_title, share_desc, share_url) AGAINST(:term_match IN BOOLEAN MODE)';
+            // 全文索引基于清理后的字段, 查询词需要做同样的字符清理
+            $matchQuery = preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
+            if ($matchQuery !== null && $matchQuery !== '') {
+                $conditions[] = 'MATCH(share_title_search, share_desc_search, share_url_search) AGAINST(:term_match IN BOOLEAN MODE)';
                 $params['term_match'] = $matchQuery;
             }
         }

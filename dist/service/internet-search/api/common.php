@@ -117,6 +117,15 @@ CREATE TABLE IF NOT EXISTS quark_share (
     share_first_file_updated_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '首个文件或文件夹的更新时间, 毫秒时间戳: 取 detail 接口 data.share.first_file.updated_at 字段',
     created_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '记录创建时间',
     updated_time DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) COMMENT '记录更新时间',
+    share_title_search VARCHAR(255) GENERATED ALWAYS AS (
+        REGEXP_REPLACE(share_title, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+    ) STORED NULL COMMENT '搜索加速 share_title',
+    share_desc_search TEXT GENERATED ALWAYS AS (
+        REGEXP_REPLACE(share_desc, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+    ) STORED NULL COMMENT '搜索加速 share_desc',
+    share_url_search VARCHAR(64) GENERATED ALWAYS AS (
+        REGEXP_REPLACE(share_url, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+    ) STORED NOT NULL COMMENT '搜索加速 share_url',
     PRIMARY KEY (id),
     UNIQUE KEY uk_quark_share_url (share_url),
     KEY idx_quark_share_valid_time_url (check_valid, share_time DESC, share_url ASC),
@@ -124,7 +133,7 @@ CREATE TABLE IF NOT EXISTS quark_share (
     KEY idx_quark_share_valid_size (check_valid, file_size),
     KEY idx_quark_share_valid_check_time (check_valid, check_time),
     KEY idx_quark_share_updated_time_id (updated_time DESC, id DESC),
-    FULLTEXT KEY idx_quark_share_title_desc_url (share_title, share_desc, share_url) WITH PARSER ngram
+    FULLTEXT KEY idx_quark_share_search_ngram (share_title_search, share_desc_search, share_url_search) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='夸克分享链接表';
 SQL;
 
@@ -779,7 +788,7 @@ function validate_quark_urls($urls) {
     $tokens = [];
     $shareTokens = [];
     foreach (request_quark_api_multi($requests) as $index => $response) {
-        if ($response !== null && $response['status'] === 404) {
+        if ($response !== null && ($response['status'] === 404 || $response['status'] === 403)) {
             $results[$index] = ['state' => 'invalid', 'check' => quark_check_info($response)];
             continue;
         }
