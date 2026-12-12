@@ -9,9 +9,9 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 powershell -NoProfile -Command "Write-Host '调用当前目录中的工具脚本' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '调用 quark-catch-1.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '调用 quark-catch-2.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '调用 quark-catch-3.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '调用 1-quark-url.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '调用 2-quark-telegram.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '调用 3-quark-sitemap.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '请求服务器端的链接检查与数据导出接口' -ForegroundColor Green"
 echo.
 
@@ -32,9 +32,9 @@ echo.
 
 
 
-set "tool1=!script_dir!quark-catch-1.bat"
-set "tool2=!script_dir!quark-catch-2.bat"
-set "tool3=!script_dir!quark-catch-3.bat"
+set "tool1=!script_dir!1-quark-url.bat"
+set "tool2=!script_dir!2-quark-telegram.bat"
+set "tool3=!script_dir!3-quark-sitemap.bat"
 set "check_url=https://www.moonlord.cc/service/internet-search/api/data.php"
 
 echo 开始调用: !tool1! & REM
