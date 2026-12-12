@@ -254,6 +254,7 @@
   "https://github.com/MoonLord-LM/MyJava/actions/workflows/maven-jdk8.yml",
   "https://github.com/MoonLord-LM/MyPages.git",
   "https://github.com/MoonLord-LM/MyPages/actions/workflows/build.yml",
+  "https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-cloudflare.yml",
   "https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-github.yml",
   "https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-search.yml",
   "https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/internet-search/api/common.php",

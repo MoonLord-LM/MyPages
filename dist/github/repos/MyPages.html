@@ -359,17 +359,18 @@ body { overflow-x: clip; }
   </ul>
 </nav>
 <div class="auto-list-content">
-<p>2026-12-12 20:58:56 +08:00<br>
+<p>2026-12-12 22:56:44 +08:00<br>
 https://github.com/MoonLord-LM/MyPages</p>
 <hr>
 <h1>MyPages</h1>
 <p><a href="https://github.com/MoonLord-LM/MyPages/actions/workflows/build.yml" target="_blank" rel="noopener"><img src="assets/MyPages-001.svg" alt="build"></a>
-<a href="https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-github.yml" target="_blank" rel="noopener"><img src="assets/MyPages-002.svg" alt="tools-github"></a>
-<a href="https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-search.yml" target="_blank" rel="noopener"><img src="assets/MyPages-003.svg" alt="tools-search"></a></p>
+<a href="https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-cloudflare.yml" target="_blank" rel="noopener"><img src="assets/MyPages-002.svg" alt="tools-cloudflare"></a>
+<a href="https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-github.yml" target="_blank" rel="noopener"><img src="assets/MyPages-003.svg" alt="tools-github"></a>
+<a href="https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-search.yml" target="_blank" rel="noopener"><img src="assets/MyPages-004.svg" alt="tools-search"></a></p>
 <p>Static Site Generator<br>
 静态页面生成工具</p>
 <p>将 <code>/pages</code> 目录下的 Markdown / HTML 等源文件，构建为可部署的静态站点文件，输出到 <code>/dist</code> 目录<br>
-支持公共模板拼接、代码高亮、远程图片本地化、页面密码保护、自动生成列表页、自动生成站点地图和外链清单</p>
+支持静态预压缩、公共模板拼接、代码高亮、远程图片本地化、页面密码保护、自动生成列表页、站点地图和外链清单</p>
 <h2>[使用说明]</h2>
 <p>依赖 Node.js 运行，需要先安装 <a href="https://nodejs.org/en/download" target="_blank" rel="noopener"><code>Node.js</code></a><br>
 执行 <code>build.bat</code> 即可完成构建</p>
@@ -393,6 +394,9 @@ https://github.com/MoonLord-LM/MyPages</p>
 例如 <code>/pages/favicon.ico</code> → <code>/dist/favicon.ico</code><br>
 页面中引用静态资源时，必须使用相对路径，例如 <code>./assets/image/logo.png</code><br>
 如果 Markdown 中使用远程图片链接（<code>http(s)://</code>），生成时，会自动下载到 <code>assets</code> 目录，并改写为相对路径</p>
+<h3>静态预压缩</h3>
+<p>构建时，对 <code>/dist</code> 中的 <code>html</code>、<code>css</code>、<code>js</code>、<code>json</code>、<code>xml</code> 等常见的文本文件，提前生成 <code>.gz</code> 和 <code>.br</code> 压缩文件<br>
+配合 Nginx 的 <code>gzip_static</code> 和 <code>brotli_static</code> 机制，由服务器直接返回压缩文件，避免每次请求实时压缩</p>
 <h3>公共模板</h3>
 <p><code>header.html</code> 和 <code>footer.html</code> 作为页面头部和底部加载的公共模板，与原始 html 进行拼接处理<br>
 <code>header.html</code> 的拼接位置在原始 html 的 <code>&lt;body&gt;</code> 标签后面，紧挨着的位置<br>
@@ -429,12 +433,14 @@ https://github.com/MoonLord-LM/MyPages</p>
 ├── dist/                                 # 站点构建产物
 ├── pages/                                # 站点源文件
 ├── tools/                                # 辅助工具
+│   ├── cloudflare/                       # Cloudflare 相关工具
+│   │   ├── cloudflare-list-download.bat  # 下载同步静态资源
+│   │   ├── cloudflare-list-refresh.bat   # 刷新静态资源清单
+│   │   └── cloudflare-pages-deploy.bat   # 上传部署到 Cloudflare Pages
 │   ├── github/                           # GitHub 相关工具
-│   │   ├── github.bat                    # GitHub 工具入口
 │   │   ├── github-profile.bat            # 采集 GitHub 用户资料
 │   │   ├── github-languages-color.bat    # 采集 GitHub Linguist 语言配色
 │   └── search/                           # 搜索功能相关工具
-│       ├── search.bat                    # 搜索工具入口
 │       ├── 0-quark-file.bat              # 从 txt 文件，采集链接
 │       ├── 1-quark-url.bat               # 从网址链接，采集链接
 │       ├── 2-quark-telegram.bat          # 从 Telegram 频道，采集链接
