@@ -82,7 +82,7 @@ CloudFlare 存在 [Single-page application (SPA) rendering](https://developers.c
 
 | 站点 | 支持 gz 压缩 | 支持 br 压缩 | 支持 zstd 压缩 | 使用 gz 预压缩文件 | 使用 br 预压缩文件 |
 | -- | -- | -- | -- | -- | -- |
-| 主站 | ✅ | ✅ | ✅ | ⚠️未使用 | ⚠️未使用 |
+| 主站 | ✅ | ✅ | ✅ | ℹ️部分使用 | ℹ️部分使用 |
 | GitHub | ✅ | ❌ | ❌ | ⚠️未使用 | ⚠️未使用 |
 | CloudFlare | ✅ | ✅ | ❌ | ⚠️未使用 | ⚠️未使用 |
 | Vercel | ✅ | ✅ | ❌ | ⚠️未使用 | ⚠️未使用 |
