@@ -2,7 +2,7 @@
 
 ## 主站
 
-部署在自建服务器上，使用 GitHub Webhooks 自动同步  
+部署在自建服务器上，使用 CloudFlare 代理，使用 GitHub Webhooks 自动同步  
 
 [https://www.moonlord.cc](https://www.moonlord.cc)  
 [https://moonlord.cc](https://moonlord.cc)  
