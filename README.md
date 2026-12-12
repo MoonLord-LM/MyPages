@@ -1,6 +1,7 @@
 # MyPages
 
 [![build](https://github.com/MoonLord-LM/MyPages/actions/workflows/build.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/build.yml)
+[![tools-cloudflare](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-cloudflare.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-cloudflare.yml)
 [![tools-github](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-github.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-github.yml)
 [![tools-search](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-search.yml/badge.svg)](https://github.com/MoonLord-LM/MyPages/actions/workflows/tools-search.yml)
 

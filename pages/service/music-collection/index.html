@@ -547,7 +547,7 @@
       }
       audio.src = song.src;
       audio.currentTime = 0;
-      if (autoplay) { ld.started = true; audio.play().catch(() => {}); }
+      if (autoplay) { ld.started = true; audio.play().catch(loadCovers); }
     }
 
     function playIndex(i) {
@@ -678,9 +678,11 @@
     audio.addEventListener('play', () => { if (activeLoad) activeLoad.started = true; setPlayIcon(true); revealCover(); });
     audio.addEventListener('pause', () => setPlayIcon(false));
     audio.addEventListener('progress', updateBufferBar);
-    audio.addEventListener('canplay', () => { updateBufferBar(); loadCovers(); });
+    audio.addEventListener('canplay', updateBufferBar);
+    audio.addEventListener('playing', loadCovers);
     audio.addEventListener('error', () => {
       if (activeLoad) titleEl.textContent = '加载失败';
+      loadCovers();
     });
     audio.addEventListener('timeupdate', () => {
       if (dragging) return;
@@ -779,7 +781,6 @@
       songEls.forEach((li, i) => li.addEventListener('click', () => playIndex(i)));
       if (songs.length) load(randomIndex(), true);
       else titleEl.textContent = '列表为空';
-      setTimeout(loadCovers, 15000);
     }
 
     let coversLoaded = false;

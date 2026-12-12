@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: ['tools/search/*.bat', 'tools/cloudflare/*.bat', '.github/workflows/tools-search.yml']
+    paths: ['tools/search/*.bat', '.github/workflows/tools-search.yml']
 
 permissions:
   contents: write
@@ -40,10 +40,6 @@ jobs:
         with:
           ref: master
 
-      - name: Download Cloudflare static assets
-        shell: cmd
-        run: call tools\cloudflare\cloudflare-list-download.bat <nul
-
       - name: Run search.bat
         shell: cmd
         run: call tools\search\search.bat <nul
@@ -60,14 +56,3 @@ jobs:
           } else {
             Write-Host 'No changes after search.bat.'
           }
-
-      - name: Refresh Cloudflare list.json
-        shell: cmd
-        run: call tools\cloudflare\cloudflare-list-refresh.bat <nul
-
-      - name: Deploy to Cloudflare Pages
-        shell: cmd
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: call tools\cloudflare\cloudflare-pages-deploy.bat <nul
