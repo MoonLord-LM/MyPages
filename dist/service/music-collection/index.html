@@ -729,20 +729,14 @@ body { overflow-x: clip; }
       renderList();
       pendingCover = song.cover || null;
       if (coverViewer.classList.contains('open')) syncViewer();
-      const startAudio = () => {
-        if (activeLoad !== ld) return;
-        audio.src = song.src;
-        audio.currentTime = 0;
-        revealCover();
-        if (autoplay) { ld.started = true; audio.play().catch(() => {}); }
-      };
       if (song.cover) {
         const img = new Image();
-        img.onload = img.onerror = startAudio;
+        img.onload = img.onerror = () => { if (activeLoad === ld) revealCover(); };
         img.src = song.cover;
-      } else {
-        startAudio();
       }
+      audio.src = song.src;
+      audio.currentTime = 0;
+      if (autoplay) { ld.started = true; audio.play().catch(() => {}); }
     }
 
     function playIndex(i) {
