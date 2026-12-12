@@ -191,7 +191,7 @@ foreach ($site in $sites) {
     try {
         $null = Invoke-WebRequest -Uri $site.Root -Headers $headers -TimeoutSec 30 -UseBasicParsing -WebSession $warmSession -ErrorAction Stop
     } catch {
-        Write-Host ('站点预热失败：' + $_.Exception.Message)
+        Write-Host ('站点首页访问失败：' + $_.Exception.Message)
     }
     $cookieSeed = @{}
     $cookieDomain = $root.Host
