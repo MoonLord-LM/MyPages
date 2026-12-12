@@ -61,12 +61,12 @@ $headers = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWeb
 $channels = @('kduanju', 'yoyokuakeduanju', 'Quark_Movies', 'QuarkFree', 'Aliyun_4K_Movies')
 $maxPages = 100
 
-[System.Net.WebRequest]::DefaultWebProxy = [System.Net.WebRequest]::GetSystemWebProxy()
+[System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
 try {
     $null = Invoke-WebRequest -Uri 'https://t.me/' -Headers $headers -TimeoutSec 10 -UseBasicParsing -ErrorAction Stop
 } catch {
-    Write-Host ('站点连通性检测失败，改用直连：' + $_.Exception.Message)
-    [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
+    Write-Host ('直连检测失败，使用系统代理：' + $_.Exception.Message)
+    [System.Net.WebRequest]::DefaultWebProxy = [System.Net.WebRequest]::GetSystemWebProxy()
 }
 
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)

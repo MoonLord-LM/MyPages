@@ -78,14 +78,14 @@ $sites = @(
 )
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
-[System.Net.WebRequest]::DefaultWebProxy = [System.Net.WebRequest]::GetSystemWebProxy()
+[System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
 foreach ($site in $sites) {
     try {
         $null = Invoke-WebRequest -Uri $site.Root -Headers $headers -TimeoutSec 10 -UseBasicParsing -ErrorAction Stop
-} catch {
-    Write-Host ('站点连通性检测失败，改用直连：' + $_.Exception.Message)
-    [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
-}
+    } catch {
+        Write-Host ('直连检测失败，使用系统代理：' + $_.Exception.Message)
+        [System.Net.WebRequest]::DefaultWebProxy = [System.Net.WebRequest]::GetSystemWebProxy()
+    }
     break
 }
 

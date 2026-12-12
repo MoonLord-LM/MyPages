@@ -56,12 +56,16 @@ $ProgressPreference = 'SilentlyContinue'
 $extractPattern = 'https://pan\.quark\.cn/s/[A-Za-z0-9]{12}'
 $headers = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36' }
 
-function Download-Resource([bool]$useProxy) {
-    if ($useProxy) {
-        [System.Net.WebRequest]::DefaultWebProxy = [System.Net.WebRequest]::GetSystemWebProxy()
-    } else {
-        [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
-    }
+$probeUrl = ([System.Uri]::new($env:resource_url)).GetLeftPart([System.UriPartial]::Authority)
+[System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
+try {
+    $null = Invoke-WebRequest -Uri $probeUrl -Headers $headers -TimeoutSec 10 -UseBasicParsing -ErrorAction Stop
+} catch {
+    Write-Host ('直连检测失败，使用系统代理：' + $_.Exception.Message)
+    [System.Net.WebRequest]::DefaultWebProxy = [System.Net.WebRequest]::GetSystemWebProxy()
+}
+
+function Download-Resource {
     $webClient = [System.Net.WebClient]::new()
     $webClient.Headers.Add('User-Agent', $headers['User-Agent'])
     try {
@@ -74,15 +78,10 @@ function Download-Resource([bool]$useProxy) {
 Write-Host ''
 Write-Host '开始下载采集数据'
 try {
-    $contentBytes = Download-Resource $false
+    $contentBytes = Download-Resource
 } catch {
-    Write-Host ('直连下载失败，尝试代理下载：' + $_.Exception.Message)
-    try {
-        $contentBytes = Download-Resource $true
-    } catch {
-        Write-Host ('错误：采集数据下载失败：' + $_.Exception.Message) -ForegroundColor Red
-        exit 1
-    }
+    Write-Host ('错误：采集数据下载失败：' + $_.Exception.Message) -ForegroundColor Red
+    exit 1
 }
 Write-Host ('采集数据下载完成，大小 ' + $contentBytes.Length + ' 字节')
 $content = [System.Text.Encoding]::UTF8.GetString($contentBytes)
