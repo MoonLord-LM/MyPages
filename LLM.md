@@ -22,6 +22,12 @@
 这里记录一些已知问题  
 在使用 LLM 分析代码时，请参考已有结论，避免重复报告问题  
 
+## 调用 php 接口的路径问题
+
+目前的站点部署方案，参考 [mirror.md](./pages/about/mirror.md)  
+虽然静态页面部署在多个镜像站点，都可以访问，但是仅有主站 www.moonlord.cc 可以正常执行 php 代码  
+因此，在调用 php 接口时，必须调用主站域名 www.moonlord.cc 的路径  
+
 ## deploy.php 安全性问题
 
 脚本 deploy.php 内部已保证了部署的安全性，重复触发也不会有明显危害  

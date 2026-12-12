@@ -9,7 +9,11 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 powershell -NoProfile -Command "Write-Host '从指定的 Telegram 频道中，采集夸克网盘分享链接' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/kduanju https://t.me/s/yoyokuakeduanju https://t.me/s/Quark_Movies https://t.me/s/QuarkFree https://t.me/s/Aliyun_4K_Movies' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/kduanju' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/yoyokuakeduanju' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/Quark_Movies' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/QuarkFree' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/Aliyun_4K_Movies' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/ 接口' -ForegroundColor Green"
 echo.
 

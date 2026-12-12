@@ -9,7 +9,7 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 powershell -NoProfile -Command "Write-Host '从指定的链接的文件内容中，采集夸克网盘分享链接' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '采集数据源 https://www.quarke.cc' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://www.quarke.cc/pixiu.csv' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/ 接口' -ForegroundColor Green"
 echo.
 
