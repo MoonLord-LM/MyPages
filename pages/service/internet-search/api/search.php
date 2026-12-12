@@ -21,6 +21,7 @@ function clean_quark_search_term($query) {
     return preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
 }
 
+// MySQL 需要配置 ngram_token_size = 1
 function build_search_condition($query, $mode) {
     $conditions = ['check_valid = 1'];
     $params = [];
