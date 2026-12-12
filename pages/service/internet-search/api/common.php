@@ -228,9 +228,10 @@ function quark_share_record_params($record) {
 }
 
 const QUARK_STRING_LIMITS = [
-    'check_message' => 255,
-    'share_title' => 255,
-    'author' => 64,
+    'check_message' => ['type' => 'char', 'length' => 255],
+    'share_title' => ['type' => 'char', 'length' => 255],
+    'author' => ['type' => 'char', 'length' => 64],
+    'share_desc' => ['type' => 'byte', 'length' => 65535],
 ];
 
 function quark_params_fit_columns($params, $record_id) {
@@ -238,8 +239,9 @@ function quark_params_fit_columns($params, $record_id) {
         if (!isset($params[$column]) || !is_string($params[$column])) {
             continue;
         }
-        $length = mb_strlen($params[$column], 'UTF-8');
-        if ($length > $limit) {
+        $value = $params[$column];
+        $length = $limit['type'] === 'byte' ? strlen($value) : mb_strlen($value, 'UTF-8');
+        if ($length > $limit['length']) {
             error_log('quark record ' . $record_id . ' skipped, ' . $column . ' length ' . $length);
             return false;
         }
