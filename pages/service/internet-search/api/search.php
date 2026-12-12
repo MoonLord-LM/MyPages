@@ -46,6 +46,8 @@ function build_search_condition($query, $mode) {
 }
 
 function search_quark_links($db, $query, $mode, $limit, $offset, $startTime) {
+    $db->exec('SET SESSION max_execution_time = 60000');
+
     list($condition, $params) = build_search_condition($query, $mode);
     $where = $condition === '' ? '' : ' WHERE ' . $condition;
     $summary_statement = $db->prepare('SELECT COUNT(*) AS row_count, COALESCE(SUM(file_size), 0) AS size_sum FROM quark_share' . $where);
