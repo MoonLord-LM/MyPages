@@ -82,9 +82,10 @@ $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer
 foreach ($site in $sites) {
     try {
         $null = Invoke-WebRequest -Uri $site.Root -Headers $headers -TimeoutSec 10 -UseBasicParsing -ErrorAction Stop
-    } catch {
-        [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
-    }
+} catch {
+    Write-Host ('站点连通性检测失败，改用直连：' + $_.Exception.Message)
+    [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
+}
     break
 }
 
@@ -102,6 +103,7 @@ $collectScript = {
         Url     = $item.Url
         Kind    = $item.Kind
         Ok      = $false
+        Error   = ''
         Locs    = [System.Collections.Generic.List[string]]::new()
         Links   = [System.Collections.Generic.List[string]]::new()
         Hrefs   = [System.Collections.Generic.List[string]]::new()
@@ -129,6 +131,7 @@ $collectScript = {
             $result.Ok = $true
         }
     } catch {
+        $result.Error = $_.Exception.Message
     }
     return $result
 }
@@ -168,6 +171,7 @@ function Receive-Collect-Result([object]$queue, [object]$inFlight, [string]$kind
         $output = $done.Pipe.EndInvoke($done.Handle)
         if ($output.Count -gt 0) { $result = $output[$output.Count - 1] }
     } catch {
+        Write-Host ('采集任务失败：' + $_.Exception.Message)
         $result = $null
     } finally {
         $done.Pipe.Dispose()
@@ -185,7 +189,9 @@ foreach ($site in $sites) {
     $warmSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
     try {
         $null = Invoke-WebRequest -Uri $site.Root -Headers $headers -TimeoutSec 30 -UseBasicParsing -WebSession $warmSession -ErrorAction Stop
-    } catch { }
+    } catch {
+        Write-Host ('站点预热失败：' + $_.Exception.Message)
+    }
     $cookieSeed = @{}
     $cookieDomain = $root.Host
     foreach ($cookie in $warmSession.Cookies.GetCookies($site.Root)) {
@@ -210,7 +216,7 @@ foreach ($site in $sites) {
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
         $sitemapCount++
         Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
-        if (-not $result.Ok) { continue }
+        if (-not $result.Ok) { if ($result.Error) { Write-Host ('站点地图采集失败：' + $result.Error) }; continue }
         foreach ($location in $result.Locs) {
             $absolute = $null
             try {
@@ -232,6 +238,7 @@ foreach ($site in $sites) {
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
         $pageCount++
         Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
+        if ($result.Error) { Write-Host ('网页采集失败：' + $result.Error) }
         if ($result.Ok) {
             foreach ($link in $result.Links) { [void]$urls.Add($link) }
             $pageBase = $null
@@ -289,7 +296,7 @@ foreach ($bodyChunk in $bodyChunks) {
             break
         } catch {
             if ($attempt -eq 3) {
-                Write-Host '错误：上报失败' -ForegroundColor Red
+                Write-Host ('错误：上报失败：' + $_.Exception.Message) -ForegroundColor Red
                 exit 1
             }
             Start-Sleep -Seconds 2

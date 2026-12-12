@@ -108,7 +108,7 @@ foreach ($bodyChunk in $bodyChunks) {
             break
         } catch {
             if ($attempt -eq 3) {
-                Write-Host '错误：上报失败' -ForegroundColor Red
+                Write-Host ('错误：上报失败：' + $_.Exception.Message) -ForegroundColor Red
                 exit 1
             }
             Start-Sleep -Seconds 2

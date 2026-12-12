@@ -64,6 +64,7 @@ $channels = @('kduanju', 'yoyokuakeduanju', 'Quark_Movies', 'QuarkFree', 'Aliyun
 try {
     $null = Invoke-WebRequest -Uri 'https://t.me/' -Headers $headers -TimeoutSec 10 -UseBasicParsing -ErrorAction Stop
 } catch {
+    Write-Host ('站点连通性检测失败，改用直连：' + $_.Exception.Message)
     [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
 }
 
@@ -81,7 +82,7 @@ foreach ($channel in $channels) {
             $response = Invoke-WebRequest -Uri $uri -Headers $headers -TimeoutSec 30 -UseBasicParsing
             $html = [string]$response.Content
         } catch {
-            Write-Host ('频道 ' + $channel + ' 页面获取失败，停止采集')
+            Write-Host ('频道 ' + $channel + ' 页面获取失败，停止采集：' + $_.Exception.Message)
             break
         }
         foreach ($match in [regex]::Matches($html, $extractPattern)) {
@@ -142,7 +143,7 @@ foreach ($bodyChunk in $bodyChunks) {
             break
         } catch {
             if ($attempt -eq 3) {
-                Write-Host '错误：上报失败' -ForegroundColor Red
+                Write-Host ('错误：上报失败：' + $_.Exception.Message) -ForegroundColor Red
                 exit 1
             }
             Start-Sleep -Seconds 2

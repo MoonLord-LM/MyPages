@@ -76,11 +76,11 @@ Write-Host '开始下载采集数据'
 try {
     $contentBytes = Download-Resource $false
 } catch {
-    Write-Host '直连下载失败，尝试代理下载'
+    Write-Host ('直连下载失败，尝试代理下载：' + $_.Exception.Message)
     try {
         $contentBytes = Download-Resource $true
     } catch {
-        Write-Host '错误：采集数据下载失败' -ForegroundColor Red
+        Write-Host ('错误：采集数据下载失败：' + $_.Exception.Message) -ForegroundColor Red
         exit 1
     }
 }
@@ -133,7 +133,7 @@ foreach ($bodyChunk in $bodyChunks) {
             break
         } catch {
             if ($attempt -eq 3) {
-                Write-Host '错误：上报失败' -ForegroundColor Red
+                Write-Host ('错误：上报失败：' + $_.Exception.Message) -ForegroundColor Red
                 exit 1
             }
             Start-Sleep -Seconds 2
