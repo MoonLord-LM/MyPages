@@ -75,7 +75,7 @@ Vercel 的效果依赖于 `/vercel.json` 文件的配置
 
 CloudFlare 存在 [Single-page application (SPA) rendering](https://developers.cloudflare.com/pages/configuration/serving-pages/) 机制，因此存在差异  
 
-## 站点静态资源压缩效果
+## 站点 HTML 压缩效果
 
 所有站点均已部署 `.br` 和 `.gz` 预压缩文件，未部署 `.zst` 文件  
 发送不同的 `Accept-Encoding` 请求头，测试 `/index.html`  
