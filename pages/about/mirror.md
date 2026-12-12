@@ -17,7 +17,7 @@
 
 ## CloudFlare Pages 镜像站点
 
-部署在 CloudFlare Pages 上，使用 Cloudflare Wrangler 手动同步  
+部署在 CloudFlare Pages 上，使用 GitHub Actions + Cloudflare Wrangler 自动同步  
 
 [https://cloudflare.moonlord.cc](https://cloudflare.moonlord.cc)  
 
