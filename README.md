@@ -44,8 +44,8 @@ Static Site Generator
 
 ### 静态预压缩
 
-构建时，对 `/dist` 中的 html、css、js、json、xml 等常见的文本文件，提前生成 `.gz` 和 `.br` 压缩文件  
-配合 Nginx 的 gzip_static 和 brotli_static 机制，由服务器直接返回压缩文件，避免每次请求实时压缩  
+构建时，对 `/dist` 中的 `html`、`css`、`js`、`json`、`xml` 等常见的文本文件，提前生成 `.gz` 和 `.br` 压缩文件  
+配合 Nginx 的 `gzip_static` 和 `brotli_static` 机制，由服务器直接返回压缩文件，避免每次请求实时压缩  
 
 ### 公共模板
 
@@ -100,11 +100,9 @@ MyPages/
 │   │   ├── cloudflare-list-refresh.bat   # 刷新静态资源清单
 │   │   └── cloudflare-pages-deploy.bat   # 上传部署到 Cloudflare Pages
 │   ├── github/                           # GitHub 相关工具
-│   │   ├── github.bat                    # GitHub 工具入口
 │   │   ├── github-profile.bat            # 采集 GitHub 用户资料
 │   │   ├── github-languages-color.bat    # 采集 GitHub Linguist 语言配色
 │   └── search/                           # 搜索功能相关工具
-│       ├── search.bat                    # 搜索工具入口
 │       ├── 0-quark-file.bat              # 从 txt 文件，采集链接
 │       ├── 1-quark-url.bat               # 从网址链接，采集链接
 │       ├── 2-quark-telegram.bat          # 从 Telegram 频道，采集链接
