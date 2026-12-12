@@ -15,7 +15,7 @@ function read_int_param($name, $default, $min, $max) {
     return $value;
 }
 
-// 全文索引基于清理后的字段, 查询词需要做同样的字符清理
+// 全文索引基于字符清理后的字段, 搜索关键词需要做同样的清理
 function clean_quark_search_term($query) {
     return preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
 }
