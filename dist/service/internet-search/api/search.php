@@ -15,13 +15,17 @@ function read_int_param($name, $default, $min, $max) {
     return $value;
 }
 
+// 全文索引基于字符清理后的字段, 搜索关键词需要做同样的清理
+function clean_quark_search_term($query) {
+    return preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
+}
+
 function build_search_condition($query, $mode) {
     $conditions = ['check_valid = 1'];
     $params = [];
     if ($query !== '') {
         if ($mode === 'ngram') {
-            // 全文索引基于清理后的字段, 查询词需要做同样的字符清理
-            $matchQuery = preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
+            $matchQuery = clean_quark_search_term($query);
             if ($matchQuery !== null && $matchQuery !== '') {
                 $conditions[] = 'MATCH(share_title_search, share_desc_search, share_url_search) AGAINST(:term_match IN BOOLEAN MODE)';
                 $params['term_match'] = $matchQuery;
@@ -79,6 +83,10 @@ try {
     $mode = isset($_GET['match_mode']) && is_string($_GET['match_mode']) ? $_GET['match_mode'] : 'ngram';
     if ($mode !== 'like' && $mode !== 'ngram') {
         output_error(400, 'invalid match_mode parameter');
+    }
+    $matchQuery = clean_quark_search_term($query);
+    if ($matchQuery !== null && mb_strlen($matchQuery, 'UTF-8') === 1 && preg_match('/^[a-zA-Z0-9_]$/', $matchQuery) === 1) {
+        output_error(400, '输入关键词太短');
     }
     $limit = read_int_param('limit', 100, 1, 1000);
     $offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
