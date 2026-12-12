@@ -96,7 +96,7 @@ const CREATE_QUARK_SHARE_TABLE = <<<'SQL'
 CREATE TABLE IF NOT EXISTS quark_share (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
     share_url VARCHAR(64) NOT NULL COMMENT '分享链接',
-    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0=未验证, 1=验证有效, 2=验证失效',
+    check_valid BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '链接有效性: 0=未验证, 1=验证有效, 2=验证失效, 3=需要密码',
     check_status INT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的状态码: 取 token/detail 接口 status 字段',
     check_code INT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的业务码: 取 token/detail 接口 code 字段',
     check_message VARCHAR(255) NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的提示信息: 取 token/detail 接口 message 字段',
@@ -195,6 +195,16 @@ SET check_valid = 0,
 WHERE id = :id AND check_valid <= 0
 SQL;
 
+const UPDATE_QUARK_PASSWORD_LINK = <<<'SQL'
+UPDATE quark_share
+SET check_valid = 3,
+    check_status = :check_status,
+    check_code = :check_code,
+    check_message = :check_message,
+    check_time = :check_time
+WHERE id = :id AND check_valid <= 3
+SQL;
+
 function quark_share_record_params($record) {
     $shareDesc = $record['share_desc'] ?? null;
     return [
@@ -235,10 +245,11 @@ function quark_params_fit_columns($params, $record_id) {
     return true;
 }
 
-function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks) {
+function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks, $password_checks) {
     $valid_statement = $db->prepare(UPDATE_QUARK_VALID_LINK);
     $invalid_statement = $db->prepare(UPDATE_QUARK_INVALID_LINK);
     $failed_statement = $db->prepare(UPDATE_QUARK_FAILED_LINK);
+    $password_statement = $db->prepare(UPDATE_QUARK_PASSWORD_LINK);
     $check_time = (int)(microtime(true) * 1000);
     $db->beginTransaction();
     try {
@@ -255,11 +266,7 @@ function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks
         }
         foreach ($invalid_checks as $id => $result) {
             $record = $result['record'] ?? [];
-            $params = array_merge(
-                ['id' => $id, 'check_time' => $check_time],
-                quark_share_record_params($record),
-                $result['check']
-            );
+            $params = array_merge(['id' => $id, 'check_time' => $check_time], quark_share_record_params($record), $result['check']);
             if (!quark_params_fit_columns($params, $id)) {
                 continue;
             }
@@ -271,6 +278,13 @@ function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks
                 continue;
             }
             $failed_statement->execute($params);
+        }
+        foreach ($password_checks as $id => $check) {
+            $params = array_merge(['id' => $id, 'check_time' => $check_time], $check);
+            if (!quark_params_fit_columns($params, $id)) {
+                continue;
+            }
+            $password_statement->execute($params);
         }
         $db->commit();
     } catch (Throwable $exception) {
@@ -740,6 +754,14 @@ function quark_check_info($response) {
     ];
 }
 
+function quark_token_needs_password($response) {
+    if ($response === null) {
+        return false;
+    }
+    $body = json_decode($response['body'], true);
+    return is_array($body) && isset($body['code']) && (int)$body['code'] === 41008;
+}
+
 function build_quark_share_record($url, $token, $share, $descNames = []) {
     $firstFileUpdatedTime = isset($share['first_file']) && is_array($share['first_file']) && isset($share['first_file']['updated_at']) ? (int)$share['first_file']['updated_at'] : null;
     $fileTime = $firstFileUpdatedTime !== null && $firstFileUpdatedTime > 0 ? $firstFileUpdatedTime : 0;
@@ -788,6 +810,10 @@ function validate_quark_urls($urls) {
     $tokens = [];
     $shareTokens = [];
     foreach (request_quark_api_multi($requests) as $index => $response) {
+        if (quark_token_needs_password($response)) {
+            $results[$index] = ['state' => 'password', 'check' => quark_check_info($response)];
+            continue;
+        }
         if ($response !== null && ($response['status'] === 404 || $response['status'] === 403)) {
             $results[$index] = ['state' => 'invalid', 'check' => quark_check_info($response)];
             continue;
