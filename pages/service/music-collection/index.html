@@ -88,7 +88,7 @@
     .song-cover {
       width: 30px; height: 30px; border-radius: 8px; flex: 0 0 auto;
       object-fit: cover; background: #eef2f8;
-      opacity: 0; transition: opacity 6s ease;
+      opacity: 0; transition: opacity 3s ease;
     }
     .song-cover.loaded { opacity: 1; }
     .song-index { width: 22px; text-align: right; color: #8a949e; font-size: 13px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
@@ -556,7 +556,7 @@
     }
 
     function togglePlay() {
-      if (current < 0) { if (songs.length) load(0, true); return; }
+      if (current < 0) { if (songs.length) load(randomIndex(), true); return; }
       if (activeLoad && !activeLoad.started) { activeLoad.playing = true; return; }
       if (audio.paused) audio.play().catch(() => {}); else audio.pause();
     }
@@ -777,7 +777,7 @@
         cover: li.querySelector('.song-cover').getAttribute('data-src'),
       })).filter((s) => s.src);
       songEls.forEach((li, i) => li.addEventListener('click', () => playIndex(i)));
-      if (songs.length) load(0, true);
+      if (songs.length) load(randomIndex(), true);
       else titleEl.textContent = '列表为空';
       setTimeout(loadCovers, 15000);
     }
