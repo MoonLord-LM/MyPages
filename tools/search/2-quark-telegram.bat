@@ -56,7 +56,6 @@ exit /b 0
 [System.Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
 $ProgressPreference = 'SilentlyContinue'
 
-$importUrl = $env:import_url
 $extractPattern = 'https://pan\.quark\.cn/s/[A-Za-z0-9]{12}'
 $headers = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36' }
 $channels = @('kduanju', 'yoyokuakeduanju', 'Quark_Movies', 'QuarkFree', 'Aliyun_4K_Movies')
@@ -140,7 +139,7 @@ foreach ($bodyChunk in $bodyChunks) {
     $response = $null
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         try {
-            $response = Invoke-RestMethod -Uri $importUrl -Method Post -Body $bodyChunk -ContentType 'text/plain; charset=utf-8' -TimeoutSec 60 -UseBasicParsing
+            $response = Invoke-RestMethod -Uri $env:import_url -Method Post -Body $bodyChunk -ContentType 'text/plain; charset=utf-8' -TimeoutSec 60 -UseBasicParsing
             break
         } catch {
             if ($attempt -eq 3) {

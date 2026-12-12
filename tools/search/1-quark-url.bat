@@ -53,8 +53,6 @@ exit /b 0
 [System.Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
 $ProgressPreference = 'SilentlyContinue'
 
-$resourceUrl = $env:resource_url
-$importUrl = $env:import_url
 $extractPattern = 'https://pan\.quark\.cn/s/[A-Za-z0-9]{12}'
 $headers = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36' }
 
@@ -67,7 +65,7 @@ function Download-Resource([bool]$useProxy) {
     $webClient = [System.Net.WebClient]::new()
     $webClient.Headers.Add('User-Agent', $headers['User-Agent'])
     try {
-        return ,$webClient.DownloadData($resourceUrl)
+        return ,$webClient.DownloadData($env:resource_url)
     } finally {
         $webClient.Dispose()
     }
@@ -131,7 +129,7 @@ foreach ($bodyChunk in $bodyChunks) {
     $response = $null
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         try {
-            $response = Invoke-RestMethod -Uri $importUrl -Method Post -Body $bodyChunk -ContentType 'text/plain; charset=utf-8' -TimeoutSec 60 -UseBasicParsing
+            $response = Invoke-RestMethod -Uri $env:import_url -Method Post -Body $bodyChunk -ContentType 'text/plain; charset=utf-8' -TimeoutSec 60 -UseBasicParsing
             break
         } catch {
             if ($attempt -eq 3) {
