@@ -10,6 +10,7 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 powershell -NoProfile -Command "Write-Host '从指定的网站的 /sitemap.xml 列出的网页中，采集夸克网盘分享链接' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://www.soquark.com' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://panws.net' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/import.php 接口' -ForegroundColor Green"
 echo.
 
@@ -75,6 +76,7 @@ $staticSet = [System.Collections.Generic.HashSet[string]]::new([string[]]$static
 $badEscape = @('%60', '%22', '%27', '%00', '%0A', '%0D')
 $sites = @(
     @{ Host = 'soquark.com';    Root = 'https://www.soquark.com/' }
+    @{ Host = 'panws.net';      Root = 'https://panws.net/' }
 )
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 

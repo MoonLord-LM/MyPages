@@ -14,6 +14,8 @@ powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/yoyok
 powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/Quark_Movies' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/QuarkFree' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/Aliyun_4K_Movies' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/vip115hot' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://t.me/s/Netdisk_Movies' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/import.php 接口' -ForegroundColor Green"
 echo.
 
@@ -58,7 +60,7 @@ $ProgressPreference='SilentlyContinue';
 
 $extractPattern = 'https://pan\.quark\.cn/s/[A-Za-z0-9]{12}'
 $headers = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36' }
-$channels = @('kduanju', 'yoyokuakeduanju', 'Quark_Movies', 'QuarkFree', 'Aliyun_4K_Movies')
+$channels = @('kduanju', 'yoyokuakeduanju', 'Quark_Movies', 'QuarkFree', 'Aliyun_4K_Movies', 'vip115hot', 'Netdisk_Movies')
 
 [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
 try {
