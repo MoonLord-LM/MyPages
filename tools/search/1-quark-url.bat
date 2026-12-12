@@ -67,13 +67,8 @@ try {
 }
 
 function Download-Resource {
-    $webClient = [System.Net.WebClient]::new()
-    $webClient.Headers.Add('User-Agent', $headers['User-Agent'])
-    try {
-        return ,$webClient.DownloadData($env:resource_url)
-    } finally {
-        $webClient.Dispose()
-    }
+    $response = Invoke-WebRequest -Uri $env:resource_url -Headers $headers -TimeoutSec 30 -UseBasicParsing -ErrorAction Stop
+    return ,$response.RawContentStream.ToArray()
 }
 
 Write-Host ''
