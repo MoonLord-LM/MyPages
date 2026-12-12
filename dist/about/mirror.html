@@ -294,7 +294,7 @@ body { overflow-x: clip; }
 <article class="markdown-body">
 <h1>站点镜像</h1>
 <h2>主站</h2>
-<p>部署在自建服务器上，使用 GitHub Webhooks 自动同步</p>
+<p>部署在自建服务器上，使用 CloudFlare 代理，使用 GitHub Webhooks 自动同步</p>
 <p><a href="https://www.moonlord.cc" target="_blank" rel="noopener">https://www.moonlord.cc</a><br>
 <a href="https://moonlord.cc" target="_blank" rel="noopener">https://moonlord.cc</a><br>
 <a href="https://01.moonlord.cc" target="_blank" rel="noopener">https://01.moonlord.cc</a><br>
@@ -453,17 +453,18 @@ Vercel 的效果依赖于 <code>/vercel.json</code> 文件的配置</p>
 </tbody>
 </table>
 <p>CloudFlare 存在 <a href="https://developers.cloudflare.com/pages/configuration/serving-pages/" target="_blank" rel="noopener">Single-page application (SPA) rendering</a> 机制，因此存在差异</p>
-<h2>站点 HTML 压缩效果</h2>
-<p>所有站点均已部署 <code>.br</code> 和 <code>.gz</code> 预压缩文件<br>
+<h2>站点静态资源压缩效果</h2>
+<p>所有站点均已部署 <code>.br</code> 和 <code>.gz</code> 预压缩文件，未部署 <code>.zst</code> 文件<br>
 发送不同的 <code>Accept-Encoding</code> 请求头，测试 <code>/index.html</code>，对比 <code>Content-Encoding</code>、<code>ETag</code> 和传输大小，判断压缩方式</p>
 <table>
 <thead>
 <tr>
 <th>站点</th>
-<th>支持 br 压缩</th>
 <th>支持 gz 压缩</th>
-<th>使用 br 预压缩文件</th>
+<th>支持 br 压缩</th>
+<th>支持 zstd 压缩</th>
 <th>使用 gz 预压缩文件</th>
+<th>使用 br 预压缩文件</th>
 </tr>
 </thead>
 <tbody>
@@ -471,13 +472,15 @@ Vercel 的效果依赖于 <code>/vercel.json</code> 文件的配置</p>
 <td>主站</td>
 <td>✅</td>
 <td>✅</td>
+<td>✅</td>
 <td>⚠️未使用</td>
 <td>⚠️未使用</td>
 </tr>
 <tr>
 <td>GitHub</td>
-<td>❌</td>
 <td>✅</td>
+<td>❌</td>
+<td>❌</td>
 <td>⚠️未使用</td>
 <td>⚠️未使用</td>
 </tr>
@@ -485,6 +488,7 @@ Vercel 的效果依赖于 <code>/vercel.json</code> 文件的配置</p>
 <td>CloudFlare</td>
 <td>✅</td>
 <td>✅</td>
+<td>❌</td>
 <td>⚠️未使用</td>
 <td>⚠️未使用</td>
 </tr>
@@ -492,6 +496,7 @@ Vercel 的效果依赖于 <code>/vercel.json</code> 文件的配置</p>
 <td>Vercel</td>
 <td>✅</td>
 <td>✅</td>
+<td>❌</td>
 <td>⚠️未使用</td>
 <td>⚠️未使用</td>
 </tr>
@@ -499,6 +504,7 @@ Vercel 的效果依赖于 <code>/vercel.json</code> 文件的配置</p>
 <td>Netlify</td>
 <td>✅</td>
 <td>✅</td>
+<td>❌</td>
 <td>⚠️未使用</td>
 <td>⚠️未使用</td>
 </tr>
