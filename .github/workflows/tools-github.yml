@@ -50,7 +50,7 @@ jobs:
           git add -A
           git diff --cached --quiet
           if ($LASTEXITCODE -ne 0) {
-            git commit -m "auto-build by [ github.bat ]"
+            git commit -m "auto-build by [ /tools/github ]"
             git pull origin master
             git push origin HEAD
           } else {
