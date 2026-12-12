@@ -86,7 +86,7 @@ try {
     if ($query !== '') {
         $matchQuery = clean_quark_search_term($query);
         if ($matchQuery === null || $matchQuery === '' || (mb_strlen($matchQuery, 'UTF-8') === 1 && preg_match('/^[a-zA-Z0-9_]$/', $matchQuery) === 1)) {
-            output_error(400, '输入关键词太短');
+            output_json(200, ['message' => '输入关键词太短']);
         }
     }
     $limit = read_int_param('limit', 100, 1, 1000);
