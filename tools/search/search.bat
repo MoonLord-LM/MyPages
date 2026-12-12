@@ -12,7 +12,7 @@ powershell -NoProfile -Command "Write-Host '调用当前目录中的工具脚本
 powershell -NoProfile -Command "Write-Host '调用 1-quark-url.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '调用 2-quark-telegram.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '调用 3-quark-sitemap.bat 脚本，采集夸克网盘资源链接并上报' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '请求服务器端的链接检查与数据导出接口' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '触发链接有效性检查，调用 https://www.moonlord.cc/service/internet-search/api/data.php 接口' -ForegroundColor Green"
 echo.
 
 
