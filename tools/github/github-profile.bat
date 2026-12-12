@@ -98,7 +98,7 @@ exit /b 0
 -----BEGIN POWERSHELL CODE-----
 [System.Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
 
-$ProgressPreference = 'SilentlyContinue'
+$ProgressPreference='SilentlyContinue';
 
 $userName = $env:user_name
 $outFile = $env:out_file

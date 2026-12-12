@@ -50,8 +50,7 @@ exit /b 0
 
 -----BEGIN POWERSHELL CODE-----
 [System.Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
-$ProgressPreference = 'SilentlyContinue'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ProgressPreference='SilentlyContinue';
 
 $headers = @{
     'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36';
@@ -93,7 +92,7 @@ foreach ($site in $sites) {
 $collectScript = {
     param($item, $headers, $extractPattern, $cookieSeed, $cookieDomain)
     [System.Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-    $ProgressPreference = 'SilentlyContinue'
+    $ProgressPreference='SilentlyContinue';
 
     $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
     foreach ($name in $cookieSeed.Keys) {
