@@ -19,6 +19,17 @@ function build_search_condition($query, $mode) {
     $conditions = ['check_valid = 1'];
     $params = [];
     if ($query !== '') {
+        if ($mode === 'ngram') {
+            // 全文索引基于清理后的字段, 查询词需要做同样的字符清理
+            $matchQuery = preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
+            if ($matchQuery !== null && $matchQuery !== '') {
+                $conditions[] = 'MATCH(share_title_search, share_desc_search, share_url_search) AGAINST(:term_match IN BOOLEAN MODE)';
+                $params['term_match'] = $matchQuery;
+                if (mb_strlen($matchQuery, 'UTF-8') === 1) {
+                    return [implode(' AND ', $conditions), $params];
+                }
+            }
+        }
         $escape = " ESCAPE '!'";
         $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query) . '%';
         $conditions[] = '(share_title LIKE :term_title' . $escape .
@@ -27,15 +38,6 @@ function build_search_condition($query, $mode) {
         $params['term_title'] = $value;
         $params['term_desc'] = $value;
         $params['term_url'] = $value;
-
-        if ($mode === 'ngram') {
-            // 全文索引基于清理后的字段, 查询词需要做同样的字符清理
-            $matchQuery = preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
-            if ($matchQuery !== null && $matchQuery !== '') {
-                $conditions[] = 'MATCH(share_title_search, share_desc_search, share_url_search) AGAINST(:term_match IN BOOLEAN MODE)';
-                $params['term_match'] = $matchQuery;
-            }
-        }
     }
     return [implode(' AND ', $conditions), $params];
 }
