@@ -140,7 +140,7 @@ function build_search_condition($query, $mode) {
         $value = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query) . '%';
         $conditions[] = '(share_title LIKE :term_title' . $escape .
                         ' OR share_desc LIKE :term_desc' . $escape .
-                        ' OR share_url LIKE :term_url' . $escape . ')';
+                        ' OR share_url_search LIKE :term_url' . $escape . ')';
         $params['term_title'] = $value;
         $params['term_desc'] = $value;
         $params['term_url'] = $value;
