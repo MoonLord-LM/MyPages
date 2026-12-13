@@ -70,7 +70,7 @@ const NGRAM_CHAR_DISTINCTION_RATIOS = [
     '乐' => 1.14,
 ];
 const NGRAM_MATCH_TERM_LIMIT = 3;
-const NGRAM_MATCH_RADIO_LIMIT = 10.00;
+const NGRAM_MATCH_RADIO_LIMIT = 10.0;
 
 $startTime = microtime(true);
 
@@ -109,12 +109,12 @@ function build_ngram_match_query($query) {
         return $left['index'] <=> $right['index'];
     });
     $terms = [];
-    $ratio = 0.0;
+    $ratios = [];
     foreach (array_slice($scored, 0, NGRAM_MATCH_TERM_LIMIT) as $item) {
         $terms[] = '+' . $item['char'];
-        $ratio += $item['ratio'];
+        $ratios[] = $item['ratio'];
     }
-    return ['term' => implode(' ', $terms), 'ratio' => $ratio];
+    return ['term' => implode(' ', $terms), 'ratio' => min($ratios)];
 }
 
 // MySQL 需要配置 ngram_token_size = 1
