@@ -8,7 +8,7 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 
-powershell -NoProfile -Command "Write-Host '从当前目录下的 txt 文件中，采集夸克网盘分享链接' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '从当前目录下的 txt、json、csv 文件中，采集夸克网盘分享链接' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/import.php 接口' -ForegroundColor Green"
 echo.
 
@@ -55,9 +55,9 @@ $ProgressPreference='SilentlyContinue';
 $extractPattern = 'https://pan\.quark\.cn/s/[A-Za-z0-9]{12}'
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
-$textFiles = @([System.IO.Directory]::GetFiles($env:work_dir, '*.txt'))
+$textFiles = @([System.IO.Directory]::EnumerateFiles($env:work_dir) | Where-Object { $_ -match '\.(txt|json|csv)$' })
 if ($textFiles.Count -eq 0) {
-    Write-Host '错误：未找到 txt 文件' -ForegroundColor Red
+    Write-Host '错误：未找到 txt、json、csv 文件' -ForegroundColor Red
     exit 1
 }
 foreach ($textFile in $textFiles) {
