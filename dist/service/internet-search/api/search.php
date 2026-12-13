@@ -4,11 +4,11 @@ require_once __DIR__ . '/common.php';
 
 // 区分度较低的 Top 256 字符, 按映射文档数排序
 /*
-    SET GLOBAL INNODB_FT_INDEX_TABLE = 'moonlord_cc/quark_share';
+    SET GLOBAL innodb_ft_aux_table = 'moonlord_cc/quark_share';
     SELECT word, SUM(doc_count) AS sum_doc_count, SUM(position_count) AS sum_position_count
     FROM (
         SELECT word, first_doc_id, last_doc_id, doc_count, COUNT(*) AS position_count
-        FROM information_schema.INNODB_FT_INDEX_TABLE
+        FROM information_schema.innodb_ft_index_table
         GROUP BY word, first_doc_id, last_doc_id, doc_count
     ) t
     GROUP BY word
