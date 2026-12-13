@@ -8,6 +8,7 @@
 const LOCAL_CONFIG_FILE = '/var/www/config/local.json';
 const QUARK_DB_NAME = 'moonlord_cc';
 const QUARK_API = 'https://drive-h.quark.cn/1/clouddrive/share/sharepage';
+const QUARK_SHARE_URL_PATTERN = '~^https://pan\.quark\.cn/s/([A-Za-z0-9]{12})~';
 const QUARK_API_CONCURRENCY = 100;
 const QUARK_DATA_DIR = '/var/www/deploy/MoonLord-LM/quark';
 const QUARK_EXPORT_KEEP_COUNT = 3;
@@ -797,7 +798,7 @@ function validate_quark_urls($urls) {
     $results = [];
     $shareIds = [];
     foreach ($urls as $index => $url) {
-        if (!preg_match('~^https://pan\.quark\.cn/s/([A-Za-z0-9]{12})~', $url, $matches)) {
+        if (!preg_match(QUARK_SHARE_URL_PATTERN, $url, $matches)) {
             $results[$index] = ['state' => 'invalid', 'check' => quark_check_info(null)];
             continue;
         }
