@@ -127,6 +127,11 @@ function build_search_condition($query, $mode) {
     $conditions = ['check_valid = 1'];
     $params = [];
     if ($query !== '') {
+        if ($mode === 'url') {
+            $conditions[] = 'share_url = :term_url';
+            $params['term_url'] = $query;
+            return [implode(' AND ', $conditions), $params];
+        }
         if ($mode === 'ngram') {
             $ngramQuery = build_ngram_match_query($query);
             $conditions[] = 'MATCH(share_title_search, share_desc_search, share_url_search) AGAINST(:term_match IN BOOLEAN MODE)';
@@ -179,7 +184,10 @@ try {
     allow_request_method(['GET']);
 
     $query = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
-    $query = str_replace('https://pan.quark.cn/s/', '', $query);
+    $isQuarkUrl = preg_match(QUARK_SHARE_URL_PATTERN, $query, $matches) === 1 && $matches[0] === $query;
+    if (!$isQuarkUrl) {
+        $query = str_replace('https://pan.quark.cn/s/', '', $query);
+    }
     if (mb_strlen($query) > 100) {
         output_error(400, 'invalid q parameter');
     }
@@ -187,11 +195,15 @@ try {
     if ($mode !== 'like' && $mode !== 'ngram') {
         output_error(400, 'invalid match_mode parameter');
     }
+    if ($isQuarkUrl) {
+        $mode = 'url';
+    }
     if ($query !== '' && $mode === 'ngram') {
-        $ngramQuery = build_ngram_match_query($query);
-        if ($ngramQuery['term'] === '') {
+        $cleaned = clean_quark_search_term($query);
+        if ($cleaned === null || $cleaned === '') {
             output_json(200, ['message' => '输入关键词太短']);
         }
+        $ngramQuery = build_ngram_match_query($query);
         if ($ngramQuery['ratio'] > NGRAM_MATCH_RADIO_LIMIT) {
             output_json(200, ['message' => '输入关键词的区分度太低，预计扫描 ' . number_format($ngramQuery['ratio'], 2, '.', '') . '% 的数据']);
         }
