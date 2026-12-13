@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS quark_share (
     check_message VARCHAR(255) NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的提示信息: 取 token/detail 接口 message 字段',
     check_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '链接有效性最新一次检查的时间, 毫秒时间戳',
     share_title VARCHAR(255) NULL DEFAULT NULL COMMENT '分享标题: 取 detail 接口 data.share.title 字段',
-    share_desc TEXT NULL COMMENT '分享描述: 取 detail 接口 data.list 中顶层文件夹的下一层子文件夹的 file_name 字段, 去重排序后, 用换行符拼接',
+    share_desc MEDIUMTEXT NULL COMMENT '分享描述: 取 detail 接口 data.list 中顶层文件夹的下一层子文件夹的 file_name 字段, 去重排序后, 用换行符拼接',
     share_time BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '分享时间, 毫秒时间戳: 取 detail 接口 data.share.first_file.updated_at 字段, 值为 0 时取 data.share.created_at 字段',
     author VARCHAR(64) NULL DEFAULT NULL COMMENT '分享用户昵称: 取 token 接口 data.author.nick_name 字段',
     file_entry_count BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '文件条目数, 含文件夹: 取 detail 接口 data.share.all_file_num 字段',
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS quark_share (
     share_title_search VARCHAR(255) GENERATED ALWAYS AS (
         REGEXP_REPLACE(REPLACE(share_title, 'https://pan.quark.cn/s/', ''), '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
     ) STORED NULL COMMENT '搜索加速 share_title',
-    share_desc_search TEXT GENERATED ALWAYS AS (
+    share_desc_search MEDIUMTEXT GENERATED ALWAYS AS (
         REGEXP_REPLACE(REPLACE(share_desc, 'https://pan.quark.cn/s/', ''), '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
     ) STORED NULL COMMENT '搜索加速 share_desc',
     share_url_search VARCHAR(64) GENERATED ALWAYS AS (
