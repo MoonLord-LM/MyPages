@@ -2,6 +2,27 @@
 
 require_once __DIR__ . '/common.php';
 
+// 区分度较低的 Top100 字符
+/*
+    SET GLOBAL innodb_ft_aux_table = 'moonlord_cc/quark_share';
+    SELECT WORD, SUM(occ) AS occurrences, SUM(DOC_COUNT) AS doc_mappings
+    FROM (
+        SELECT WORD, FIRST_DOC_ID, LAST_DOC_ID, DOC_COUNT, COUNT(*) AS occ
+        FROM information_schema.INNODB_FT_INDEX_TABLE
+        GROUP BY WORD, FIRST_DOC_ID, LAST_DOC_ID, DOC_COUNT
+    ) t
+    GROUP BY WORD
+    ORDER BY occurrences DESC
+    LIMIT 100;
+*/
+const NGRAM_LOW_DISTINCTION_CHARACTERS = '1026834579集aecdbf我的第了季i王剧一短人生后不天女子小是s家大心成二你张全李婚重神之来穿tw爱年ln她世开宠老上金三p刘ho夫在有当r千下z仙被个动他月归主山星真无妻陈太公姐总门文别m';
+// 示例词组：
+/*
+    人生、真心、天下、女子、全家、成家、心动、当下、总有、之后
+    我的、一年、千金、老公、夫人、仙女、归来、大山、重生、相爱
+    短剧、大王、成婚、星月、你是、她在、主上、文书、第一季、第二季
+*/
+
 $startTime = microtime(true);
 
 function read_int_param($name, $default, $min, $max) {
@@ -84,10 +105,10 @@ try {
     if ($mode !== 'like' && $mode !== 'ngram') {
         output_error(400, 'invalid match_mode parameter');
     }
-    if ($query !== '') {
+    if ($query !== '' && $mode === 'ngram') {
         $matchQuery = clean_quark_search_term($query);
-        if ($matchQuery === null || $matchQuery === '' || (mb_strlen($matchQuery, 'UTF-8') === 1 && preg_match('/^[a-zA-Z0-9_]$/', $matchQuery) === 1)) {
-            output_json(200, ['message' => '输入关键词太短']);
+        if ($matchQuery === null || $matchQuery === '' || preg_match('/^[' . NGRAM_LOW_DISTINCTION_CHARACTERS . ']+$/iu', $matchQuery) === 1) {
+            output_json(200, ['message' => '输入关键词的区分度太低']);
         }
     }
     $limit = read_int_param('limit', 100, 1, 1000);
