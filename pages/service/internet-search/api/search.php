@@ -4,14 +4,14 @@ require_once __DIR__ . '/common.php';
 
 // 区分度较低的 Top 256 字符, 按映射文档数排序
 /*
-    SET GLOBAL innodb_ft_aux_table = 'moonlord_cc/quark_share';
-    SELECT WORD, SUM(DOC_COUNT) AS doc_mappings
+    SET GLOBAL INNODB_FT_INDEX_TABLE = 'moonlord_cc/quark_share';
+    SELECT word, SUM(doc_count) AS doc_mappings
     FROM (
-        SELECT WORD, FIRST_DOC_ID, LAST_DOC_ID, DOC_COUNT, COUNT(*) AS occ
+        SELECT word, first_doc_id, last_doc_id, doc_count, COUNT(*) AS occ
         FROM information_schema.INNODB_FT_INDEX_TABLE
-        GROUP BY WORD, FIRST_DOC_ID, LAST_DOC_ID, DOC_COUNT
+        GROUP BY word, first_doc_id, last_doc_id, doc_count
     ) t
-    GROUP BY WORD
+    GROUP BY word
     ORDER BY doc_mappings DESC
     LIMIT 256;
 */
