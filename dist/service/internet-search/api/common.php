@@ -231,7 +231,7 @@ const QUARK_STRING_LIMITS = [
     'check_message' => ['type' => 'char', 'length' => 255],
     'share_title' => ['type' => 'char', 'length' => 255],
     'author' => ['type' => 'char', 'length' => 64],
-    'share_desc' => ['type' => 'byte', 'length' => 65535],
+    'share_desc' => ['type' => 'byte', 'length' => 16777215],
 ];
 
 function quark_params_fit_columns($params, $record_id) {
