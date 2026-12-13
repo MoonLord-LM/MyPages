@@ -85,16 +85,12 @@ function read_int_param($name, $default, $min, $max) {
     return $value;
 }
 
-// 全文索引基于字符清理后的字段, 搜索关键词需要做同样的清理
-function clean_quark_search_term($query) {
-    return preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
-}
-
 // 选取区分度最高的单字, 生成 boolean 模式的 MATCH 表达式及预计扫描比例
 function build_ngram_match_query($query) {
-    $cleaned = clean_quark_search_term($query);
+    // 全文索引基于字符清理后的字段, 搜索关键词需要做同样的清理
+    $cleaned = preg_replace('/[^a-zA-Z0-9_\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{FF10}-\x{FF19}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}\x{3040}-\x{309F}\x{30A0}-\x{30FF}\x{AC00}-\x{D7AF}]/u', '', $query);
     if ($cleaned === null || $cleaned === '') {
-        return ['term' => '', 'ratio' => 0.0];
+        return ['cleaned' => '', 'term' => '', 'ratio' => 0.0];
     }
     $chars = preg_split('//u', $cleaned, -1, PREG_SPLIT_NO_EMPTY);
     $scored = [];
@@ -110,16 +106,13 @@ function build_ngram_match_query($query) {
     $terms = [];
     $ratios = [];
     foreach ($scored as $item) {
-        if (count($terms) >= NGRAM_MATCH_TERM_LIMIT) {
-            break;
-        }
-        if ($item['ratio'] >= NGRAM_MATCH_RADIO_LIMIT) {
+        if (count($terms) >= NGRAM_MATCH_TERM_LIMIT || $item['ratio'] >= NGRAM_MATCH_RADIO_LIMIT) {
             break;
         }
         $terms[] = '+' . $item['char'];
         $ratios[] = $item['ratio'];
     }
-    return ['term' => implode(' ', $terms), 'ratio' => $ratios === [] ? 0.0 : min($ratios)];
+    return ['cleaned' => $cleaned, 'term' => implode(' ', $terms), 'ratio' => $ratios === [] ? 0.0 : min($ratios)];
 }
 
 // MySQL 需要配置 ngram_token_size = 1
@@ -136,8 +129,7 @@ function build_search_condition($query, $mode) {
             $ngramQuery = build_ngram_match_query($query);
             $conditions[] = 'MATCH(share_title_search, share_desc_search, share_url_search) AGAINST(:term_match IN BOOLEAN MODE)';
             $params['term_match'] = $ngramQuery['term'];
-            $cleaned = clean_quark_search_term($query);
-            if ($cleaned === null || mb_strlen($cleaned, 'UTF-8') === 1) {
+            if ($ngramQuery['cleaned'] === '' || mb_strlen($ngramQuery['cleaned'], 'UTF-8') === 1) {
                 return [implode(' AND ', $conditions), $params];
             }
         }
@@ -199,11 +191,10 @@ try {
         $mode = 'url';
     }
     if ($query !== '' && $mode === 'ngram') {
-        $cleaned = clean_quark_search_term($query);
-        if ($cleaned === null || $cleaned === '') {
+        $ngramQuery = build_ngram_match_query($query);
+        if ($ngramQuery['cleaned'] === '') {
             output_json(200, ['message' => '输入关键词太短']);
         }
-        $ngramQuery = build_ngram_match_query($query);
         if ($ngramQuery['ratio'] > NGRAM_MATCH_RADIO_LIMIT) {
             output_json(200, ['message' => '输入关键词的区分度太低，预计扫描 ' . number_format($ngramQuery['ratio'], 2, '.', '') . '% 的数据']);
         }
