@@ -8,7 +8,7 @@ require_once __DIR__ . '/common.php';
     SELECT word, SUM(doc_count) AS sum_doc_count, SUM(position_count) AS sum_position_count
     FROM (
         SELECT word, first_doc_id, last_doc_id, doc_count, COUNT(*) AS position_count
-        FROM information_schema.innodb_ft_index_table 
+        FROM information_schema.innodb_ft_index_table
         GROUP BY word, first_doc_id, last_doc_id, doc_count
     ) t
     GROUP BY word
