@@ -110,11 +110,17 @@ function build_ngram_match_query($query) {
     });
     $terms = [];
     $ratios = [];
-    foreach (array_slice($scored, 0, NGRAM_MATCH_TERM_LIMIT) as $item) {
+    foreach ($scored as $item) {
+        if (count($terms) >= NGRAM_MATCH_TERM_LIMIT) {
+            break;
+        }
+        if ($item['ratio'] >= NGRAM_MATCH_RADIO_LIMIT) {
+            break;
+        }
         $terms[] = '+' . $item['char'];
         $ratios[] = $item['ratio'];
     }
-    return ['term' => implode(' ', $terms), 'ratio' => min($ratios)];
+    return ['term' => implode(' ', $terms), 'ratio' => $ratios === [] ? 0.0 : min($ratios)];
 }
 
 // MySQL 需要配置 ngram_token_size = 1
