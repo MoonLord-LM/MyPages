@@ -7,96 +7,116 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { color: #1f2328; line-height: 1.6; background: #fafafa; }
-    h1 { font-size: 28px; color: #1f2328; margin-bottom: 8px; line-height: 1.25; }
+    h1 { font-size: 20px; color: #1f2328; margin: 0; line-height: 1.3; }
     button, textarea, select { font: inherit; }
     button { cursor: pointer; }
     button:disabled { opacity: .55; cursor: not-allowed; }
 
-    .page-heading { margin-bottom: 22px; }
-    .page-heading p { color: #59636e; font-size: 14px; }
+    .page-heading {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      margin-bottom: 10px;
+    }
+    .page-heading p { color: #59636e; font-size: 13px; }
     .docs-link { margin-left: 5px; color: #0969da; white-space: nowrap; }
     .docs-link:hover { color: #2a5298; text-decoration: underline; }
 
     .chat-panel {
-      overflow: hidden; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, .06);
+      display: flex; flex-direction: column;
+      min-height: calc(100vh - var(--nav-h, 54px) - 160px);
     }
     .chat-toolbar {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      padding: 14px 18px; border-bottom: 1px solid #e9edf2;
+      padding: 4px 0 10px;
     }
-    .model-label { color: #59636e; font-size: 14px; font-weight: 600; }
+    .model-label { color: #59636e; font-size: 13px; font-weight: 600; }
     .model-select {
-      min-width: 180px; max-width: min(460px, 100%); padding: 8px 11px;
-      color: #1f2328; background: #fff; border: 1px solid #d0d7de; border-radius: 8px;
+      min-width: 180px; max-width: min(460px, 100%); padding: 7px 12px;
+      color: #1f2328; background: #fff; border: 1px solid #e1e5ea; border-radius: 18px;
       outline: none;
     }
-    .model-select:focus, .composer textarea:focus { border-color: #6ba0ea; box-shadow: 0 0 0 3px rgba(107, 160, 234, .16); }
+    .model-select:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
     .toolbar-spacer { flex: 1; }
     .plain-button {
-      padding: 7px 10px; color: #59636e; background: transparent;
-      border: 1px solid #d8dee4; border-radius: 8px;
+      padding: 6px 10px; color: #68717d; background: transparent;
+      border: 1px solid #e1e5ea; border-radius: 16px;
     }
-    .plain-button:hover:not(:disabled) { color: #1f2328; background: #f6f8fa; }
+    .plain-button:hover:not(:disabled) { color: #1f2328; background: #f3f4f6; }
     .status {
-      min-height: 22px; padding: 0 18px 10px; color: #59636e; font-size: 13px;
+      min-height: 20px; padding: 0; color: #7a828d; font-size: 12px;
       overflow-wrap: anywhere;
     }
     .status.err { color: #b3261e; }
 
     .conversation {
-      height: min(58vh, 560px); min-height: 320px; overflow-y: auto;
-      padding: 22px; background: #fff;
+      flex: 1 1 auto; height: min(52vh, 560px); min-height: 320px;
+      overflow-y: auto; padding: 20px 8px; background: transparent;
     }
-    .welcome { padding: 64px 20px; color: #8c959f; text-align: center; }
-    .welcome strong { display: block; margin-bottom: 5px; color: #59636e; font-size: 18px; }
-    .message { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin-bottom: 18px; }
+    .welcome { padding: 78px 20px; color: #8c959f; text-align: center; }
+    .welcome strong { display: block; margin-bottom: 7px; color: #30343b; font-size: 26px; font-weight: 600; }
+    .message {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+      width: 100%; max-width: 760px; margin: 0 auto 24px;
+    }
     .message.user { align-items: flex-end; }
-    .message-author { color: #6e7781; font-size: 12px; }
+    .message-author { color: #8c959f; font-size: 12px; }
     .message-content {
-      max-width: min(100%, 760px); padding: 11px 14px; color: #1f2328;
-      background: #f6f8fa; border: 1px solid #e3e8ef; border-radius: 12px;
+      max-width: min(100%, 760px); padding: 11px 15px; color: #1f2328;
+      background: transparent; border: 0; border-radius: 0;
       white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .message.user .message-content {
-      color: #1e3c72; background: #edf4ff; border-color: #d6e6fb;
+      color: #30343b; background: #f0f1f3; border: 0; border-radius: 18px;
     }
     .message.message-error .message-content {
-      color: #b3261e; background: #fff7f6; border-color: #f1c5c1;
+      color: #b3261e; background: #fff5f4; border: 1px solid #f1c5c1; border-radius: 12px;
     }
     .message-meta { color: #8c959f; font-size: 12px; }
 
-    .composer { padding: 14px 18px 16px; border-top: 1px solid #e9edf2; background: #fff; }
-    .composer-row { display: flex; align-items: stretch; gap: 10px; }
+    .composer {
+      position: relative; margin: 0 0 8px; padding: 0;
+      background: #fff; border: 1px solid #e1e5ea; border-radius: 22px;
+      box-shadow: 0 8px 28px rgba(31, 35, 40, .08);
+    }
+    .composer-row { position: relative; }
     .composer textarea {
-      flex: 1; min-width: 0; width: 100%; min-height: 54px; max-height: 180px; resize: vertical;
-      padding: 12px 14px; color: #1f2328; line-height: 1.5; background: #fff;
-      border: 1px solid #d0d7de; border-radius: 9px; outline: none;
+      display: block; width: 100%; min-height: 132px; max-height: 240px; resize: vertical;
+      padding: 16px 62px 58px 18px; color: #1f2328; line-height: 1.55; background: transparent;
+      border: 0; border-radius: 22px; outline: none;
     }
-    .composer textarea::placeholder { color: #8c959f; }
-
-    .composer-hint { display: block; margin-top: 7px; color: #8c959f; font-size: 12px; }
+    .composer textarea:focus { border: 0; box-shadow: none; }
+    .composer textarea::placeholder { color: #9aa1aa; }
+    .composer-hint { display: block; margin: 0 0 4px; color: #8c959f; font-size: 12px; text-align: center; }
     .send-button {
-      flex: 0 0 auto; align-self: stretch; min-width: 88px; padding: 9px 18px; color: #fff; font-size: 14px; font-weight: 600;
-      background: linear-gradient(135deg, #6ba0ea, #9b6fe0); border: 0; border-radius: 8px;
+      position: absolute; right: 12px; bottom: 12px; display: flex;
+      align-items: center; justify-content: center; width: 38px; height: 38px;
+      min-width: 38px; padding: 0; color: #fff;
+      background: linear-gradient(135deg, #6ba0ea, #9b6fe0); border: 0; border-radius: 50%;
+      transition: transform .15s, opacity .15s;
     }
-    .send-button:hover:not(:disabled) { opacity: .92; }
+    .send-button svg { width: 18px; height: 18px; }
+    .send-button:hover:not(:disabled) { transform: translateY(-1px); }
+    .send-button:disabled { opacity: 1; color: #fff; background: #d8dde5; cursor: not-allowed; }
     .sr-only {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
       overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
     }
 
     @media (max-width: 600px) {
-      .page-heading { margin-bottom: 16px; }
-      .chat-toolbar { gap: 8px; padding: 12px; }
+      .page-heading { align-items: flex-start; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+      .page-heading p { font-size: 12px; }
+      .chat-panel { min-height: calc(100vh - var(--nav-h, 54px) - 145px); }
+      .chat-toolbar { gap: 8px; padding: 2px 0 8px; }
       .model-select { flex: 1; min-width: 0; }
       .toolbar-spacer { display: none; }
-      .plain-button { margin-left: auto; }
-      .status { padding: 0 12px 9px; }
-      .conversation { height: 52vh; min-height: 280px; padding: 16px 12px; }
-      .composer { padding: 12px; }
-      .composer-row { gap: 8px; }
-      .send-button { min-width: 76px; padding: 9px 14px; }
+      .plain-button { margin-left: auto; padding: 5px 8px; }
+      .status { min-height: 18px; }
+      .conversation { height: 45vh; min-height: 260px; padding: 12px 2px; }
+      .welcome { padding: 52px 12px; }
+      .welcome strong { font-size: 22px; }
+      .message { margin-bottom: 20px; }
+      .composer { border-radius: 20px; }
+      .composer textarea { min-height: 120px; max-height: 200px; padding: 14px 58px 54px 15px; border-radius: 20px; }
+      .send-button { right: 10px; bottom: 10px; width: 36px; height: 36px; min-width: 36px; }
     }
   </style>
 <link rel="canonical" href="https://www.moonlord.cc/service/llm-proxy/index.html">
@@ -314,7 +334,9 @@ body { overflow-x: clip; }
         <label class="sr-only" for="messageInput">输入消息</label>
         <div class="composer-row">
           <textarea id="messageInput" rows="2" placeholder="输入消息…" autocomplete="off"></textarea>
-          <button class="send-button" id="sendButton" type="submit" disabled>发送</button>
+          <button class="send-button" id="sendButton" type="submit" aria-label="发送" title="发送" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>
+          </button>
         </div>
         <p class="composer-hint">Enter 发送，Shift + Enter 换行</p>
       </form>
@@ -370,9 +392,9 @@ body { overflow-x: clip; }
       const welcome = document.createElement('div');
       welcome.className = 'welcome';
       const title = document.createElement('strong');
-      title.textContent = '开始一段新对话';
+      title.textContent = '有什么可以帮你？';
       const hint = document.createElement('span');
-      hint.textContent = '发送消息后，回复会显示在这里。';
+      hint.textContent = '输入问题或想法，开始对话。';
       welcome.appendChild(title);
       welcome.appendChild(hint);
       viewEl.appendChild(welcome);
