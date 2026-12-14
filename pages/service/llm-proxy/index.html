@@ -732,6 +732,7 @@
     }
 
     async function sendMessage(text) {
+      const messageSession = sessionId;
       if (viewEl.querySelector('.welcome')) {
         viewEl.textContent = '';
         welcomeInfoEl = null;
@@ -767,6 +768,7 @@
         assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
       } catch (error) {
+        if (messageSession !== sessionId) return;
         if (error && error.name === 'AbortError') return;
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
         if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
