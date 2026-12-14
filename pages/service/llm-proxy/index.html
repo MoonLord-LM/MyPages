@@ -17,8 +17,7 @@
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
       margin-bottom: 16px;
     }
-    
-    
+
     .docs-link { display: inline-flex; align-items: center; justify-content: center; color: #0969da; white-space: nowrap; text-decoration: none; }
     .docs-link:hover { color: #2a5298; text-decoration: none; }
 
@@ -189,7 +188,7 @@
       .model-select { flex: 1; min-width: 120px; }
       .toolbar-actions { margin-left: auto; }
       .plain-button { margin-left: 0; padding: 5px 8px; }
-    .conversation { padding: 12px 2px; }
+      .conversation { padding: 12px 2px; }
       .welcome { padding: 20px 12px; }
       .welcome strong { font-size: 22px; }
       .message { margin-bottom: 20px; }
@@ -242,7 +241,7 @@
   (function () {
     'use strict';
 
-    const apiBase = new URL('api/index.php', window.location.href);
+    const apiBase = new URL('https://www.moonlord.cc/service/llm-proxy/api/index.php');
     const modelsUrl = new URL(apiBase.href + '/v1/models');
     const completionsUrl = new URL(apiBase.href + '/v1/chat/completions');
     const $ = function (id) { return document.getElementById(id); };
@@ -554,7 +553,8 @@
       function handleEvent(data) {
         if (!data || data === '[DONE]') return;
         let payload;
-        try { payload = JSON.parse(data); } catch (error) { return; }
+        try { payload = JSON.parse(data); }
+        catch (error) { throw new Error('<模型返回内容解析失败>'); }
         if (payload && payload.error) extractResponseText(payload);
         const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
         if (!choice) return;
@@ -617,7 +617,6 @@
         ordered.push(models[(selectedIndex + offset) % models.length]);
       }
 
-      const limited = [];
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
         const modelText = '模型：' + modelLabel(model);
@@ -636,21 +635,19 @@
         });
 
         if (response.status === 429) {
-          const detail = await responseError(response);
-          limited.push(model.id);
+          await responseError(response);
           if (index + 1 < ordered.length) {
             const next = ordered[index + 1];
             const note = model.id + ' 返回 429，正在切换到 ' + next.id + '…';
             assistantContent.textContent = note;
             continue;
           }
-          throw new Error('所有可用模型均返回 HTTP 429（' + limited.join('、') + '）' +
-            (detail ? '：' + detail : ''));
+          throw new Error('<模型返回错误码: 429>');
         }
 
         if (!response.ok) {
-          throw new Error(model.id + ' 请求失败（HTTP ' + response.status + '）：' +
-            await responseError(response));
+          await responseError(response);
+          throw new Error('<模型返回错误码: ' + response.status + '>');
         }
 
         const answer = await readCompletion(response, assistantContent);
@@ -682,7 +679,7 @@
           '模型回复': answer
         });
         if (answer) renderMarkdown(assistant.content, answer);
-        else assistant.content.textContent = '模型没有返回文本内容。';
+        else assistant.content.textContent = '<模型没有返回文本内容>';
         assistant.meta.textContent = '模型：' + modelLabel(result.model);
         assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
@@ -690,7 +687,7 @@
         if (error && error.name === 'AbortError') return;
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
         assistant.item.classList.add('message-error');
-        assistant.content.textContent = '请求失败：' + (error && error.message ? error.message : String(error));
+        assistant.content.textContent = error && error.message ? error.message : '<请求失败>';
       } finally {
         if (activeController === controller) activeController = null;
         scrollToBottom();
@@ -778,10 +775,11 @@
       updateControls();
       inputEl.focus();
     });
-        inputEl.addEventListener('input', function () {
+    inputEl.addEventListener('input', function () {
       resizeInput();
       updateControls();
-    });    inputEl.addEventListener('keydown', function (event) {
+    });
+    inputEl.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         formEl.requestSubmit();
