@@ -110,3 +110,7 @@ CREATE TABLE `table_name` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
+
+## 前端性能优化
+
+如果页面 HTML 的 CSS、JS 代码不太多，例如 100 KB 以内，建议直接内联到页面中，减少请求次数  
