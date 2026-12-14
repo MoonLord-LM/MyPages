@@ -58,7 +58,6 @@
       width: 100%; max-width: 760px; margin: 0 auto 24px;
     }
     .message.user { align-items: flex-end; }
-    .message-author { color: #8c959f; font-size: 12px; }
     .message-content {
       max-width: min(100%, 760px); padding: 11px 15px; color: #1f2328;
       background: transparent; border: 0; border-radius: 0;
@@ -70,7 +69,12 @@
     .message.message-error .message-content {
       color: #b3261e; background: #fff5f4; border: 1px solid #f1c5c1; border-radius: 12px;
     }
-    .message-meta { color: #8c959f; font-size: 12px; }
+    .message-meta {
+      max-width: 100%; margin-bottom: 1px; padding: 4px 10px;
+      color: #737b86; background: #f7f8fa; border: 1px solid #e8ebf0;
+      border-radius: 12px; font-size: 12px; overflow-wrap: anywhere;
+    }
+    .message-meta:empty, .message.user .message-meta { display: none; }
 
     .composer {
       position: relative; margin: 0 0 8px; padding: 0;
@@ -411,22 +415,18 @@ body { overflow-x: clip; }
     function addMessage(role, text) {
       const item = document.createElement('article');
       item.className = 'message ' + role;
-      const author = document.createElement('div');
-      author.className = 'message-author';
-      author.textContent = role === 'user' ? '你' : 'AI';
+      item.setAttribute('aria-label', role === 'user' ? '用户消息' : '助手回复');
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text || '';
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      item.appendChild(author);
+      if (role === 'assistant') item.appendChild(meta);
       item.appendChild(content);
-      item.appendChild(meta);
       viewEl.appendChild(item);
       scrollToBottom();
       return { item: item, content: content, meta: meta };
     }
-
     async function responseError(response) {
       let body = '';
       try { body = await response.text(); } catch (error) {}
