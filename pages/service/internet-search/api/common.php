@@ -259,45 +259,38 @@ function save_quark_records($db, $valid_records, $invalid_checks, $failed_checks
     $failed_statement = $db->prepare(UPDATE_QUARK_FAILED_LINK);
     $password_statement = $db->prepare(UPDATE_QUARK_PASSWORD_LINK);
     $check_time = (int)(microtime(true) * 1000);
-    $db->beginTransaction();
-    try {
-        foreach ($valid_records as $record) {
-            $params = array_merge(
-                ['id' => $record['id'], 'check_time' => $check_time],
-                quark_share_record_params($record),
-                $record['check']
-            );
-            if (!quark_params_fit_columns($params, $record['id'])) {
-                continue;
-            }
-            $valid_statement->execute($params);
+    foreach ($valid_records as $record) {
+        $params = array_merge(
+            ['id' => $record['id'], 'check_time' => $check_time],
+            quark_share_record_params($record),
+            $record['check']
+        );
+        if (!quark_params_fit_columns($params, $record['id'])) {
+            continue;
         }
-        foreach ($invalid_checks as $id => $result) {
-            $record = $result['record'] ?? [];
-            $params = array_merge(['id' => $id, 'check_time' => $check_time], quark_share_record_params($record), $result['check']);
-            if (!quark_params_fit_columns($params, $id)) {
-                continue;
-            }
-            $invalid_statement->execute($params);
+        $valid_statement->execute($params);
+    }
+    foreach ($invalid_checks as $id => $result) {
+        $record = $result['record'] ?? [];
+        $params = array_merge(['id' => $id, 'check_time' => $check_time], quark_share_record_params($record), $result['check']);
+        if (!quark_params_fit_columns($params, $id)) {
+            continue;
         }
-        foreach ($failed_checks as $id => $check) {
-            $params = array_merge(['id' => $id, 'check_time' => $check_time], $check);
-            if (!quark_params_fit_columns($params, $id)) {
-                continue;
-            }
-            $failed_statement->execute($params);
+        $invalid_statement->execute($params);
+    }
+    foreach ($failed_checks as $id => $check) {
+        $params = array_merge(['id' => $id, 'check_time' => $check_time], $check);
+        if (!quark_params_fit_columns($params, $id)) {
+            continue;
         }
-        foreach ($password_checks as $id => $check) {
-            $params = array_merge(['id' => $id, 'check_time' => $check_time], $check);
-            if (!quark_params_fit_columns($params, $id)) {
-                continue;
-            }
-            $password_statement->execute($params);
+        $failed_statement->execute($params);
+    }
+    foreach ($password_checks as $id => $check) {
+        $params = array_merge(['id' => $id, 'check_time' => $check_time], $check);
+        if (!quark_params_fit_columns($params, $id)) {
+            continue;
         }
-        $db->commit();
-    } catch (Throwable $exception) {
-        $db->rollBack();
-        throw $exception;
+        $password_statement->execute($params);
     }
 }
 
