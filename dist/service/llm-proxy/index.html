@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LLM 对话</title>
+  <title>LLM 代理</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { color: #1f2328; line-height: 1.6; background: #fafafa; }
@@ -24,6 +24,9 @@
     .chat-panel {
       display: flex; flex-direction: column;
       min-height: calc(100vh - var(--nav-h, 54px) - 160px);
+      padding: 16px 18px 12px; background: #fff;
+      border: 1px solid #e6e9ef; border-radius: 20px;
+      box-shadow: 0 6px 20px rgba(31, 35, 40, .035);
     }
     .chat-toolbar {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -49,10 +52,10 @@
     .status:empty { display: none; }
 
     .conversation {
-      flex: 1 1 auto; height: min(52vh, 560px); min-height: 320px;
+      position: relative; flex: 1 1 auto; height: min(52vh, 560px); min-height: 320px;
       overflow-y: auto; padding: 20px 8px; background: transparent;
     }
-    .welcome { padding: 78px 20px; color: #8c959f; text-align: center; }
+    .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; color: #8c959f; text-align: center; pointer-events: none; }
     .welcome strong { display: block; margin-bottom: 7px; color: #30343b; font-size: 26px; font-weight: 600; }
     .welcome-info { display: block; color: #7a828d; font-size: 13px; }
     .message {
@@ -106,14 +109,14 @@
     @media (max-width: 600px) {
       .page-heading { margin-bottom: 8px; }
 
-      .chat-panel { min-height: calc(100vh - var(--nav-h, 54px) - 145px); }
+      .chat-panel { min-height: calc(100vh - var(--nav-h, 54px) - 145px); padding: 12px; border-radius: 16px; }
       .chat-toolbar { gap: 8px; padding: 2px 0 8px; }
       .model-select { flex: 1; min-width: 0; }
       .toolbar-spacer { display: none; }
       .plain-button { margin-left: auto; padding: 5px 8px; }
       .status { min-height: 18px; }
       .conversation { height: 45vh; min-height: 260px; padding: 12px 2px; }
-      .welcome { padding: 52px 12px; }
+      .welcome { padding: 20px 12px; }
       .welcome strong { font-size: 22px; }
       .message { margin-bottom: 20px; }
       .composer { border-radius: 20px; }
@@ -318,7 +321,7 @@ body { overflow-x: clip; }
       <a class="docs-link" href="api/index.html">API 文档</a>
     </div>
 
-    <section class="chat-panel" id="chatPanel" aria-label="LLM 对话">
+    <section class="chat-panel" id="chatPanel" aria-label="LLM 代理服务">
       <div class="chat-toolbar">
         <label class="model-label" for="modelSelect">模型</label>
         <select class="model-select" id="modelSelect" disabled>
@@ -395,11 +398,11 @@ body { overflow-x: clip; }
       const welcome = document.createElement('div');
       welcome.className = 'welcome';
       const title = document.createElement('strong');
-      title.textContent = '本站提供的 LLM 代理服务。';
+      title.textContent = '本站提供 LLM 代理服务';
       const hint = document.createElement('span');
       hint.className = 'welcome-info';
       hint.textContent = models.length
-        ? '已加载 ' + models.length + ' 个模型，模型限流时会自动切换。'
+        ? '已加载 ' + models.length + ' 个模型，模型限流时会自动切换'
         : '正在加载模型…';
       welcomeInfoEl = hint;
       welcome.appendChild(title);
@@ -483,7 +486,7 @@ body { overflow-x: clip; }
           ? previous
           : models[0].id;
         if (welcomeInfoEl) {
-          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型限流时会自动切换。';
+          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型限流时会自动切换';
         }
         setStatus('');
       } catch (error) {
@@ -703,7 +706,7 @@ body { overflow-x: clip; }
       if (sending) return;
       messages = [];
       renderWelcome();
-      setStatus(models.length ? '对话已清空。' : '请先加载模型。', models.length === 0);
+      setStatus('');
     });
     inputEl.addEventListener('input', function () {
       inputEl.style.height = 'auto';
