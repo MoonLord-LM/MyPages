@@ -16,8 +16,8 @@
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
       margin-bottom: 10px;
     }
-    .page-heading p { color: #59636e; font-size: 13px; }
-    .docs-link { margin-left: 5px; color: #0969da; white-space: nowrap; }
+    
+    
     .docs-link:hover { color: #2a5298; text-decoration: underline; }
 
     .chat-panel {
@@ -43,9 +43,9 @@
     .plain-button:hover:not(:disabled) { color: #1f2328; background: #f3f4f6; }
     .status {
       min-height: 20px; padding: 0; color: #7a828d; font-size: 12px;
-      overflow-wrap: anywhere;
+      overflow-wrap: anywhere; text-align: center;
     }
-    .status.err { color: #b3261e; }
+    .status:empty { display: none; }
 
     .conversation {
       flex: 1 1 auto; height: min(52vh, 560px); min-height: 320px;
@@ -53,6 +53,7 @@
     }
     .welcome { padding: 78px 20px; color: #8c959f; text-align: center; }
     .welcome strong { display: block; margin-bottom: 7px; color: #30343b; font-size: 26px; font-weight: 600; }
+    .welcome-info { display: block; color: #7a828d; font-size: 13px; }
     .message {
       display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
       width: 100%; max-width: 760px; margin: 0 auto 24px;
@@ -102,8 +103,8 @@
     }
 
     @media (max-width: 600px) {
-      .page-heading { align-items: flex-start; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-      .page-heading p { font-size: 12px; }
+      .page-heading { margin-bottom: 8px; }
+
       .chat-panel { min-height: calc(100vh - var(--nav-h, 54px) - 145px); }
       .chat-toolbar { gap: 8px; padding: 2px 0 8px; }
       .model-select { flex: 1; min-width: 0; }
@@ -312,8 +313,8 @@ body { overflow-x: clip; }
 
   <main class="wrap">
     <div class="page-heading">
-      <h1>LLM 对话</h1>
-      <p>使用本站代理模型进行对话；模型限流时会自动尝试其他可用模型。对话内容仅在当前页面保留。 <a class="docs-link" href="api/index.html">API 文档</a></p>
+      <h1>LLM 代理</h1>
+      <a class="docs-link" href="api/index.html">API 文档</a>
     </div>
 
     <section class="chat-panel" id="chatPanel" aria-label="LLM 对话">
@@ -326,7 +327,7 @@ body { overflow-x: clip; }
         <span class="toolbar-spacer"></span>
         <button class="plain-button" id="clearChat" type="button">清空对话</button>
       </div>
-      <p class="status" id="status" role="status" aria-live="polite">正在加载模型…</p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
 
       <div class="conversation" id="conversationView" role="log" aria-live="polite" aria-relevant="additions text"></div>
 
@@ -363,6 +364,7 @@ body { overflow-x: clip; }
     const sendEl = $('sendButton');
 
     let models = [];
+    let welcomeInfoEl = null;
     let messages = [];
     let loadingModels = false;
     let sending = false;
@@ -392,9 +394,13 @@ body { overflow-x: clip; }
       const welcome = document.createElement('div');
       welcome.className = 'welcome';
       const title = document.createElement('strong');
-      title.textContent = '有什么可以帮你？';
+      title.textContent = '本站提供的 LLM 代理服务。';
       const hint = document.createElement('span');
-      hint.textContent = '输入问题或想法，开始对话。';
+      hint.className = 'welcome-info';
+      hint.textContent = models.length
+        ? '已加载 ' + models.length + ' 个模型，模型限流时会自动切换。'
+        : '正在加载模型…';
+      welcomeInfoEl = hint;
       welcome.appendChild(title);
       welcome.appendChild(hint);
       viewEl.appendChild(welcome);
@@ -440,7 +446,7 @@ body { overflow-x: clip; }
     async function loadModels() {
       if (loadingModels || sending) return;
       loadingModels = true;
-      setStatus('正在加载模型…');
+      if (welcomeInfoEl) {
       updateControls();
       try {
         const response = await fetch(modelsUrl.href, { cache: 'no-store' });
@@ -470,9 +476,11 @@ body { overflow-x: clip; }
         modelEl.value = models.some(function (model) { return model.id === previous; })
           ? previous
           : models[0].id;
-        setStatus('已加载 ' + models.length + ' 个模型。');
+        if (welcomeInfoEl) welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型限流时会自动切换。';
+        setStatus('');
       } catch (error) {
         models = [];
+        if (welcomeInfoEl) welcomeInfoEl.textContent = '模型加载失败，请刷新模型重试。';
         modelEl.replaceChildren(new Option('无法加载模型', ''));
         setStatus('模型加载失败：' + (error && error.message ? error.message : String(error)), true);
       } finally {
@@ -644,7 +652,10 @@ body { overflow-x: clip; }
       const text = inputEl.value.trim();
       if (!text) return;
 
-      if (viewEl.querySelector('.welcome')) viewEl.textContent = '';
+      if (viewEl.querySelector('.welcome')) {
+        viewEl.textContent = '';
+        welcomeInfoEl = null;
+      }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在连接模型…');
@@ -663,7 +674,7 @@ body { overflow-x: clip; }
         assistant.content.textContent = answer || '模型没有返回文本内容。';
         assistant.meta.textContent = '模型：' + modelLabel(result.model);
         modelEl.value = result.model.id;
-        setStatus('完成 · ' + result.model.id);
+        setStatus('');
       } catch (error) {
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
         assistant.item.classList.add('message-error');
