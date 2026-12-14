@@ -124,19 +124,22 @@ CREATE TABLE IF NOT EXISTS quark_share (
         REPLACE(share_url, 'https://pan.quark.cn/s/', '')
     ) STORED NOT NULL COMMENT '搜索加速 share_url',
     share_title_search VARCHAR(255) GENERATED ALWAYS AS (
-        REGEXP_REPLACE(REPLACE(share_title, 'https://pan.quark.cn/s/', ''), '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+        REGEXP_REPLACE(share_title, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
     ) STORED NULL COMMENT '搜索加速 share_title',
     share_desc_search MEDIUMTEXT GENERATED ALWAYS AS (
-        REGEXP_REPLACE(REPLACE(share_desc, 'https://pan.quark.cn/s/', ''), '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
+        REGEXP_REPLACE(share_desc, '[^a-zA-Z0-9_\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A\\u3040-\\u309F\\u30A0-\\u30FF\\uAC00-\\uD7AF]', '')
     ) STORED NULL COMMENT '搜索加速 share_desc',
     PRIMARY KEY (id),
     UNIQUE KEY uk_quark_share_url (share_url),
-    KEY idx_quark_share_valid_time_url (check_valid, share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_id (check_valid, id),
-    KEY idx_quark_share_valid_size (check_valid, file_size),
+    KEY idx_quark_share_valid_url (check_valid, share_url),
     KEY idx_quark_share_valid_check_time (check_valid, check_time),
-    KEY idx_quark_share_updated_time_id (updated_time DESC, id DESC),
-    FULLTEXT KEY idx_quark_share_search_ngram (share_title_search, share_desc_search, share_url_key) WITH PARSER ngram
+    KEY idx_quark_share_valid_time_url (check_valid, share_time DESC, share_url ASC),
+    KEY idx_quark_share_valid_size (check_valid, file_size),
+    KEY idx_quark_share_valid_url_key (check_valid, share_url_key),
+    KEY idx_quark_share_updated_time_id_asc (updated_time ASC, id ASC),
+    KEY idx_quark_share_updated_time_id_desc (updated_time DESC, id DESC),
+    FULLTEXT KEY idx_quark_share_search_ngram (share_title_search, share_desc_search) WITH PARSER ngram
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='夸克分享链接表';
 SQL;
 
