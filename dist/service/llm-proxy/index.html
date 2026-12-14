@@ -57,7 +57,7 @@
     .welcome-info { display: block; color: #7a828d; font-size: 13px; }
     .message {
       display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
-      width: 100%; max-width: 760px; margin: 0 auto 24px;
+      width: 100%; max-width: 840px; margin: 0 auto 24px;
     }
     .message.user { align-items: flex-end; }
     .message-content {
@@ -598,7 +598,7 @@ body { overflow-x: clip; }
       return fullText;
     }
 
-    async function requestWithFallback(requestMessages, assistantContent) {
+    async function requestWithFallback(requestMessages, assistantContent, assistantMeta) {
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -610,6 +610,9 @@ body { overflow-x: clip; }
       const limited = [];
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
+        const modelText = '模型：' + modelLabel(model);
+        assistantMeta.textContent = modelText;
+        assistantMeta.title = modelText;
         assistantContent.textContent = '正在连接模型…';
         const response = await fetch(completionsUrl.href, {
           method: 'POST',
@@ -667,7 +670,7 @@ body { overflow-x: clip; }
       updateControls();
 
       try {
-        const result = await requestWithFallback(requestMessages, assistant.content);
+        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta);
         const answer = result.answer;
         messages.push({ role: 'assistant', content: answer });
         assistant.content.textContent = answer || '模型没有返回文本内容。';
