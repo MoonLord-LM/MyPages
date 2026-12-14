@@ -47,6 +47,25 @@
     .plain-button:hover:not(:disabled) { color: #1f2328; background: #f3f4f6; }
     .toolbar-actions .docs-link { color: #0969da; text-decoration: none; }
     .toolbar-actions .docs-link:hover:not(:disabled) { color: #2a5298; text-decoration: none; }
+    .pending-queue {
+      display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 840px;
+      margin: 0 auto 8px;
+    }
+    .pending-queue:empty { display: none; }
+    .pending-item {
+      display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 10px;
+      color: #59636e; background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 10px;
+    }
+    .pending-text {
+      flex: 1; min-width: 0; overflow: hidden; color: #59636e; font-size: 13px;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+    .pending-cancel {
+      display: flex; flex: 0 0 auto; align-items: center; justify-content: center;
+      width: 24px; height: 24px; padding: 0; color: #7a828d;
+      background: transparent; border: 0; border-radius: 50%; font-size: 19px; line-height: 1;
+    }
+    .pending-cancel:hover { color: #1f2328; background: #e9edf2; }
     .conversation {
       position: relative; flex: 1 1 auto; height: min(52vh, 560px); min-height: 320px;
       overflow-y: auto; padding: 20px 8px; background: transparent;
@@ -115,7 +134,7 @@
       .model-select { flex: 1; min-width: 120px; }
       .toolbar-actions { margin-left: auto; }
       .plain-button { margin-left: 0; padding: 5px 8px; }
-      .conversation { height: 45vh; min-height: 260px; padding: 12px 2px; }
+    .conversation { height: 45vh; min-height: 260px; padding: 12px 2px; }
       .welcome { padding: 20px 12px; }
       .welcome strong { font-size: 22px; }
       .message { margin-bottom: 20px; }
@@ -333,6 +352,7 @@ body { overflow-x: clip; }
         </div>
       </div>
 
+      <div class="pending-queue" id="pendingQueue" role="list" aria-label="等待发送的消息" aria-live="polite"></div>
       <div class="conversation" id="conversationView" role="log" aria-live="polite" aria-relevant="additions text"></div>
 
       <form class="composer" id="chatForm">
@@ -362,6 +382,7 @@ body { overflow-x: clip; }
     const reloadEl = $('reloadModels');
     const clearEl = $('clearChat');
     const viewEl = $('conversationView');
+    const pendingQueueEl = $('pendingQueue');
     const formEl = $('chatForm');
     const inputEl = $('messageInput');
     const sendEl = $('sendButton');
@@ -371,15 +392,16 @@ body { overflow-x: clip; }
     let modelLoadFailed = false;
     let welcomeInfoEl = null;
     let messages = [];
+    let pendingMessages = [];
     let loadingModels = false;
     let sending = false;
 
     function updateControls() {
-      sendEl.disabled = loadingModels || sending || models.length === 0 || !inputEl.value.trim();
+      sendEl.disabled = loadingModels || models.length === 0 || !inputEl.value.trim();
       modelEl.disabled = loadingModels || sending || models.length === 0;
       reloadEl.disabled = loadingModels || sending;
       clearEl.disabled = sending;
-      inputEl.disabled = sending;
+
       panelEl.setAttribute('aria-busy', sending ? 'true' : 'false');
     }
 
@@ -428,6 +450,44 @@ body { overflow-x: clip; }
       viewEl.appendChild(item);
       scrollToBottom();
       return { item: item, content: content, meta: meta };
+    }
+    function resizeInput() {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 180) + 'px';
+    }
+
+    function renderPendingMessages() {
+      pendingQueueEl.textContent = '';
+      pendingMessages.forEach(function (entry) {
+        const row = document.createElement('div');
+        row.className = 'pending-item';
+        row.setAttribute('role', 'listitem');
+
+        const text = document.createElement('span');
+        text.className = 'pending-text';
+        text.textContent = entry.text;
+
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'pending-cancel';
+        cancel.textContent = '×';
+        cancel.title = '移回输入框';
+        cancel.setAttribute('aria-label', '将等待消息移回输入框');
+        cancel.addEventListener('click', function () {
+          const index = pendingMessages.indexOf(entry);
+          if (index < 0) return;
+          const restored = pendingMessages.splice(index, 1)[0];
+          inputEl.value = restored.text + '\n' + inputEl.value;
+          resizeInput();
+          updateControls();
+          renderPendingMessages();
+          inputEl.focus();
+        });
+
+        row.appendChild(text);
+        row.appendChild(cancel);
+        pendingQueueEl.appendChild(row);
+      });
     }
     async function responseError(response) {
       let body = '';
@@ -648,12 +708,7 @@ body { overflow-x: clip; }
       throw new Error('没有可用模型');
     }
 
-    async function submitMessage(event) {
-      event.preventDefault();
-      if (sending || loadingModels || !models.length) return;
-      const text = inputEl.value.trim();
-      if (!text) return;
-
+    async function sendMessage(text) {
       if (viewEl.querySelector('.welcome')) {
         viewEl.textContent = '';
         welcomeInfoEl = null;
@@ -663,11 +718,6 @@ body { overflow-x: clip; }
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在连接模型…');
       const requestMessages = messages.slice();
-
-      inputEl.value = '';
-      inputEl.style.height = '';
-      sending = true;
-      updateControls();
 
       try {
         const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta);
@@ -682,24 +732,56 @@ body { overflow-x: clip; }
         assistant.item.classList.add('message-error');
         assistant.content.textContent = '请求失败：' + (error && error.message ? error.message : String(error));
       } finally {
-        sending = false;
-        updateControls();
         scrollToBottom();
       }
     }
 
+    async function processMessageQueue(firstText) {
+      let currentText = firstText;
+      sending = true;
+      updateControls();
+      try {
+        while (currentText) {
+          await sendMessage(currentText);
+          const next = pendingMessages.shift();
+          renderPendingMessages();
+          currentText = next ? next.text : '';
+        }
+      } finally {
+        sending = false;
+        updateControls();
+        inputEl.focus();
+      }
+    }
+
+    function submitMessage(event) {
+      event.preventDefault();
+      if (loadingModels || !models.length) return;
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      inputEl.value = '';
+      inputEl.style.height = '';
+      inputEl.focus();
+
+      if (sending) {
+        pendingMessages.push({ text: text });
+        renderPendingMessages();
+        updateControls();
+        return;
+      }
+      processMessageQueue(text);
+    }
     reloadEl.addEventListener('click', loadModels);
     clearEl.addEventListener('click', function () {
       if (sending) return;
       messages = [];
       renderWelcome();
     });
-    inputEl.addEventListener('input', function () {
-      inputEl.style.height = 'auto';
-      inputEl.style.height = Math.min(inputEl.scrollHeight, 180) + 'px';
+        inputEl.addEventListener('input', function () {
+      resizeInput();
       updateControls();
-    });
-    inputEl.addEventListener('keydown', function (event) {
+    });    inputEl.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         formEl.requestSubmit();
