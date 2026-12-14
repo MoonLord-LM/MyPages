@@ -18,8 +18,8 @@
     }
     
     
-    .docs-link { color: #0969da; white-space: nowrap; text-decoration: none; }
-    .docs-link:hover { color: #2a5298; text-decoration: underline; }
+    .docs-link { display: inline-flex; align-items: center; justify-content: center; color: #0969da; white-space: nowrap; text-decoration: none; }
+    .docs-link:hover { color: #2a5298; text-decoration: none; }
 
     .chat-panel {
       display: flex; flex-direction: column;
@@ -45,6 +45,8 @@
       border: 1px solid #e1e5ea; border-radius: 16px;
     }
     .plain-button:hover:not(:disabled) { color: #1f2328; background: #f3f4f6; }
+    .toolbar-actions .docs-link { color: #0969da; text-decoration: none; }
+    .toolbar-actions .docs-link:hover:not(:disabled) { color: #2a5298; text-decoration: none; }
     .conversation {
       position: relative; flex: 1 1 auto; height: min(52vh, 560px); min-height: 320px;
       overflow-y: auto; padding: 20px 8px; background: transparent;
@@ -127,7 +129,6 @@
   <main class="wrap">
     <div class="page-heading">
       <h1>LLM 代理</h1>
-      <a class="docs-link" href="api/index.html">API 文档</a>
     </div>
 
     <section class="chat-panel" id="chatPanel" aria-label="LLM 代理服务">
@@ -139,6 +140,7 @@
         <div class="toolbar-actions">
           <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
           <button class="plain-button" id="clearChat" type="button">清空对话</button>
+          <a class="plain-button docs-link" href="api/index.html">API 文档</a>
         </div>
       </div>
 
