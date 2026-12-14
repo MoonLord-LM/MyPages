@@ -18,6 +18,7 @@
     }
     
     
+    .docs-link { color: #0969da; white-space: nowrap; text-decoration: none; }
     .docs-link:hover { color: #2a5298; text-decoration: underline; }
 
     .chat-panel {
@@ -447,6 +448,11 @@ body { overflow-x: clip; }
       if (loadingModels || sending) return;
       loadingModels = true;
       if (welcomeInfoEl) {
+        welcomeInfoEl.textContent = '正在加载模型…';
+        setStatus('');
+      } else {
+        setStatus('正在加载模型…');
+      }
       updateControls();
       try {
         const response = await fetch(modelsUrl.href, { cache: 'no-store' });
@@ -476,7 +482,9 @@ body { overflow-x: clip; }
         modelEl.value = models.some(function (model) { return model.id === previous; })
           ? previous
           : models[0].id;
-        if (welcomeInfoEl) welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型限流时会自动切换。';
+        if (welcomeInfoEl) {
+          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型限流时会自动切换。';
+        }
         setStatus('');
       } catch (error) {
         models = [];
@@ -488,7 +496,6 @@ body { overflow-x: clip; }
         updateControls();
       }
     }
-
     function contentText(value) {
       if (typeof value === 'string') return value;
       if (Array.isArray(value)) {
