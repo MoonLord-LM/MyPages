@@ -99,18 +99,19 @@
     .message-meta:empty, .message.user .message-meta { display: none; }
 
     .reasoning-message { margin-bottom: 12px; }
-    .reasoning-details { width: fit-content; max-width: 100%; }
-    .reasoning-toggle {
-      display: inline-block; padding: 4px 10px; color: #7a828d; font-size: 12px;
+    .reasoning-details {
+      width: fit-content; max-width: 100%;
       background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 12px;
+    }
+    .reasoning-toggle {
+      display: block; padding: 4px 10px; color: #7a828d; font-size: 12px;
       cursor: pointer; list-style: none; text-decoration: none; user-select: none;
     }
     .reasoning-toggle::-webkit-details-marker { display: none; }
     .reasoning-toggle::before { content: '▾ '; }
     .reasoning-details:not([open]) .reasoning-toggle::before { content: '▸ '; }
     .reasoning-content {
-      max-width: 100%; margin-top: 6px; padding: 10px 14px; color: #7a828d; font-size: 13px;
-      background: #f7f8fa; border: 1px solid #eef0f3; border-radius: 12px;
+      max-width: 100%; padding: 0 10px 10px; color: #7a828d; font-size: 13px;
       white-space: pre-wrap; overflow-wrap: anywhere;
     }
 
@@ -438,10 +439,17 @@
       return { item: item, details: details, content: content };
     }
 
-    function addErrorBubble(text) {
+    function addErrorBubble(text, metaText) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
       item.setAttribute('aria-label', '错误信息');
+      if (metaText) {
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        meta.textContent = metaText;
+        meta.title = metaText;
+        item.appendChild(meta);
+      }
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text;
@@ -760,9 +768,7 @@
           reasoning.details.open = false;
         } else {
           assistant.item.hidden = true;
-          addErrorBubble(result.finishReason === 'length'
-            ? '<模型未生成正文（length）>'
-            : '<模型没有返回文本内容>');
+          addErrorBubble('<模型未生成正文>', assistant.meta.textContent);
         }
         assistant.meta.textContent = '模型：' + modelLabel(result.model);
         assistant.meta.title = assistant.meta.textContent;
@@ -774,7 +780,7 @@
         if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
           assistant.item.hidden = true;
         }
-        addErrorBubble(error && error.message ? error.message : '<请求失败>');
+        addErrorBubble(error && error.message ? error.message : '<请求失败>', assistant.meta.textContent);
       } finally {
         if (activeController === controller) activeController = null;
         scrollToBottom();
