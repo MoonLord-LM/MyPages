@@ -49,7 +49,7 @@
     .toolbar-actions .docs-link:hover:not(:disabled) { color: #2a5298; text-decoration: none; }
     .pending-queue {
       display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 840px;
-      flex: 0 0 auto; margin: 8px auto 0;
+      flex: 0 0 auto; margin: 0;
     }
     .pending-queue:empty { display: none; }
     .pending-item {
@@ -68,7 +68,7 @@
     .pending-cancel:hover { color: #1f2328; background: #e9edf2; }
     .conversation {
       position: relative; flex: 1 1 auto; min-height: 0;
-      overflow-y: auto; padding: 20px 8px; background: transparent;
+      overflow-y: auto; padding: 20px 8px; margin-bottom: 8px; background: transparent;
     }
     .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; color: #8c959f; text-align: center; user-select: text; }
     .welcome strong { display: block; margin-bottom: 7px; color: #30343b; font-size: 26px; font-weight: 600; }
