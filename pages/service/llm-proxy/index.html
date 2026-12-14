@@ -23,13 +23,13 @@
 
     .chat-panel {
       display: flex; flex-direction: column;
-      min-height: calc(100vh - var(--nav-h, 54px) - 160px);
+      height: calc(100vh - var(--nav-h, 54px) - 160px);
       padding: 16px 18px 12px; background: #fff;
       border: 1px solid #e6e9ef; border-radius: 20px;
       box-shadow: 0 6px 20px rgba(31, 35, 40, .035);
     }
     .chat-toolbar {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 0 0 auto;
       padding: 4px 0 10px;
     }
     .model-label { color: #59636e; font-size: 13px; font-weight: 600; }
@@ -49,7 +49,7 @@
     .toolbar-actions .docs-link:hover:not(:disabled) { color: #2a5298; text-decoration: none; }
     .pending-queue {
       display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 840px;
-      margin: 0 auto 8px;
+      flex: 0 0 auto; margin: 0 auto 8px;
     }
     .pending-queue:empty { display: none; }
     .pending-item {
@@ -67,7 +67,7 @@
     }
     .pending-cancel:hover { color: #1f2328; background: #e9edf2; }
     .conversation {
-      position: relative; flex: 1 1 auto; height: min(52vh, 560px); min-height: 320px;
+      position: relative; flex: 1 1 auto; min-height: 0;
       overflow-y: auto; padding: 20px 8px; background: transparent;
     }
     .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; color: #8c959f; text-align: center; user-select: text; }
@@ -98,7 +98,7 @@
     .message-meta:empty, .message.user .message-meta { display: none; }
 
     .composer {
-      position: relative; margin: 0 0 8px; padding: 0;
+      position: relative; flex: 0 0 auto; margin: 0 0 8px; padding: 0;
       background: #fff; border: 1px solid #e1e5ea; border-radius: 22px;
       box-shadow: 0 8px 28px rgba(31, 35, 40, .08);
     }
@@ -129,12 +129,12 @@
     @media (max-width: 600px) {
       .page-heading { margin-bottom: 16px; }
 
-      .chat-panel { min-height: calc(100vh - var(--nav-h, 54px) - 145px); padding: 12px; border-radius: 16px; }
+      .chat-panel { height: calc(100vh - var(--nav-h, 54px) - 145px); padding: 12px; border-radius: 16px; }
       .chat-toolbar { gap: 8px; padding: 2px 0 8px; }
       .model-select { flex: 1; min-width: 120px; }
       .toolbar-actions { margin-left: auto; }
       .plain-button { margin-left: 0; padding: 5px 8px; }
-    .conversation { height: 45vh; min-height: 260px; padding: 12px 2px; }
+    .conversation { padding: 12px 2px; }
       .welcome { padding: 20px 12px; }
       .welcome strong { font-size: 22px; }
       .message { margin-bottom: 20px; }
@@ -209,13 +209,13 @@
     let pendingMessages = [];
     let loadingModels = false;
     let sending = false;
+    let activeController = null;
+    let sessionId = 0;
 
     function updateControls() {
       sendEl.disabled = loadingModels || models.length === 0 || !inputEl.value.trim();
       modelEl.disabled = loadingModels || sending || models.length === 0;
       reloadEl.disabled = loadingModels || sending;
-      copyEl.disabled = conversationRecords.length === 0;
-      clearEl.disabled = sending;
 
       panelEl.setAttribute('aria-busy', sending ? 'true' : 'false');
     }
@@ -474,7 +474,7 @@
       return fullText;
     }
 
-    async function requestWithFallback(requestMessages, assistantContent, assistantMeta) {
+    async function requestWithFallback(requestMessages, assistantContent, assistantMeta, signal) {
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -497,7 +497,8 @@
             model: model.id,
             messages: requestMessages,
             stream: true
-          })
+          }),
+          signal: signal
         });
 
         if (response.status === 429) {
@@ -535,8 +536,10 @@
       const assistant = addMessage('assistant', '正在连接模型…');
       const requestMessages = messages.slice();
 
+      const controller = new AbortController();
+      activeController = controller;
       try {
-        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta);
+        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta, controller.signal);
         const answer = result.answer;
         messages.push({ role: 'assistant', content: answer });
         conversationRecords.push({
@@ -549,29 +552,35 @@
         assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
       } catch (error) {
+        if (error && error.name === 'AbortError') return;
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
         assistant.item.classList.add('message-error');
         assistant.content.textContent = '请求失败：' + (error && error.message ? error.message : String(error));
       } finally {
+        if (activeController === controller) activeController = null;
         scrollToBottom();
       }
     }
 
     async function processMessageQueue(firstText) {
+      const currentSession = sessionId;
       let currentText = firstText;
       sending = true;
       updateControls();
       try {
-        while (currentText) {
+        while (currentText && currentSession === sessionId) {
           await sendMessage(currentText);
+          if (currentSession !== sessionId) break;
           const next = pendingMessages.shift();
           renderPendingMessages();
           currentText = next ? next.text : '';
         }
       } finally {
-        sending = false;
-        updateControls();
-        inputEl.focus();
+        if (currentSession === sessionId) {
+          sending = false;
+          updateControls();
+          inputEl.focus();
+        }
       }
     }
 
@@ -596,7 +605,6 @@
     reloadEl.addEventListener('click', loadModels);
 
     async function copyConversation() {
-      if (!conversationRecords.length) return;
       const text = JSON.stringify(conversationRecords, null, 2);
       let copied = false;
       try {
@@ -621,11 +629,19 @@
     copyEl.addEventListener('click', copyConversation);
 
     clearEl.addEventListener('click', function () {
-      if (sending) return;
+      sessionId++;
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
       messages = [];
       conversationRecords = [];
+      pendingMessages = [];
+      sending = false;
+      renderPendingMessages();
       renderWelcome();
       updateControls();
+      inputEl.focus();
     });
         inputEl.addEventListener('input', function () {
       resizeInput();
