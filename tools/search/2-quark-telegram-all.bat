@@ -108,7 +108,7 @@ if ($urls.Count -eq 0) {
     exit 0
 }
 
-$maxBodyBytes = 256 * 1024
+$maxBodyBytes = 64 * 1024
 $bodyChunks = [System.Collections.Generic.List[string]]::new()
 $chunkLines = [System.Collections.Generic.List[string]]::new()
 $chunkBytes = 0
@@ -159,7 +159,7 @@ foreach ($bodyChunk in $bodyChunks) {
     $inserted += $response.inserted
     $skipped += $response.skipped
     $completedBytes += [System.Text.Encoding]::UTF8.GetByteCount($bodyChunk)
-    Write-Host ('上传进度 [' + $completedBytes + '/' + $totalBytes + ']')
+    Write-Host ('上传进度 [' + $completedBytes + '/' + $totalBytes + '] - ' + ('{0:F2}' -f ($completedBytes * 100 / $totalBytes)) + '%')
 }
 Write-Host ''
 
