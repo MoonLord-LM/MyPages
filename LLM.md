@@ -93,3 +93,20 @@
 
 优先使用 `: ` 来替代 `：` 的写法  
 优先使用 `, ` 来替代 `，` 的写法  
+
+## MySQL 建表语句
+
+避免使用 TINYINT、INT 类型，推荐统一用 BIGINT 来存储整数  
+避免使用 TIMESTAMP 类型，推荐用 BIGINT、DATETIME 来存储时间  
+
+代码示例：  
+
+```sql
+CREATE TABLE `table_name` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `data_time` BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '数据时间, 毫秒时间戳',
+    `created_time` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '记录创建时间',
+    `updated_time` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) COMMENT '记录更新时间',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
