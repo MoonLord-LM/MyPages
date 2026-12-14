@@ -61,8 +61,8 @@
     }
     .message.user { align-items: flex-end; }
     .message-content {
-      max-width: min(100%, 760px); padding: 11px 15px; color: #1f2328;
-      background: transparent; border: 0; border-radius: 0;
+      width: fit-content; max-width: 100%; padding: 11px 15px; color: #1f2328;
+      background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 16px;
       white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .message.user .message-content {
@@ -72,9 +72,9 @@
       color: #b3261e; background: #fff5f4; border: 1px solid #f1c5c1; border-radius: 12px;
     }
     .message-meta {
-      max-width: 100%; margin-bottom: 1px; padding: 4px 10px;
-      color: #737b86; background: #f7f8fa; border: 1px solid #e8ebf0;
-      border-radius: 12px; font-size: 12px; overflow-wrap: anywhere;
+      display: block; max-width: 100%; margin-bottom: 1px; padding: 0;
+      color: #8c959f; font-size: 12px; line-height: 1.4;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .message-meta:empty, .message.user .message-meta { display: none; }
 
@@ -672,6 +672,7 @@ body { overflow-x: clip; }
         messages.push({ role: 'assistant', content: answer });
         assistant.content.textContent = answer || '模型没有返回文本内容。';
         assistant.meta.textContent = '模型：' + modelLabel(result.model);
+        assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
       } catch (error) {
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
