@@ -134,6 +134,23 @@
     .message-content.rendered tr:nth-child(2n) { background: #f6f8fa; }
     .message-content.rendered img { max-width: 100%; }
     .message-content.rendered hr { border: 0; border-top: 1px solid #d8dee4; margin: 16px 0; }
+    .code-block { position: relative; margin: 0 0 12px; }
+    .code-block > pre { margin: 0; }
+    .copy-code-btn {
+      position: absolute; top: 8px; right: 8px; z-index: 1;
+      padding: 4px 8px; font-size: 12px; line-height: 18px;
+      color: #59636e; background: #fff; border: 1px solid #d1d9e0; border-radius: 6px;
+      cursor: pointer; opacity: 0; pointer-events: none;
+      transition: opacity .15s, color .15s, border-color .15s;
+    }
+    .code-block:hover .copy-code-btn,
+    .copy-code-btn:focus-visible,
+    .copy-code-btn.copied,
+    .copy-code-btn.failed { opacity: 1; pointer-events: auto; }
+    @media (hover: none) { .copy-code-btn { opacity: 1; pointer-events: auto; } }
+    .copy-code-btn:hover { color: #0969da; border-color: #0969da; }
+    .copy-code-btn.copied { color: #1a7f37; border-color: #1a7f37; }
+    .copy-code-btn.failed { color: #b3261e; border-color: #b3261e; }
 
     .composer {
       position: relative; flex: 0 0 auto; margin: 0 0 8px; padding: 0;
@@ -233,6 +250,60 @@
       ? window.markdownit({ html: true, linkify: true, breaks: true })
       : null;
 
+    function legacyCopy(text) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.left = '-9999px';
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (error) {}
+      area.remove();
+      return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+      }
+      return legacyCopy(text);
+    }
+
+    function attachCodeCopy(pre) {
+      if (pre.dataset.copyCodeReady) return;
+      const target = pre.querySelector('code') || pre;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'code-block';
+      pre.parentNode.insertBefore(wrapper, pre);
+      wrapper.appendChild(pre);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'copy-code-btn';
+      button.textContent = '复制';
+      button.title = '复制代码到剪贴板';
+      button.setAttribute('aria-label', '复制代码到剪贴板');
+      let timer;
+      button.addEventListener('click', function () {
+        copyText(target.textContent).then(function () {
+          button.textContent = '已复制';
+          button.className = 'copy-code-btn copied';
+        }, function () {
+          button.textContent = '复制失败';
+          button.className = 'copy-code-btn failed';
+        }).then(function () {
+          clearTimeout(timer);
+          timer = window.setTimeout(function () {
+            button.textContent = '复制';
+            button.className = 'copy-code-btn';
+          }, 1600);
+        });
+      });
+      wrapper.appendChild(button);
+      pre.dataset.copyCodeReady = '1';
+    }
+
     function renderMarkdown(element, text) {
       if (!markdownEngine) {
         element.textContent = text;
@@ -245,6 +316,9 @@
           window.hljs.highlightElement(block);
         });
       }
+      element.querySelectorAll('pre').forEach(function (block) {
+        attachCodeCopy(block);
+      });
     }
 
     const panelEl = $('chatPanel');
