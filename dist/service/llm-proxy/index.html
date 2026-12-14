@@ -347,6 +347,7 @@ body { overflow-x: clip; }
         </select>
         <div class="toolbar-actions">
           <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
+          <button class="plain-button" id="copyChat" type="button">复制对话</button>
           <button class="plain-button" id="clearChat" type="button">清空对话</button>
           <a class="plain-button docs-link" href="api/index.html">API 文档</a>
         </div>
@@ -380,6 +381,7 @@ body { overflow-x: clip; }
     const panelEl = $('chatPanel');
     const modelEl = $('modelSelect');
     const reloadEl = $('reloadModels');
+    const copyEl = $('copyChat');
     const clearEl = $('clearChat');
     const viewEl = $('conversationView');
     const pendingQueueEl = $('pendingQueue');
@@ -392,6 +394,7 @@ body { overflow-x: clip; }
     let modelLoadFailed = false;
     let welcomeInfoEl = null;
     let messages = [];
+    let conversationRecords = [];
     let pendingMessages = [];
     let loadingModels = false;
     let sending = false;
@@ -400,6 +403,7 @@ body { overflow-x: clip; }
       sendEl.disabled = loadingModels || models.length === 0 || !inputEl.value.trim();
       modelEl.disabled = loadingModels || sending || models.length === 0;
       reloadEl.disabled = loadingModels || sending;
+      copyEl.disabled = conversationRecords.length === 0;
       clearEl.disabled = sending;
 
       panelEl.setAttribute('aria-busy', sending ? 'true' : 'false');
@@ -723,6 +727,11 @@ body { overflow-x: clip; }
         const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta);
         const answer = result.answer;
         messages.push({ role: 'assistant', content: answer });
+        conversationRecords.push({
+          '用户输入': text,
+          '模型名称': modelLabel(result.model),
+          '模型回复': answer
+        });
         assistant.content.textContent = answer || '模型没有返回文本内容。';
         assistant.meta.textContent = '模型：' + modelLabel(result.model);
         assistant.meta.title = assistant.meta.textContent;
@@ -773,10 +782,38 @@ body { overflow-x: clip; }
       processMessageQueue(text);
     }
     reloadEl.addEventListener('click', loadModels);
+
+    async function copyConversation() {
+      if (!conversationRecords.length) return;
+      const text = JSON.stringify(conversationRecords, null, 2);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch (error) {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { copied = document.execCommand('copy'); } catch (e) {}
+        area.remove();
+      }
+      if (copied) {
+        copyEl.textContent = '已复制';
+        window.setTimeout(function () { copyEl.textContent = '复制对话'; }, 1500);
+      }
+    }
+    copyEl.addEventListener('click', copyConversation);
+
     clearEl.addEventListener('click', function () {
       if (sending) return;
       messages = [];
+      conversationRecords = [];
       renderWelcome();
+      updateControls();
     });
         inputEl.addEventListener('input', function () {
       resizeInput();
