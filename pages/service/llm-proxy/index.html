@@ -489,7 +489,7 @@
         const modelText = '模型：' + modelLabel(model);
         assistantMeta.textContent = modelText;
         assistantMeta.title = modelText;
-        assistantContent.textContent = '正在连接模型…';
+        assistantContent.textContent = '正在思考中…';
         const response = await fetch(completionsUrl.href, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
@@ -533,7 +533,7 @@
       }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
-      const assistant = addMessage('assistant', '正在连接模型…');
+      const assistant = addMessage('assistant', '正在思考中…');
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
