@@ -389,6 +389,8 @@ body { overflow-x: clip; }
     const inputEl = $('messageInput');
     const sendEl = $('sendButton');
 
+    copyEl.style.minWidth = copyEl.offsetWidth + 'px';
+
     let models = [];
     let welcomeTitleEl = null;
     let modelLoadFailed = false;
