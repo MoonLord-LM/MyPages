@@ -470,6 +470,7 @@ body { overflow-x: clip; }
         const text = document.createElement('span');
         text.className = 'pending-text';
         text.textContent = entry.text;
+        text.title = entry.text;
 
         const cancel = document.createElement('button');
         cancel.type = 'button';
