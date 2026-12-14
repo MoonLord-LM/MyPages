@@ -14,7 +14,7 @@
 
     .page-heading {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      margin-bottom: 10px;
+      margin-bottom: 16px;
     }
     
     
@@ -34,12 +34,12 @@
     }
     .model-label { color: #59636e; font-size: 13px; font-weight: 600; }
     .model-select {
-      min-width: 180px; max-width: min(460px, 100%); padding: 7px 12px;
+      flex: 1; min-width: 0; padding: 7px 12px;
       color: #1f2328; background: #fff; border: 1px solid #e1e5ea; border-radius: 18px;
       outline: none;
     }
     .model-select:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
-    .toolbar-spacer { flex: 1; }
+    .toolbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; }
     .plain-button {
       padding: 6px 10px; color: #68717d; background: transparent;
       border: 1px solid #e1e5ea; border-radius: 16px;
@@ -102,13 +102,13 @@
     }
 
     @media (max-width: 600px) {
-      .page-heading { margin-bottom: 8px; }
+      .page-heading { margin-bottom: 16px; }
 
       .chat-panel { min-height: calc(100vh - var(--nav-h, 54px) - 145px); padding: 12px; border-radius: 16px; }
       .chat-toolbar { gap: 8px; padding: 2px 0 8px; }
-      .model-select { flex: 1; min-width: 0; }
-      .toolbar-spacer { display: none; }
-      .plain-button { margin-left: auto; padding: 5px 8px; }
+      .model-select { flex: 1; min-width: 120px; }
+      .toolbar-actions { margin-left: auto; }
+      .plain-button { margin-left: 0; padding: 5px 8px; }
       .conversation { height: 45vh; min-height: 260px; padding: 12px 2px; }
       .welcome { padding: 20px 12px; }
       .welcome strong { font-size: 22px; }
@@ -132,9 +132,10 @@
         <select class="model-select" id="modelSelect" disabled>
           <option value="">正在加载…</option>
         </select>
-        <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
-        <span class="toolbar-spacer"></span>
-        <button class="plain-button" id="clearChat" type="button">清空对话</button>
+        <div class="toolbar-actions">
+          <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
+          <button class="plain-button" id="clearChat" type="button">清空对话</button>
+        </div>
       </div>
 
       <div class="conversation" id="conversationView" role="log" aria-live="polite" aria-relevant="additions text"></div>
