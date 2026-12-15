@@ -607,14 +607,12 @@ body { overflow-x: clip; }
       return { item: item, content: content, meta: meta };
     }
 
-    function addReasoningBubble() {
-      const item = document.createElement('article');
-      item.className = 'message assistant reasoning-message';
-      item.setAttribute('aria-label', '模型推理过程');
-      item.hidden = true;
+    function addReasoningBubble(assistantContent) {
       const details = document.createElement('details');
       details.className = 'reasoning-details';
+      details.setAttribute('aria-label', '模型推理过程');
       details.open = true;
+      details.hidden = true;
       const toggle = document.createElement('summary');
       toggle.className = 'reasoning-toggle';
       toggle.textContent = '推理过程';
@@ -622,10 +620,9 @@ body { overflow-x: clip; }
       content.className = 'reasoning-content';
       details.appendChild(toggle);
       details.appendChild(content);
-      item.appendChild(details);
-      viewEl.appendChild(item);
+      assistantContent.parentNode.insertBefore(details, assistantContent);
       scrollToBottom();
-      return { item: item, details: details, content: content };
+      return { item: details, details: details, content: content };
     }
 
     function addErrorBubble(text, metaText) {
@@ -937,8 +934,8 @@ body { overflow-x: clip; }
       }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
-      const reasoning = addReasoningBubble();
       const assistant = addMessage('assistant', '正在思考中…');
+      const reasoning = addReasoningBubble(assistant.content);
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
