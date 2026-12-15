@@ -359,7 +359,7 @@ body { overflow-x: clip; }
   </ul>
 </nav>
 <div class="auto-list-content">
-<p>2026-12-11 19:33:41 +08:00<br>
+<p>2026-12-15 16:50:56 +08:00<br>
 https://github.com/MoonLord-LM/MyBatch</p>
 <hr>
 <h1>MyBatch</h1>
@@ -377,11 +377,6 @@ https://github.com/MoonLord-LM/MyBatch</p>
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/MoonLord-LM/MyBatch/tree/master/gui" target="_blank" rel="noopener">gui</a></td>
-<td><a href="#%E7%AA%97%E4%BD%93%E7%A8%8B%E5%BA%8F">窗体程序</a></td>
-<td>任务批量管理</td>
-</tr>
-<tr>
 <td><a href="https://github.com/MoonLord-LM/MyBatch/tree/master/console/file" target="_blank" rel="noopener">console/file</a></td>
 <td><a href="#%E6%96%87%E4%BB%B6%E5%A4%84%E7%90%86">文件处理</a></td>
 <td>压缩解压、加密解密、打包加壳、文件去重、生成文件列表等</td>
@@ -389,7 +384,7 @@ https://github.com/MoonLord-LM/MyBatch</p>
 <tr>
 <td><a href="https://github.com/MoonLord-LM/MyBatch/tree/master/console/git" target="_blank" rel="noopener">console/git</a></td>
 <td><a href="#%E4%BB%A3%E7%A0%81%E7%AE%A1%E7%90%86">代码管理</a></td>
-<td>Git 设置优化、命令行批量操作等</td>
+<td>Git 设置优化、差异导出、文件彻底删除、命令行批量操作等</td>
 </tr>
 <tr>
 <td><a href="https://github.com/MoonLord-LM/MyBatch/tree/master/console/media" target="_blank" rel="noopener">console/media</a></td>
@@ -404,30 +399,16 @@ https://github.com/MoonLord-LM/MyBatch</p>
 <tr>
 <td><a href="https://github.com/MoonLord-LM/MyBatch/tree/master/console/system" target="_blank" rel="noopener">console/system</a></td>
 <td><a href="#%E7%B3%BB%E7%BB%9F%E4%BC%98%E5%8C%96">系统优化</a></td>
-<td>垃圾清理、缓存清理等</td>
+<td>垃圾清理、缓存清理、hosts 编辑等</td>
+</tr>
+<tr>
+<td><a href="https://github.com/MoonLord-LM/MyBatch/tree/master/gui" target="_blank" rel="noopener">gui</a></td>
+<td><a href="#%E7%AA%97%E4%BD%93%E7%A8%8B%E5%BA%8F">窗体程序</a></td>
+<td>任务批量管理</td>
 </tr>
 </tbody>
 </table>
 <h2>[脚本清单]</h2>
-<h3>窗体程序</h3>
-<table>
-<thead>
-<tr>
-<th>脚本 / 文件</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><a href="https://github.com/MoonLord-LM/MyBatch/blob/master/gui/MyBatchTask%20%E4%BB%BB%E5%8A%A1%E7%AE%A1%E7%90%86.ps1" target="_blank" rel="noopener">MyBatchTask 任务管理.ps1</a></td>
-<td>图形化界面的任务批量管理工具</td>
-</tr>
-<tr>
-<td><a href="https://github.com/MoonLord-LM/MyBatch/blob/master/gui/%E7%B2%BE%E7%AE%80%20ps1%20%E4%BB%A3%E7%A0%81.bat" target="_blank" rel="noopener">精简 ps1 代码.bat</a></td>
-<td>精简 ps1 脚本文件，移除多余的注释和空行</td>
-</tr>
-</tbody>
-</table>
 <h3>文件处理</h3>
 <table>
 <thead>
@@ -991,15 +972,34 @@ https://github.com/MoonLord-LM/MyBatch</p>
 </tr>
 </tbody>
 </table>
+<h3>窗体程序</h3>
+<table>
+<thead>
+<tr>
+<th>脚本 / 文件</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/MoonLord-LM/MyBatch/blob/master/gui/MyBatchTask%20%E4%BB%BB%E5%8A%A1%E7%AE%A1%E7%90%86.ps1" target="_blank" rel="noopener">MyBatchTask 任务管理.ps1</a></td>
+<td>图形化界面的任务批量管理工具</td>
+</tr>
+<tr>
+<td><a href="https://github.com/MoonLord-LM/MyBatch/blob/master/gui/%E7%B2%BE%E7%AE%80%20ps1%20%E4%BB%A3%E7%A0%81.bat" target="_blank" rel="noopener">精简 ps1 代码.bat</a></td>
+<td>精简 ps1 脚本文件，移除多余的注释和空行</td>
+</tr>
+</tbody>
+</table>
 <h2>[工程结构]</h2>
 <pre><code>MyBatch/
-├── gui/              # 窗体程序
 ├── console/
 │   ├── file/         # 文件处理
 │   ├── git/          # 代码仓库
 │   ├── media/        # 多媒体工具
 │   ├── server/       # 网络服务
 │   └── system/       # 系统优化
+├── gui/              # 窗体程序
 ├── example/          # 零散示例脚本
 ├── LLM.md            # 提示信息
 ├── README.md         # 工程说明
