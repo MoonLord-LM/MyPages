@@ -4,6 +4,7 @@
 # /var/www/config/local.json
 # 配置文件格式：
 # { "MySQL": { "host", "port", "tls", "username", "password" } }
+# { "Elasticsearch": { "host", "port", "tls", "username", "password" } }
 
 const LOCAL_CONFIG_FILE = '/var/www/config/local.json';
 const QUARK_DB_NAME = 'moonlord_cc';
@@ -58,6 +59,27 @@ function read_database_config() {
         }
     }
     return $database;
+}
+
+function read_elasticsearch_config() {
+    $content = @file_get_contents(LOCAL_CONFIG_FILE);
+    if ($content === false) {
+        error_log('elasticsearch config unavailable');
+        output_error(500, 'elasticsearch config unavailable');
+    }
+    $config = json_decode($content, true);
+    if (!is_array($config) || !isset($config['Elasticsearch']) || !is_array($config['Elasticsearch'])) {
+        error_log('elasticsearch config empty');
+        output_error(500, 'elasticsearch config empty');
+    }
+    $elasticsearch = $config['Elasticsearch'];
+    foreach (['host', 'port', 'username', 'password'] as $field) {
+        if (!isset($elasticsearch[$field]) || !is_string($elasticsearch[$field]) || $elasticsearch[$field] === '') {
+            error_log('elasticsearch config incomplete: ' . $field);
+            output_error(500, 'elasticsearch config incomplete');
+        }
+    }
+    return $elasticsearch;
 }
 
 function open_quark_db() {

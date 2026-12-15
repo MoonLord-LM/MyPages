@@ -2,6 +2,8 @@
 
 require_once __DIR__ . '/common.php';
 
+const ELK_INDEX = 'moonlord_cc_quark_share';
+
 // 区分度较低的 Top 256 字符, 按映射文档数排序
 /*
     SET GLOBAL innodb_ft_aux_table = 'moonlord_cc/quark_share';
@@ -83,6 +85,79 @@ function read_int_param($name, $default, $min, $max) {
         output_error(400, 'invalid integer parameter');
     }
     return $value;
+}
+
+function request_elk_search($queryBody) {
+    if (!function_exists('curl_init')) {
+        output_error(500, 'curl unavailable');
+    }
+    $config = read_elasticsearch_config();
+    $scheme = isset($config['tls']) && $config['tls'] === true ? 'https' : 'http';
+    $url = $scheme . '://' . $config['host'] . ':' . $config['port'] . '/' . ELK_INDEX . '/_search';
+    $curl = curl_init($url);
+    if ($curl === false) {
+        output_error(500, 'curl init error');
+    }
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($queryBody, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_USERPWD => $config['username'] . ':' . $config['password'],
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => false,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $response = curl_exec($curl);
+    $statusCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    curl_close($curl);
+    if ($response === false || $statusCode >= 400) {
+        error_log('elk search failed: ' . $statusCode);
+        output_error(500, 'elk search failed');
+    }
+    $responseData = json_decode($response, true);
+    if (!is_array($responseData)) {
+        output_error(500, 'elk search json error');
+    }
+    return $responseData;
+}
+
+function build_elk_search_body($query, $mode, $limit, $offset) {
+    $filterClauses = [['term' => ['check_valid' => 1]]];
+    if ($query !== '') {
+        if ($mode === 'url') {
+            $filterClauses[] = ['term' => ['share_url' => $query]];
+        } elseif ($mode === 'key') {
+            $filterClauses[] = ['term' => ['share_url' => 'https://pan.quark.cn/s/' . $query]];
+        } else {
+            $gramSize = min(mb_strlen($query, 'UTF-8'), 5);
+            $matchClause = ['query' => $query, 'operator' => 'and'];
+            $filterClauses[] = [
+                'bool' => [
+                    'should' => [
+                        ['match' => ['share_title.char' . $gramSize => $matchClause]],
+                        ['match' => ['share_desc.char' . $gramSize => $matchClause]],
+                    ],
+                    'minimum_should_match' => 1,
+                ],
+            ];
+        }
+    }
+    return [
+        'track_total_hits' => true,
+        'from' => $offset,
+        'size' => $limit,
+        '_source' => true,
+        'query' => ['bool' => ['filter' => $filterClauses]],
+        'sort' => [
+            ['share_time' => ['order' => 'desc', 'missing' => '_last']],
+            ['share_url' => ['order' => 'asc']],
+        ],
+        'aggs' => [
+            'total_size' => ['sum' => ['field' => 'file_size']],
+        ],
+    ];
 }
 
 // 选取区分度最高的单字, 生成 boolean 模式的 MATCH 表达式及预计扫描比例
@@ -174,6 +249,21 @@ function search_quark_links($db, $query, $mode, $limit, $offset, $startTime) {
     output_json(200, ['query' => $query, 'offset' => $offset, 'limit' => $limit, 'total' => $total, 'total_size' => $totalSize, 'cost_time_ms' => $costTimeMs, 'items' => $items]);
 }
 
+function search_quark_links_es($query, $mode, $limit, $offset, $startTime) {
+    $responseData = request_elk_search(build_elk_search_body($query, $mode, $limit, $offset));
+    $total = isset($responseData['hits']['total']['value']) ? (int)$responseData['hits']['total']['value'] : 0;
+    $totalSize = isset($responseData['aggregations']['total_size']['value']) ? (string)(int)$responseData['aggregations']['total_size']['value'] : '0';
+    $items = [];
+    foreach ($responseData['hits']['hits'] ?? [] as $hit) {
+        if (isset($hit['_source']) && is_array($hit['_source'])) {
+            $source = $hit['_source'] + array_fill_keys(QUARK_EXPORT_COLUMNS, null);
+            $items[] = output_quark_row($source);
+        }
+    }
+    $costTimeMs = (int)round((microtime(true) - $startTime) * 1000);
+    output_json(200, ['query' => $query, 'offset' => $offset, 'limit' => $limit, 'total' => $total, 'total_size' => $totalSize, 'cost_time_ms' => $costTimeMs, 'items' => $items]);
+}
+
 try {
     allow_request_method(['GET']);
 
@@ -190,8 +280,8 @@ try {
     } elseif ($isQuarkKey) {
         $mode = 'key';
     } else {
-        $mode = isset($_GET['match_mode']) && is_string($_GET['match_mode']) ? $_GET['match_mode'] : 'ngram';
-        if ($mode !== 'like' && $mode !== 'ngram') {
+        $mode = isset($_GET['match_mode']) && is_string($_GET['match_mode']) ? $_GET['match_mode'] : 'elk';
+        if ($mode !== 'like' && $mode !== 'ngram' && $mode !== 'elk') {
             output_error(400, 'invalid match_mode parameter');
         }
         if ($query !== '' && $mode === 'ngram') {
@@ -207,7 +297,11 @@ try {
 
     $limit = read_int_param('limit', 100, 1, 1000);
     $offset = read_int_param('offset', 0, 0, PHP_INT_MAX);
-    search_quark_links(open_quark_db(), $query, $mode, $limit, $offset, $startTime);
+    if ($mode === 'elk') {
+        search_quark_links_es($query, $mode, $limit, $offset, $startTime);
+    } else {
+        search_quark_links(open_quark_db(), $query, $mode, $limit, $offset, $startTime);
+    }
 } catch (Throwable $exception) {
     error_log('search failed: ' . $exception->getMessage());
     output_error(500, 'search failed');
