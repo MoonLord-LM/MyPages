@@ -39,13 +39,16 @@
       margin-top: 6px; font-size: 13px; line-height: 1.5; color: #59636e;
       white-space: pre-line; word-break: break-word;
     }
+    .result-footer {
+      margin-top: 8px; display: flex; align-items: center; gap: 16px;
+    }
     .result-meta {
-      margin-top: 8px; font-size: 14px; color: #59636e;
-      display: flex; flex-wrap: wrap; gap: 4px 16px;
+      margin-left: auto; font-size: 14px; color: #59636e;
+      display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px;
     }
     .result-meta span { white-space: nowrap; }
     .result-link {
-      margin-top: 8px; font-size: 14px; color: #59636e; word-break: break-all;
+      font-size: 14px; color: #59636e; word-break: break-all;
     }
     .result-url { color: #0969da; }
     .result-url:hover { color: #2a5298; }
@@ -178,7 +181,8 @@
       const link = safeUrl
         ? '<div class="result-link">链接：<a class="result-url" href="' + safeUrl + '" target="_blank" rel="noopener">' + highlight(item.url) + '</a></div>'
         : '<div class="result-link">链接：' + highlight(item.url || '—') + '</div>';
-      return '<div class="result-item">' + titleTag + desc + meta + link + '</div>';
+      return '<div class="result-item">' + titleTag + desc +
+        '<div class="result-footer">' + link + meta + '</div></div>';
     }
 
     function render(reset) {
