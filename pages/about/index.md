@@ -9,5 +9,6 @@
 [站点地图](../sitemap.xml)  
 [站点镜像](../about/mirror.html)  
 [外链清单](../external-url.json)  
+[广告推广清单](../affiliate.html)  
 [GitHub Repo 清单](../github/repos/index.html)  
 [CloudFlare 静态资源清单](https://cloudflare.moonlord.cc/static/list.json)  
