@@ -4,7 +4,7 @@ require_once __DIR__ . '/common.php';
 
 function build_quark_html($items, $total, $checkValidCounts) {
     $downloadLinks = [];
-    foreach (['json' => 'JSON', 'min-json' => 'MIN-JSON', 'csv' => 'CSV', 'sql' => 'SQL'] as $format => $label) {
+    foreach (['json' => 'JSON', 'csv' => 'CSV', 'sql' => 'SQL'] as $format => $label) {
         $downloadLinks[] = '<a href="?download_format=' . $format . '">下载 ' . $label . ' 格式</a>';
     }
     $lines = [
@@ -58,7 +58,7 @@ try {
     $format = 'html';
     if (isset($_GET['download_format'])) {
         $format = is_string($_GET['download_format']) ? strtolower($_GET['download_format']) : '';
-        if (!in_array($format, ['json', 'min-json', 'csv', 'sql'], true)) {
+        if (!in_array($format, ['json', 'csv', 'sql'], true)) {
             output_error(400, 'invalid download_format parameter');
         }
     }
