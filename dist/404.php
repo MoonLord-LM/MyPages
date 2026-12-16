@@ -13,6 +13,7 @@ $redirects = [
 
 # 代理设置
 $proxy_pages = [
+    '/share/page/20261118-papertrails-an-endless-papercraft-world/index.html' => 'https://cloudflare.moonlord.cc/static/page/20261118-papertrails-an-endless-papercraft-world/index.html',
     '/share/page/20261111-petalwake-broom-riding-game/index.html' => 'https://cloudflare.moonlord.cc/static/page/20261111-petalwake-broom-riding-game/index.html',
 ];
 
