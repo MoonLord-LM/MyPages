@@ -2,6 +2,17 @@
 
 转发分享  
 
+## 20261118 Papertrails - An Endless Papercraft World
+
+在无限的立体纸艺世界里漫步（Three.js 框架，73 个文件，21.7 MB）  
+
+访问地址：  
+https://www.moonlord.cc/share/page/20261118-papertrails-an-endless-papercraft-world/index.html  
+
+原始出处：  
+https://x.com/xikhar/status/2122682962647122403  
+https://github.com/xikhar/papertrails  
+
 ## 20261117 Duskward - An Interactive World
 
 奥尼尔圆柱体空间站（单个 html 文件，1.05 MB）  
