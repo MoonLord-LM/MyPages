@@ -11,6 +11,11 @@ $redirects = [
     '/service/network-proxy.html' => '/service/network-proxy/index.html',
 ];
 
+# 代理设置
+$proxy_pages = [
+    '/share/page/20261111-petalwake-broom-riding-game/index.html' => 'https://cloudflare.moonlord.cc/static/page/20261111-petalwake-broom-riding-game/index.html',
+];
+
 $path = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '', PHP_URL_PATH);
 
 if ($path === '/404.php') {
@@ -22,6 +27,22 @@ if ($path === '/404.php') {
 if (isset($redirects[$path])) {
     header('Location: ' . $redirects[$path], true, 301);
     exit;
+}
+
+
+
+# HTML 页面入口代理
+if (isset($proxy_pages[$path])) {
+    $remote_url = $proxy_pages[$path];
+    $remote_html = @file_get_contents($remote_url);
+    if ($remote_html !== false) {
+        $base_href = substr($remote_url, 0, strrpos($remote_url, '/') + 1);
+        $base_tag = '<base href="' . $base_href . '">';
+        $remote_html = preg_replace('/<head\b[^>]*>/i', '$0' . $base_tag, $remote_html, 1);
+        header('Content-Type: text/html; charset=utf-8');
+        echo $remote_html;
+        exit;
+    }
 }
 
 

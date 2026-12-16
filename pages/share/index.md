@@ -29,7 +29,7 @@ https://github.com/tanskeran/starship-deck
 骑扫帚岛屿花海飞行（Three.js 框架，283 个文件，112 MB）  
 
 访问地址：  
-https://cloudflare.moonlord.cc/static/page/20261111-petalwake-broom-riding-game/index.html  
+https://www.moonlord.cc/share/page/20261111-petalwake-broom-riding-game/index.html  
 
 原始出处：  
 https://x.com/pwnies/status/2119987174884143348  
