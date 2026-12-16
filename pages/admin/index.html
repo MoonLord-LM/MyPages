@@ -178,33 +178,27 @@ body {
 
   document.querySelectorAll('.links a').forEach(function (link) {
     const controller = new AbortController();
+    const started = Date.now();
     let finished = false;
 
-    const yellowTimer = setTimeout(function () {
-      if (!finished) link.style.backgroundColor = YELLOW;
-    }, 5000);
-
-    const redTimer = setTimeout(function () {
+    function settle(color) {
       if (finished) return;
       finished = true;
-      link.style.backgroundColor = RED;
+      clearTimeout(redTimer);
+      link.style.backgroundColor = color;
+    }
+
+    const redTimer = setTimeout(function () {
+      settle(RED);
       controller.abort();
-    }, 10000);
+    }, 15000);
 
     fetch(link.href, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: controller.signal })
       .then(function () {
-        if (finished) return;
-        finished = true;
-        clearTimeout(yellowTimer);
-        clearTimeout(redTimer);
-        link.style.backgroundColor = GREEN;
+        settle(Date.now() - started < 5000 ? GREEN : YELLOW);
       })
       .catch(function () {
-        if (finished) return;
-        finished = true;
-        clearTimeout(yellowTimer);
-        clearTimeout(redTimer);
-        link.style.backgroundColor = RED;
+        settle(RED);
       });
   });
 })();
