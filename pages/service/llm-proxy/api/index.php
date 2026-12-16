@@ -182,10 +182,9 @@ function proxy_request($config) {
                 if ($status_code >= 400) {
                     http_response_code($status_code);
                     header('Content-Type: application/json; charset=utf-8');
-                }
-                else {
+                } else {
                     header('Content-Type: text/event-stream; charset=utf-8');
-                    header('Cache-Control: no-cache');
+                    header('Cache-Control: no-store, no-cache, must-revalidate');
                     header('X-Accel-Buffering: no');
                 }
                 $headers_sent = true;
@@ -208,7 +207,7 @@ function proxy_request($config) {
                 output_error($status_code, 'upstream error');
             }
             header('Content-Type: text/event-stream; charset=utf-8');
-            header('Cache-Control: no-cache');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
             header('X-Accel-Buffering: no');
         }
         append_proxy_log($request, $status_code, $stream_chunks);
@@ -228,8 +227,7 @@ function proxy_request($config) {
     if (!is_array($decoded)) {
         append_proxy_log($request, 502, $body);
         output_error(502, 'upstream json unavailable');
-    }
-    else if (isset($decoded['error']) && $status_code < 400) {
+    } elseif (isset($decoded['error']) && $status_code < 400) {
         append_proxy_log($request, 502, $body);
         output_error(502, 'upstream json contains error');
     }
@@ -245,24 +243,19 @@ $path = isset($_SERVER['PATH_INFO']) ? $_SERVER['PATH_INFO'] : '';
 if ($method === 'GET') {
     if ($path === '/v1/log/view') {
         show_proxy_log();
-    }
-    else if ($path === '/v1/log/clear') {
+    } elseif ($path === '/v1/log/clear') {
         clear_proxy_log();
-    }
-    else if (strpos($path, '/v1/models/') === 0) {
+    } elseif (strpos($path, '/v1/models/') === 0) {
         $config = read_model_config();
         get_model_info($config, urldecode(substr($path, strlen('/v1/models/'))));
-    }
-    else {
+    } else {
         $config = read_model_config();
         list_models($config);
     }
-}
-else if ($method === 'POST') {
+} elseif ($method === 'POST') {
     $config = read_model_config();
     proxy_request($config);
-}
-else {
+} else {
     header('Allow: GET, POST');
     output_error(405, 'method not allowed');
 }

@@ -26,14 +26,11 @@ function check_quark_batch($db, $rows) {
             $result['record']['id'] = $row['id'];
             $result['record']['check'] = $result['check'];
             $validRecords[] = $result['record'];
-        }
-        elseif ($result['state'] === 'invalid') {
+        } elseif ($result['state'] === 'invalid') {
             $invalidChecks[$row['id']] = $result;
-        }
-        elseif ($result['state'] !== 'password') {
+        } elseif ($result['state'] !== 'password') {
             $failedChecks[$row['id']] = $result['check'];
-        }
-        else {
+        } else {
             $passwordChecks[$row['id']] = $result['check'];
         }
     }

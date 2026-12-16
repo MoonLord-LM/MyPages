@@ -172,33 +172,19 @@ body {
 </div>
 <script>
 (function () {
-  const GREEN = '#dafbe1';
-  const YELLOW = '#fff8c5';
-  const RED = '#ffebe9';
+  const API = 'https://www.moonlord.cc/admin/api/status.php?url=';
+  const COLORS = { green: '#dafbe1', yellow: '#fff8c5', red: '#ffebe9' };
 
   document.querySelectorAll('.links a').forEach(function (link) {
-    const controller = new AbortController();
-    const started = Date.now();
-    let finished = false;
-
-    function settle(color) {
-      if (finished) return;
-      finished = true;
-      clearTimeout(redTimer);
-      link.style.backgroundColor = color;
-    }
-
-    const redTimer = setTimeout(function () {
-      settle(RED);
-      controller.abort();
-    }, 15000);
-
-    fetch(link.href, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: controller.signal })
-      .then(function () {
-        settle(Date.now() - started < 5000 ? GREEN : YELLOW);
+    fetch(API + encodeURIComponent(link.href), { cache: 'no-store' })
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        if (data.level !== null) {
+          link.style.backgroundColor = COLORS[data.level];
+        }
       })
       .catch(function () {
-        settle(RED);
+        link.style.backgroundColor = COLORS.red;
       });
   });
 })();

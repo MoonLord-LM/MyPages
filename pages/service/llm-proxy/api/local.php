@@ -204,7 +204,7 @@ function output_chat_completion_chunk($chunk, $choices, $usage = null) {
 
 function output_chat_completion_stream($response) {
     header('Content-Type: text/event-stream; charset=utf-8');
-    header('Cache-Control: no-cache');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
     header('X-Accel-Buffering: no');
 
     $chunk = [
@@ -369,31 +369,24 @@ $path = isset($_SERVER['PATH_INFO']) ? $_SERVER['PATH_INFO'] : '';
 if ($method === 'GET') {
     if ($path === '/v1/log/view') {
         show_proxy_log();
-    }
-    else if ($path === '/v1/log/clear') {
+    } elseif ($path === '/v1/log/clear') {
         clear_proxy_log();
-    }
-    else if (strpos($path, '/v1/models/') === 0) {
+    } elseif (strpos($path, '/v1/models/') === 0) {
         get_model_info(urldecode(substr($path, strlen('/v1/models/'))));
-    }
-    else if ($path === '/v1/request/get') {
+    } elseif ($path === '/v1/request/get') {
         $redis = create_redis_client();
         get_request($redis);
-    }
-    else {
+    } else {
         list_models();
     }
-}
-else if ($method === 'POST') {
+} elseif ($method === 'POST') {
     $redis = create_redis_client();
     if ($path === '/v1/request/handle') {
         handle_request($redis);
-    }
-    else {
+    } else {
         proxy_request($redis);
     }
-}
-else {
+} else {
     header('Allow: GET, POST');
     output_error(405, 'method not allowed');
 }
