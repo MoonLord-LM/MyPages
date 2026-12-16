@@ -24,6 +24,17 @@ https://www.moonlord.cc/share/page/20261117-starship-deck-xuanpu-07-bridge.html
 https://www.v2ex.com/t/1257667  
 https://github.com/tanskeran/starship-deck  
 
+## 20261111 Petalwake - Broom Riding Game
+
+骑扫帚岛屿花海飞行（Three.js 框架，169 MB）  
+
+访问地址：  
+https://www.moonlord.cc/share/page/20261111-petalwake-broom-riding-game/index.html  
+
+原始出处：  
+https://x.com/pwnies/status/2119987174884143348  
+https://github.com/jjcm/petalwake  
+
 ## 20261110 Saltline - One Shotted Version
 
 第一人称射击游戏（Three.js 框架，单个 html 文件，1.52 MB）  
