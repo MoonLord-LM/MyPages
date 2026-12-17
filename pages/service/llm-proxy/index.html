@@ -714,15 +714,15 @@
           signal: signal
         });
 
-        if (response.status === 429) {
+        if (response.status === 429 || response.status === 404) {
           await responseError(response);
           if (index + 1 < ordered.length) {
             const next = ordered[index + 1];
-            const note = model.id + ' 返回 429，正在切换到 ' + next.id + '…';
+            const note = model.id + ' 返回 ' + response.status + '，正在切换到 ' + next.id + '…';
             assistantContent.textContent = note;
             continue;
           }
-          throw new Error('<模型返回错误码: 429>');
+          throw new Error('<模型返回错误码: ' + response.status + '>');
         }
 
         if (!response.ok) {
