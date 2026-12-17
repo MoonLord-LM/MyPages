@@ -167,7 +167,10 @@ foreach ($localPath in ($expectedMap.Keys | Sort-Object)) {
         [System.IO.Directory]::CreateDirectory($directory) | Out-Null;
     }
     try {
-        Invoke-WebRequest -Uri $expected.Url -OutFile $localPath -UseBasicParsing -ErrorAction Stop;
+        & curl.exe --fail --location --silent --show-error --output $localPath $expected.Url;
+        if ($LASTEXITCODE -ne 0) {
+            throw ('curl 退出码 ' + $LASTEXITCODE);
+        }
         $downloadedFingerprint = Get-FileFingerprint $localPath;
         if ($downloadedFingerprint -ne $fingerprint) {
             throw ('下载文件指纹不符，期望 ' + $fingerprint + '，实际 ' + $downloadedFingerprint);
