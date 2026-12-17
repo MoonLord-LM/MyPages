@@ -733,7 +733,7 @@
           await responseError(response);
           if (index + 1 < ordered.length) {
             const next = ordered[index + 1];
-            const note = model.id + ' 返回 ' + response.status + '，正在切换到 ' + next.id + '…';
+            const note = model.id + ' 返回 ' + response.status + '，切换 ' + next.id;
             addNoticeBubble(note, assistantContent.parentNode);
             continue;
           }
