@@ -42,7 +42,7 @@ jobs:
         shell: cmd
         run: call tools\cloudflare\cloudflare-list-download.bat <nul
 
-      - name: Refresh Cloudflare list.json
+      - name: Refresh Cloudflare static file list
         shell: cmd
         run: call tools\cloudflare\cloudflare-list-refresh.bat <nul
 
