@@ -56,3 +56,18 @@ https://www.moonlord.cc/share/page/20261110-saltline-one-shotted-version.html
 原始出处：  
 https://x.com/felixrieseberg/status/2119925633564463609  
 https://claude.ai/artifact/BGY1SztrAYcJQHSsnHHGmp  
+
+
+
+# 关注
+
+## Starglade
+
+https://x.com/kevin_t_ngo/status/2132577679430037902  
+https://github.com/kevintngo/starglade-astra  
+https://kevintngo.github.io/starglade-astra/  
+
+## 
+https://x.com/norio/status/2131837319884013804  
+https://github.com/norio/tokyo-platform  
+https://norio.github.io/tokyo-platform/  
