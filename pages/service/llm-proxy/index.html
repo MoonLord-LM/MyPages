@@ -91,6 +91,9 @@
     .message.message-error .message-content {
       color: #b3261e; background: #fff5f4; border: 1px solid #f1c5c1; border-radius: 12px;
     }
+    .message.message-notice .message-content {
+      color: #7a828d; background: #f7f8fa; border: 1px dashed #e1e5ea; border-radius: 12px; font-size: 13px;
+    }
     .message-meta {
       display: block; max-width: 100%; margin-bottom: 1px; padding: 0;
       color: #8c959f; font-size: 12px; line-height: 1.4;
@@ -456,6 +459,18 @@
       return item;
     }
 
+    function addNoticeBubble(text, beforeEl) {
+      const item = document.createElement('article');
+      item.className = 'message assistant message-notice';
+      item.setAttribute('aria-label', '切换提示');
+      const content = document.createElement('div');
+      content.className = 'message-content';
+      content.textContent = text;
+      item.appendChild(content);
+      beforeEl.parentNode.insertBefore(item, beforeEl);
+      scrollToBottom();
+    }
+
     function resizeInput() {
       inputEl.style.height = 'auto';
       inputEl.style.height = Math.min(inputEl.scrollHeight, window.innerHeight * 0.5) + 'px';
@@ -719,7 +734,7 @@
           if (index + 1 < ordered.length) {
             const next = ordered[index + 1];
             const note = model.id + ' 返回 ' + response.status + '，正在切换到 ' + next.id + '…';
-            assistantContent.textContent = note;
+            addNoticeBubble(note, assistantContent.parentNode);
             continue;
           }
           throw new Error('<模型返回错误码: ' + response.status + '>');
