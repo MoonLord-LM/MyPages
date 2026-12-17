@@ -8,9 +8,9 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 
-powershell -NoProfile -Command "Write-Host '扫描指定文件夹下的所有文件，生成 list.json 列表' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '自动重命名缺少指纹或指纹与内容不符的文件' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '自动计算上传到 Cloudflare Pages 后的访问 URL' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '扫描指定文件夹下的所有文件，生成 static-cloudflare.json 列表' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host 'music 目录按 SHA-512 指纹重命名，page 目录不重命名' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '每个文件记录 SHA-512 指纹，并计算访问 URL' -ForegroundColor Green"
 echo.
 
 
@@ -18,7 +18,10 @@ echo.
 REM 静态资源文件文件夹（相对本脚本目录）
 for %%i in ("!script_dir!..\..\dist\static") do set "static_dir=%%~fi"
 
-REM list.json 中 URL 的前缀
+REM 清单输出文件夹（相对本脚本目录）
+for %%i in ("!script_dir!..\..\pages") do set "pages_dir=%%~fi"
+
+REM 清单中 URL 的前缀
 set "cloudflare_url_prefix1=https://cloudflare.moonlord.cc/static/"
 set "cloudflare_url_prefix2=https://moonlord.pages.dev/static/"
 
@@ -37,7 +40,7 @@ powershell -NoProfile -Command ^
     "$code = $lines[$begin..($end - 1)] -join [System.Environment]::NewLine;" ^
     "Invoke-Expression $code"
 if !errorlevel! neq 0 (
-    echo 错误：生成 list.json 失败，请检查上面的报错信息
+    echo 错误：生成 static-cloudflare.json 失败，请检查上面的报错信息
     echo.
     pause
     exit /b 1
@@ -56,8 +59,9 @@ exit /b 0
 [System.Console]::OutputEncoding=[System.Text.Encoding]::UTF8;
 
 $scanDir = (Get-Item -LiteralPath $env:static_dir).FullName;
-$outputFile = [System.IO.Path]::Combine($scanDir, 'list.json');
-$excludeNames = @($env:script_name_ext, 'upload.bat', 'list.json');
+$outputDir = (Get-Item -LiteralPath $env:pages_dir).FullName;
+$outputFile = [System.IO.Path]::Combine($outputDir, 'static-cloudflare.json');
+$excludeNames = @($env:script_name_ext, 'upload.bat', 'list.json', 'static-cloudflare.json');
 $pathPrefix = '/static/';
 $urlPrefixCloudflare = $env:cloudflare_url_prefix1;
 $urlPrefixPages = $env:cloudflare_url_prefix2;
@@ -66,63 +70,70 @@ $fpLen = 128;
 function Get-FileFingerprint($Path) {
     $sha = [System.Security.Cryptography.SHA512]::Create();
     try {
-        $bytes = [System.IO.File]::ReadAllBytes($Path);
-        $hash = $sha.ComputeHash($bytes);
-        return ([System.BitConverter]::ToString($hash).Replace('-', '')).ToLowerInvariant().Substring(0, $fpLen);
+        $stream = [System.IO.File]::OpenRead($Path);
+        try {
+            $hash = $sha.ComputeHash($stream);
+            return ([System.BitConverter]::ToString($hash).Replace('-', '')).ToLowerInvariant().Substring(0, $fpLen);
+        } finally {
+            $stream.Dispose();
+        }
     } finally {
         $sha.Dispose();
     }
 }
 
-# 计算文件相对于扫描根目录（static）的路径
 function Get-RelativePath($FullPath) {
     return $FullPath.Substring($scanDir.Length).TrimStart('\');
 }
 
-# 匹配“基名.<指纹>.扩展名”的格式
 $fpRegex = '^(.*)\.([0-9a-f]{' + $fpLen + '})\.([^.]+)$';
 
 $renamedCount = 0;
 $finalRels = @();
+$fingerprintMap = @{};
 
 foreach ($item in (Get-ChildItem -LiteralPath $scanDir -File -Recurse)) {
     if ($excludeNames -contains $item.Name) { continue; }
 
     $fp = Get-FileFingerprint $item.FullName;
     $name = $item.Name;
-    $hasFp = $false;
-    $expectedName = $null;
-    $fpMatch = [regex]::Match($name, $fpRegex);
+    $rel = Get-RelativePath $item.FullName;
+    $renameDir = $rel.Split('\')[0];
+    $finalRel = $rel;
 
-    if ($fpMatch.Success) {
-        if ($fpMatch.Groups[2].Value -eq $fp) {
-            $hasFp = $true;
-            $expectedName = $name;
+    if ($renameDir -eq 'music') {
+        $fpMatch = [regex]::Match($name, $fpRegex);
+        $hasFp = $false;
+        $expectedName = $null;
+
+        if ($fpMatch.Success) {
+            if ($fpMatch.Groups[2].Value -eq $fp) {
+                $hasFp = $true;
+                $expectedName = $name;
+            } else {
+                $expectedName = $fpMatch.Groups[1].Value + '.' + $fp + '.' + $fpMatch.Groups[3].Value;
+            }
         } else {
-            # 指纹与内容不符，用正确指纹重命名
-            $expectedName = $fpMatch.Groups[1].Value + '.' + $fp + '.' + $fpMatch.Groups[3].Value;
+            $stem = [System.IO.Path]::GetFileNameWithoutExtension($name);
+            $ext  = [System.IO.Path]::GetExtension($name);
+            $expectedName = $stem + '.' + $fp + $ext;
         }
-    } else {
-        # 无指纹，在扩展名前拼接
-        $stem = [System.IO.Path]::GetFileNameWithoutExtension($name);
-        $ext  = [System.IO.Path]::GetExtension($name);
-        $expectedName = $stem + '.' + $fp + $ext;
+
+        if (-not $hasFp) {
+            $targetPath = [System.IO.Path]::Combine($item.DirectoryName, $expectedName);
+            if (Test-Path -LiteralPath $targetPath) {
+                Write-Host ('跳过（目标已存在）: ' + $name + ' -> ' + $expectedName);
+            } else {
+                Move-Item -LiteralPath $item.FullName -Destination $targetPath;
+                $renamedCount++;
+                Write-Host ('重命名: ' + $name + ' -> ' + $expectedName);
+                $finalRel = Get-RelativePath $targetPath;
+            }
+        }
     }
 
-    if ($hasFp) {
-        $finalRels += Get-RelativePath $item.FullName;
-    } else {
-        $targetPath = [System.IO.Path]::Combine($item.DirectoryName, $expectedName);
-        if (Test-Path -LiteralPath $targetPath) {
-            Write-Host ('跳过（目标已存在）: ' + $name + ' -> ' + $expectedName);
-            $finalRels += Get-RelativePath $item.FullName;
-        } else {
-            Move-Item -LiteralPath $item.FullName -Destination $targetPath;
-            $renamedCount++;
-            Write-Host ('重命名: ' + $name + ' -> ' + $expectedName);
-            $finalRels += Get-RelativePath $targetPath;
-        }
-    }
+    $finalRels += $finalRel;
+    $fingerprintMap[$finalRel] = $fp;
 }
 
 [System.Array]::Sort($finalRels, [System.StringComparer]::Ordinal);
@@ -138,7 +149,8 @@ $blocks = foreach ($rel in $finalRels) {
     '        "url":  [' + [System.Environment]::NewLine +
     '            "' + $urlCloudflare + '",' + [System.Environment]::NewLine +
     '            "' + $urlPages + '"' + [System.Environment]::NewLine +
-    '        ]' + [System.Environment]::NewLine +
+    '        ],' + [System.Environment]::NewLine +
+    '        "sha-512": "' + $fingerprintMap[$rel] + '"' + [System.Environment]::NewLine +
     '    }';
 }
 
@@ -147,5 +159,5 @@ $json = '[' + [System.Environment]::NewLine + ($blocks -join (',' + [System.Envi
 
 Write-Host ('已重命名 ' + $renamedCount + ' 个文件');
 Write-Host ''
-Write-Host ('已生成 list.json，共 ' + $finalRels.Count + ' 个文件') -ForegroundColor Green;
+Write-Host ('已生成 ' + $outputFile + '，共 ' + $finalRels.Count + ' 个文件') -ForegroundColor Green;
 -----END POWERSHELL CODE-----

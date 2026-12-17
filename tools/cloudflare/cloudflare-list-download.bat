@@ -8,8 +8,8 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 
-powershell -NoProfile -Command "Write-Host '从 Cloudflare Pages 下载静态资源清单，按清单与哈希值同步本地文件' -ForegroundColor Green"
-powershell -NoProfile -Command "Write-Host '同步到 dist/static：删除多余、补齐缺失、校验已有文件哈希并重新下载不符项' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '下载静态资源清单，按清单与 SHA-512 同步本地文件' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '同步到 dist/static：删除多余、补齐缺失、校验已有文件指纹并重新下载不符项' -ForegroundColor Green"
 echo.
 
 
@@ -18,7 +18,7 @@ REM 静态资源文件文件夹
 for %%i in ("!script_dir!..\..\dist\static") do set "static_dir=%%~fi"
 
 REM 线上静态资源清单地址
-set "list_url=https://cloudflare.moonlord.cc/static/list.json"
+set "list_url=https://www.moonlord.cc/static-cloudflare.json"
 
 
 
@@ -57,7 +57,6 @@ Add-Type -AssemblyName Microsoft.VisualBasic;
 
 $staticDir = [System.IO.Path]::GetFullPath($env:static_dir);
 $listUrl = $env:list_url;
-$listFile = [System.IO.Path]::Combine($staticDir, 'list.json');
 
 if (-not (Test-Path -LiteralPath $staticDir)) {
     [System.IO.Directory]::CreateDirectory($staticDir) | Out-Null;
@@ -71,10 +70,10 @@ function Get-LocalPath($FileField) {
     return [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($staticDir, $relative.Replace('/', '\')));
 }
 
-function Get-NameFingerprint($FileName) {
-    $match = [regex]::Match($FileName, '\.([\da-fA-F]{128})\.[^.\\/]+$');
-    if ($match.Success) {
-        return $match.Groups[1].Value.ToLowerInvariant();
+function Get-EntryFingerprint($Entry) {
+    $value = [string]$Entry.'sha-512';
+    if ($value -match '^[\da-fA-F]{128}$') {
+        return $value.ToLowerInvariant();
     }
     return $null;
 }
@@ -109,16 +108,14 @@ if ($entries.Count -lt 1) {
     Remove-Item -Force -LiteralPath $tempListFile -ErrorAction SilentlyContinue;
     throw '线上清单为空，终止同步';
 }
-[System.IO.File]::Copy($tempListFile, $listFile, $true);
 Remove-Item -Force -LiteralPath $tempListFile;
-Write-Host ('清单已保存: ' + $listFile);
 
 $expectedMap = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase);
 foreach ($entry in $entries) {
     $localPath = Get-LocalPath $entry.file;
-    $fingerprint = Get-NameFingerprint ([System.IO.Path]::GetFileName($localPath));
+    $fingerprint = Get-EntryFingerprint $entry;
     if ([string]::IsNullOrEmpty($fingerprint)) {
-        Write-Host ('警告：清单条目缺少有效指纹，已跳过: ' + $entry.file);
+        Write-Host ('警告：清单条目缺少有效 sha-512，已跳过: ' + $entry.file);
         continue;
     }
     $expectedMap[$localPath] = [pscustomobject]@{
@@ -158,7 +155,7 @@ foreach ($localPath in ($expectedMap.Keys | Sort-Object)) {
             $verifiedCount++;
             continue;
         }
-        Write-Host ('哈希不符，重新下载: ' + $relativePath);
+        Write-Host ('指纹不符，重新下载: ' + $relativePath);
         $redownloadCount++;
     } else {
         Write-Host ('缺失，下载: ' + $relativePath);
@@ -173,7 +170,7 @@ foreach ($localPath in ($expectedMap.Keys | Sort-Object)) {
         Invoke-WebRequest -Uri $expected.Url -OutFile $localPath -UseBasicParsing -ErrorAction Stop;
         $downloadedFingerprint = Get-FileFingerprint $localPath;
         if ($downloadedFingerprint -ne $fingerprint) {
-            throw ('下载文件哈希不符，期望 ' + $fingerprint + '，实际 ' + $downloadedFingerprint);
+            throw ('下载文件指纹不符，期望 ' + $fingerprint + '，实际 ' + $downloadedFingerprint);
         }
     } catch {
         throw ('下载文件失败: ' + $relativePath + ' - ' + $_.Exception.Message);

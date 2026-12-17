@@ -37,11 +37,11 @@
 
 由于 GitHub 仓库大小有限制，因此一些大的静态资源，只在 CloudFlare Pages 上托管部署  
 部署后，使用 https://cloudflare.moonlord.cc/static/* 的链接，访问静态资源文件  
-另外，还需要维护 [list.json](https://cloudflare.moonlord.cc/static/list.json) 静态资源清单文件，记录每个文件的路径和访问 URL  
+另外，还需要维护 [static-cloudflare.json](https://www.moonlord.cc/static-cloudflare.json) 静态资源清单文件  
 
 手动上传网址 https://dash.cloudflare.com/2d295aefa3699c7b878cf0468beaf53e/pages/view/moonlord/deployments/new  
 自动上传脚本 [cloudflare-pages-deploy.bat](./tools/cloudflare/cloudflare-pages-deploy.bat)，将 dist 目录部署到 Cloudflare Pages  
-刷新清单脚本 [cloudflare-list-refresh.bat](./tools/cloudflare/cloudflare-list-refresh.bat)，扫描 dist/static 生成 list.json，并按 SHA-512 指纹自动重命名文件  
+刷新清单脚本 [cloudflare-list-refresh.bat](./tools/cloudflare/cloudflare-list-refresh.bat)，扫描 dist/static 生成静态资源清单文件  
 
 
 
