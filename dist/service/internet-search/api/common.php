@@ -6,6 +6,8 @@
 # { "MySQL": { "host", "port", "tls", "username", "password" } }
 # { "Elasticsearch": { "host", "port", "tls", "username", "password" } }
 
+# 需要安装 7-Zip 用于文件压缩
+
 const LOCAL_CONFIG_FILE = '/var/www/config/local.json';
 const QUARK_DB_NAME = 'moonlord_cc';
 const QUARK_API = 'https://drive-h.quark.cn/1/clouddrive/share/sharepage';
@@ -384,58 +386,44 @@ function query_quark_share_rows($db) {
     return $db->query('SELECT * FROM quark_share ORDER BY id ASC');
 }
 
-function write_gzip_by_7zip($binary, $path, $writer) {
-    $archivePath = $path . '.gz';
-    @unlink($archivePath);
-    $command = escapeshellarg($binary) . ' a -tgzip -mx=9 -mmt=on -mtc=off -mtm=off -mta=off -bso0 -bsp0 -y ' . escapeshellarg($archivePath) . ' -si';
+function write_quark_export_gzip($path, $writer) {
+    $binary = trim((string)@shell_exec('command -v 7z 2>/dev/null'));
+    if ($binary === '') {
+        throw new RuntimeException('7z unavailable');
+    }
+    @unlink($path);
+    $command = escapeshellarg($binary) . ' a -tgzip -mx=9 -mmt=on -mtc=off -mtm=off -mta=off -bso0 -bsp0 -y ' . escapeshellarg($path) . ' -si';
     $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
     $pipes = [];
     $process = proc_open($command, $descriptors, $pipes);
     if (!is_resource($process)) {
-        return false;
+        throw new RuntimeException('7z unavailable');
     }
+    $success = false;
     try {
         $writer($pipes[0]);
         fclose($pipes[0]);
-        $output = stream_get_contents($pipes[1]);
-        $errors = stream_get_contents($pipes[2]);
+        stream_get_contents($pipes[1]);
+        stream_get_contents($pipes[2]);
         fclose($pipes[1]);
         fclose($pipes[2]);
-        $status = proc_close($process);
-        if ($status !== 0 || !is_file($archivePath) || filesize($archivePath) === 0) {
-            @unlink($archivePath);
-            return false;
+    } finally {
+        if (is_resource($pipes[0])) {
+            proc_terminate($process);
         }
-        return @rename($archivePath, $path);
-    } catch (Throwable $exception) {
-        fclose($pipes[0]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_terminate($process);
-        proc_close($process);
-        @unlink($archivePath);
-        throw $exception;
+        foreach ($pipes as $pipe) {
+            if (is_resource($pipe)) {
+                fclose($pipe);
+            }
+        }
+        $success = proc_close($process) === 0 && is_file($path) && filesize($path) > 0;
+        if (!$success) {
+            @unlink($path);
+        }
     }
-}
-
-function write_quark_export_gzip($path, $writer) {
-    $binary = trim((string)@shell_exec('command -v 7z 2>/dev/null'));
-    if ($binary !== '' && write_gzip_by_7zip($binary, $path, $writer)) {
-        return;
+    if (!$success) {
+        throw new RuntimeException('7z compress failed');
     }
-    $handle = gzopen($path, 'wb9');
-    if ($handle === false) {
-        @unlink($path);
-        throw new RuntimeException('gzip unavailable');
-    }
-    try {
-        $writer($handle);
-    } catch (Throwable $exception) {
-        gzclose($handle);
-        @unlink($path);
-        throw $exception;
-    }
-    gzclose($handle);
 }
 
 function write_quark_json_data($handle, $db) {
