@@ -1,0 +1,173 @@
+<?php
+
+header('Access-Control-Allow-Origin: *');
+header('Content-Type: text/html; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
+
+const MEMINFO_PATH = '/proc/meminfo';
+const ZRAM_ROOT = '/sys/block';
+const ZRAM_PREFIX = 'zram';
+
+function read_meminfo() {
+    $result = [];
+    $lines = @file(MEMINFO_PATH, FILE_IGNORE_NEW_LINES);
+    if ($lines === false) {
+        return $result;
+    }
+    foreach ($lines as $line) {
+        if (preg_match('/^([A-Za-z]+):\s+(\d+)\s+kB$/', $line, $matches) === 1) {
+            $result[$matches[1]] = (int)$matches[2] * 1024;
+        }
+    }
+    return $result;
+}
+
+function read_zram_stats() {
+    $fields = ['disksize', 'orig_data_size', 'compr_data_size', 'mem_used_total'];
+    $result = [];
+    foreach ($fields as $field) {
+        $result[$field] = 0;
+    }
+    $devices = @glob(ZRAM_ROOT . '/' . ZRAM_PREFIX . '*');
+    if ($devices === false) {
+        return $result;
+    }
+    foreach ($devices as $device) {
+        if (!is_dir($device)) {
+            continue;
+        }
+        foreach ($fields as $field) {
+            $content = @file_get_contents($device . '/' . $field);
+            if ($content !== false) {
+                $result[$field] += (int)trim($content);
+            }
+        }
+    }
+    return $result;
+}
+
+function format_size($bytes) {
+    $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    $value = (float)$bytes;
+    $index = 0;
+    while ($value >= 1024 && $index < count($units) - 1) {
+        $value /= 1024;
+        $index++;
+    }
+    return number_format($value, 2, '.', '') . ' ' . $units[$index];
+}
+
+function format_percent($part, $total) {
+    if ($total <= 0) {
+        return '0.00%';
+    }
+    return number_format($part / $total * 100, 2, '.', '') . '%';
+}
+
+$meminfo = read_meminfo();
+$zram_stats = read_zram_stats();
+
+$physical_total = isset($meminfo['MemTotal']) ? $meminfo['MemTotal'] : 0;
+if (isset($meminfo['MemAvailable'])) {
+    $mem_available = $meminfo['MemAvailable'];
+} else {
+    $mem_free = isset($meminfo['MemFree']) ? $meminfo['MemFree'] : 0;
+    $buffers = isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0;
+    $cached = isset($meminfo['Cached']) ? $meminfo['Cached'] : 0;
+    $mem_available = $mem_free + $buffers + $cached;
+}
+$physical_used = max(0, $physical_total - $mem_available);
+$swap_total = isset($meminfo['SwapTotal']) ? $meminfo['SwapTotal'] : 0;
+$swap_free = isset($meminfo['SwapFree']) ? $meminfo['SwapFree'] : 0;
+$swap_used = max(0, $swap_total - $swap_free);
+
+$groups = [
+    [
+        'title' => '总量',
+        'rows' => [
+            ['内存总量 (物理 + Swap)', format_size($physical_total + $swap_total)],
+            ['已用总量 (物理 + Swap)', format_size($physical_used + $swap_used)],
+            ['总量使用率', format_percent($physical_used + $swap_used, $physical_total + $swap_total)],
+        ],
+    ],
+    [
+        'title' => '物理内存 - 总览',
+        'rows' => [
+            ['物理内存总量', format_size($physical_total)],
+            ['物理内存已用', format_size($physical_used)],
+            ['物理内存可用', format_size($mem_available)],
+            ['物理内存使用率', format_percent($physical_used, $physical_total)],
+        ],
+    ],
+    [
+        'title' => '物理内存 - 构成',
+        'rows' => [
+            ['空闲 (MemFree)', format_size(isset($meminfo['MemFree']) ? $meminfo['MemFree'] : 0)],
+            ['缓冲 (Buffers)', format_size(isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0)],
+            ['缓存 (Cached)', format_size(isset($meminfo['Cached']) ? $meminfo['Cached'] : 0)],
+            ['匿名页 (AnonPages)', format_size(isset($meminfo['AnonPages']) ? $meminfo['AnonPages'] : 0)],
+            ['共享内存 (Shmem)', format_size(isset($meminfo['Shmem']) ? $meminfo['Shmem'] : 0)],
+            ['Slab 可回收 (SReclaimable)', format_size(isset($meminfo['SReclaimable']) ? $meminfo['SReclaimable'] : 0)],
+            ['Slab 不可回收 (SUnreclaim)', format_size(isset($meminfo['SUnreclaim']) ? $meminfo['SUnreclaim'] : 0)],
+        ],
+    ],
+    [
+        'title' => 'zram',
+        'rows' => [
+            ['zram 总量', format_size($zram_stats['disksize'])],
+            ['压缩原始大小', format_size($zram_stats['orig_data_size'])],
+            ['压缩后大小', format_size($zram_stats['compr_data_size'])],
+            ['zram 实际使用大小', format_size($zram_stats['mem_used_total'])],
+            ['zram 压缩率 (压缩后 / 原始)', format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size'])],
+        ],
+    ],
+    [
+        'title' => 'Swap',
+        'rows' => [
+            ['Swap 文件总量', format_size($swap_total)],
+            ['Swap 实际使用量', format_size($swap_used)],
+            ['Swap 使用率', format_percent($swap_used, $swap_total)],
+        ],
+    ],
+];
+
+?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>内存使用情况</title>
+<style>
+:root { color-scheme: light; }
+body { margin: 0; background: #ffffff; color: #1f2328; font-family: "Microsoft YaHei UI", sans-serif; font-size: 14px; }
+.wrap { box-sizing: content-box; max-width: 900px; margin: 0 auto; padding: 30px 24px 48px; }
+h1 { font-size: 28px; font-weight: 600; margin: 0 0 8px; padding-bottom: .3em; border-bottom: 1px solid #d8dee4; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 12px; border: 1px solid #d1d9e0; text-align: left; }
+th { background: #f6f8fa; font-weight: 600; }
+.group th { background: #ddf4ff; }
+.value { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; text-align: right; }
+.meta { margin-top: 16px; color: #59636e; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>内存使用情况</h1>
+  <table>
+    <thead>
+      <tr><th>指标</th><th>数值</th></tr>
+    </thead>
+    <tbody>
+<?php foreach ($groups as $group) { ?>
+      <tr class="group"><th colspan="2"><?php echo $group['title']; ?></th></tr>
+<?php foreach ($group['rows'] as $row) { ?>
+      <tr><td><?php echo $row[0]; ?></td><td class="value"><?php echo $row[1]; ?></td></tr>
+<?php } ?>
+<?php } ?>
+    </tbody>
+  </table>
+  <p class="meta">数据来源: /proc/meminfo, /sys/block/zram* - 探测时间: <?php echo date('Y-m-d H:i:s'); ?></p>
+</div>
+</body>
+</html>
