@@ -154,7 +154,7 @@ $groups = [
 <?php } ?>
     </tbody>
   </table>
-  <p class="meta">数据来源: /proc/meminfo, /sys/block/zram* - 探测时间: <?php echo date('Y-m-d H:i:s'); ?></p>
+  <p class="meta">探测时间: <?php echo date('Y-m-d H:i:s'); ?></p>
 </div>
 </body>
 </html>
