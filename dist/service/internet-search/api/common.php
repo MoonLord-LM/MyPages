@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS quark_share (
     KEY idx_quark_share_valid_time_url (check_valid, share_time DESC, share_url ASC),
     KEY idx_quark_share_valid_size (check_valid, file_size),
     KEY idx_quark_share_valid_url_key (check_valid, share_url_key),
+    KEY idx_quark_share_author_valid (author, check_valid),
     KEY idx_quark_share_updated_time_id_asc (updated_time ASC, id ASC),
     KEY idx_quark_share_updated_time_id_desc (updated_time DESC, id DESC),
     FULLTEXT KEY idx_quark_share_search_ngram (share_title_search, share_desc_search) WITH PARSER ngram
