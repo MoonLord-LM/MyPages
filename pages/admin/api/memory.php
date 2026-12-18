@@ -23,7 +23,7 @@ function read_meminfo() {
 }
 
 function read_zram_stats() {
-    $result = ['disksize' => 0, 'orig_data_size' => 0, 'compr_data_size' => 0, 'mem_used_total' => 0];
+    $result = ['disksize' => 0, 'orig_data_size' => 0, 'compr_data_size' => 0, 'mem_used_total' => 0, 'comp_algorithm' => ''];
     $zram_path = ZRAM_ROOT . '/' . ZRAM_PREFIX . '0';
     if (!is_dir($zram_path)) {
         return $result;
@@ -31,6 +31,10 @@ function read_zram_stats() {
     $content = @file_get_contents($zram_path . '/disksize');
     if ($content !== false) {
         $result['disksize'] = (int)trim($content);
+    }
+    $content = @file_get_contents($zram_path . '/comp_algorithm');
+    if ($content !== false) {
+        $result['comp_algorithm'] = trim($content);
     }
     $content = @file_get_contents($zram_path . '/mm_stat');
     if ($content !== false) {
@@ -111,7 +115,9 @@ $groups = [
             ['原始大小', format_size($zram_stats['orig_data_size'])],
             ['压缩后大小', format_size($zram_stats['compr_data_size'])],
             ['实际使用大小', format_size($zram_stats['mem_used_total'])],
-            ['压缩率 (压缩后 / 原始)', format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size'])],
+            ['压缩算法', $zram_stats['comp_algorithm'] !== '' ? $zram_stats['comp_algorithm'] : '未知'],
+            ['算法压缩率 (压缩后 / 原始)', format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size'])],
+            ['实际压缩率 (实际使用 / 原始)', format_percent($zram_stats['mem_used_total'], $zram_stats['orig_data_size'])],
         ],
     ],
     [
