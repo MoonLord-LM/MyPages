@@ -359,7 +359,7 @@ body { overflow-x: clip; }
   </ul>
 </nav>
 <div class="auto-list-content">
-<p>2026-12-17 21:26:13 +08:00<br>
+<p>2026-12-19 02:31:57 +08:00<br>
 https://github.com/MoonLord-LM/MyShell</p>
 <hr>
 <h1>MyShell</h1>
@@ -425,6 +425,11 @@ Provides some practical utility functions on Ubuntu / Debian servers, and one-cl
 </tr>
 <tr>
 <td>设置</td>
+<td><code>set_zram_half_memory_lz4</code></td>
+<td>启用内存压缩机制，将一半物理内存用作压缩交换空间，压缩算法为 lz4</td>
+</tr>
+<tr>
+<td>设置</td>
 <td><code>set_memory_swap_to_4GB</code></td>
 <td>设置虚拟内存，保证物理内存 + 虚拟内存总量在 4GB 以上</td>
 </tr>
@@ -437,6 +442,11 @@ Provides some practical utility functions on Ubuntu / Debian servers, and one-cl
 <td>设置</td>
 <td><code>set_memory_swap_prefer_process</code></td>
 <td>设置虚拟内存的使用倾向，优先保留进程内存，而不是磁盘文件缓存</td>
+</tr>
+<tr>
+<td>设置</td>
+<td><code>disable_swap_prefetch</code></td>
+<td>关闭虚拟内存的预读，设置 vm.page-cluster 为 0</td>
 </tr>
 <tr>
 <td>设置</td>
@@ -487,6 +497,11 @@ Provides some practical utility functions on Ubuntu / Debian servers, and one-cl
 <td>查看</td>
 <td><code>show_disk_usage</code></td>
 <td>展示物理磁盘使用</td>
+</tr>
+<tr>
+<td>查看</td>
+<td><code>show_zram_usage</code></td>
+<td>展示内存压缩机制的使用情况</td>
 </tr>
 </tbody>
 </table>
