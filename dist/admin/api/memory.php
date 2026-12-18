@@ -131,18 +131,6 @@ $groups = [
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>内存使用情况</title>
-<style>
-:root { color-scheme: light; }
-body { margin: 0; background: #ffffff; color: #1f2328; font-family: "Microsoft YaHei UI", sans-serif; font-size: 14px; }
-.wrap { box-sizing: content-box; max-width: 900px; margin: 0 auto; padding: 30px 24px 48px; }
-h1 { font-size: 28px; font-weight: 600; margin: 0 0 8px; padding-bottom: .3em; border-bottom: 1px solid #d8dee4; }
-table { width: 100%; border-collapse: collapse; }
-th, td { padding: 10px 12px; border: 1px solid #d1d9e0; text-align: left; }
-th { background: #f6f8fa; font-weight: 600; }
-.group th { background: #ddf4ff; }
-.value { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; text-align: right; }
-.meta { margin-top: 16px; color: #59636e; font-size: 12px; }
-</style>
 </head>
 <body>
 <div class="wrap">
