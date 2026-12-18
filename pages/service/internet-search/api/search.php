@@ -6,16 +6,30 @@ const ELK_INDEX = 'moonlord_cc_quark_share';
 
 // 区分度较低的 Top 500 字符, 按映射文档数排序
 /*
-    SET GLOBAL innodb_ft_aux_table = 'moonlord_cc/quark_share';
-    SELECT word, SUM(doc_count) AS sum_doc_count, SUM(position_count) AS sum_position_count
-    FROM (
-        SELECT word, first_doc_id, last_doc_id, doc_count, COUNT(*) AS position_count
-        FROM information_schema.innodb_ft_index_table
-        GROUP BY word, first_doc_id, last_doc_id, doc_count
-    ) t
-    GROUP BY word
-    ORDER BY sum_doc_count DESC
-    LIMIT 500;
+    import json
+    import subprocess
+    from collections import Counter
+
+    config = json.load(open('/var/www/config/local.json', encoding='utf-8'))['MySQL']
+    command = [
+        'mysql', '-h' + config['host'], '-P' + config['port'],
+        '-u' + config['username'], '-p' + config['password'],
+        '--ssl-mode=REQUIRED', '--quick', '--batch', '--skip-column-names',
+        '--default-character-set=utf8mb4',
+        '-e', "SELECT IFNULL(share_title_search, ''), IFNULL(share_desc_search, '') FROM moonlord_cc.quark_share",
+    ]
+    character_counts = Counter()
+    total_documents = 0
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    for line in process.stdout:
+        total_documents += 1
+        field_values = line.rstrip(b'\n').split(b'\t')
+        text = b''.join(field_values).decode('utf-8', 'replace')
+        character_counts.update(set(text))
+    process.wait()
+    for index, (character, document_count) in enumerate(character_counts.most_common(500), 1):
+        ratio = document_count * 100.0 / total_documents
+        print('%d\t%s\t%.2f' % (index, character, ratio))
 */
 const NGRAM_CHAR_DISTINCTION_RATIOS = [
     '0' => 34.78, '1' => 32.70, '2' => 32.01, '4' => 19.53, 't' => 18.65,
