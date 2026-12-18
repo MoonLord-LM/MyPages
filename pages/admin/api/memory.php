@@ -34,7 +34,7 @@ function read_swapfile_stats() {
         if (count($fields) < 4 || $fields[0] === 'Filename') {
             continue;
         }
-        if ($fields[1] === 'file') {
+        if (strpos($fields[0], '/dev/') !== 0) {
             $result['total'] += (int)$fields[2] * 1024;
             $result['used'] += (int)$fields[3] * 1024;
         }
