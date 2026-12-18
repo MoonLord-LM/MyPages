@@ -23,24 +23,22 @@ function read_meminfo() {
 }
 
 function read_zram_stats() {
-    $fields = ['disksize', 'orig_data_size', 'compr_data_size', 'mem_used_total'];
-    $result = [];
-    foreach ($fields as $field) {
-        $result[$field] = 0;
-    }
-    $devices = @glob(ZRAM_ROOT . '/' . ZRAM_PREFIX . '*');
-    if ($devices === false) {
+    $result = ['disksize' => 0, 'orig_data_size' => 0, 'compr_data_size' => 0, 'mem_used_total' => 0];
+    $zram_path = ZRAM_ROOT . '/' . ZRAM_PREFIX . '0';
+    if (!is_dir($zram_path)) {
         return $result;
     }
-    foreach ($devices as $device) {
-        if (!is_dir($device)) {
-            continue;
-        }
-        foreach ($fields as $field) {
-            $content = @file_get_contents($device . '/' . $field);
-            if ($content !== false) {
-                $result[$field] += (int)trim($content);
-            }
+    $content = @file_get_contents($zram_path . '/disksize');
+    if ($content !== false) {
+        $result['disksize'] = (int)trim($content);
+    }
+    $content = @file_get_contents($zram_path . '/mm_stat');
+    if ($content !== false) {
+        $fields = preg_split('/\s+/', trim($content));
+        if (count($fields) >= 3) {
+            $result['orig_data_size'] = (int)$fields[0];
+            $result['compr_data_size'] = (int)$fields[1];
+            $result['mem_used_total'] = (int)$fields[2];
         }
     }
     return $result;
