@@ -5,6 +5,7 @@ header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
 const MEMINFO_PATH = '/proc/meminfo';
+const SWAPS_PATH = '/proc/swaps';
 const ZRAM_ROOT = '/sys/block';
 const ZRAM_PREFIX = 'zram';
 
@@ -17,6 +18,25 @@ function read_meminfo() {
     foreach ($lines as $line) {
         if (preg_match('/^([A-Za-z]+):\s+(\d+)\s+kB$/', $line, $matches) === 1) {
             $result[$matches[1]] = (int)$matches[2] * 1024;
+        }
+    }
+    return $result;
+}
+
+function read_swapfile_stats() {
+    $result = ['total' => 0, 'used' => 0];
+    $lines = @file(SWAPS_PATH, FILE_IGNORE_NEW_LINES);
+    if ($lines === false) {
+        return $result;
+    }
+    foreach ($lines as $line) {
+        $fields = preg_split('/\s+/', trim($line));
+        if (count($fields) < 4 || $fields[0] === 'Filename') {
+            continue;
+        }
+        if ($fields[1] === 'file') {
+            $result['total'] += (int)$fields[2] * 1024;
+            $result['used'] += (int)$fields[3] * 1024;
         }
     }
     return $result;
@@ -79,17 +99,19 @@ if (isset($meminfo['MemAvailable'])) {
     $mem_available = $mem_free + $buffers + $cached;
 }
 $physical_used = max(0, $physical_total - $mem_available);
-$swap_total = isset($meminfo['SwapTotal']) ? $meminfo['SwapTotal'] : 0;
-$swap_free = isset($meminfo['SwapFree']) ? $meminfo['SwapFree'] : 0;
-$swap_used = max(0, $swap_total - $swap_free);
+$swapfile_stats = read_swapfile_stats();
+$swap_total = $swapfile_stats['total'];
+$swap_used = $swapfile_stats['used'];
+$compression_total = $zram_stats['disksize'];
+$compression_used = $zram_stats['orig_data_size'];
 
 $groups = [
     [
-        'title' => '总量 (物理内存 + 虚拟内存)',
+        'title' => '总量 (物理内存 + 内存压缩 + 虚拟内存)',
         'rows' => [
-            ['内存总量', format_size($physical_total + $swap_total)],
-            ['已用总量', format_size($physical_used + $swap_used)],
-            ['总量使用率', format_percent($physical_used + $swap_used, $physical_total + $swap_total)],
+            ['内存总量', format_size($physical_total + $compression_total + $swap_total)],
+            ['已用总量', format_size($physical_used + $compression_used + $swap_used)],
+            ['总量使用率', format_percent($physical_used + $compression_used + $swap_used, $physical_total + $compression_total + $swap_total)],
         ],
     ],
     [
