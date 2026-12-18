@@ -96,9 +96,9 @@ $groups = [
             ['物理内存可用', format_size($mem_available)],
             ['物理内存使用率', format_percent($physical_used, $physical_total)],
             ['空闲 (MemFree)', format_size(isset($meminfo['MemFree']) ? $meminfo['MemFree'] : 0)],
-            ['缓冲 (Buffers)', format_size(isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0)],
-            ['缓存 (Cached)', format_size(isset($meminfo['Cached']) ? $meminfo['Cached'] : 0)],
-            ['匿名页 (AnonPages)', format_size(isset($meminfo['AnonPages']) ? $meminfo['AnonPages'] : 0)],
+            ['IO 缓冲区 (Buffers)', format_size(isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0)],
+            ['磁盘文件缓存 (Cached)', format_size(isset($meminfo['Cached']) ? $meminfo['Cached'] : 0)],
+            ['程序进程堆栈 (AnonPages)', format_size(isset($meminfo['AnonPages']) ? $meminfo['AnonPages'] : 0)],
             ['共享内存 (Shmem)', format_size(isset($meminfo['Shmem']) ? $meminfo['Shmem'] : 0)],
             ['Slab 可回收 (SReclaimable)', format_size(isset($meminfo['SReclaimable']) ? $meminfo['SReclaimable'] : 0)],
             ['Slab 不可回收 (SUnreclaim)', format_size(isset($meminfo['SUnreclaim']) ? $meminfo['SUnreclaim'] : 0)],
@@ -107,7 +107,7 @@ $groups = [
     [
         'title' => '内存压缩 (zram)',
         'rows' => [
-            ['总量限制', format_size($zram_stats['disksize'])],
+            ['原始总量限制', format_size($zram_stats['disksize'])],
             ['原始大小', format_size($zram_stats['orig_data_size'])],
             ['压缩后大小', format_size($zram_stats['compr_data_size'])],
             ['实际使用大小', format_size($zram_stats['mem_used_total'])],
