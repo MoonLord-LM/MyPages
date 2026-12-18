@@ -34,7 +34,7 @@ function read_swapfile_stats() {
         if (count($fields) < 4 || $fields[0] === 'Filename') {
             continue;
         }
-        if (strpos($fields[0], '/dev/') !== 0) {
+        if ($fields[1] === 'file') {
             $result['total'] += (int)$fields[2] * 1024;
             $result['used'] += (int)$fields[3] * 1024;
         }
@@ -138,8 +138,8 @@ $groups = [
             ['压缩后大小', format_size($zram_stats['compr_data_size'])],
             ['实际使用大小', format_size($zram_stats['mem_used_total'])],
             ['压缩算法', $zram_stats['comp_algorithm'] !== '' ? $zram_stats['comp_algorithm'] : '未知'],
-            ['算法压缩率 (压缩后 / 原始)', format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size'])],
-            ['实际压缩率 (实际使用 / 原始)', format_percent($zram_stats['mem_used_total'], $zram_stats['orig_data_size'])],
+            ['算法压缩率 (压缩后 / 原始)', $zram_stats['orig_data_size'] > 0 ? format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size']) : 'N/A'],
+            ['实际压缩率 (实际使用 / 原始)', $zram_stats['orig_data_size'] > 0 ? format_percent($zram_stats['mem_used_total'], $zram_stats['orig_data_size']) : 'N/A'],
         ],
     ],
     [
