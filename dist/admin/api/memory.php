@@ -83,25 +83,20 @@ $swap_used = max(0, $swap_total - $swap_free);
 
 $groups = [
     [
-        'title' => '总量',
+        'title' => '总量 (物理内存 + 虚拟内存)',
         'rows' => [
-            ['内存总量 (物理 + Swap)', format_size($physical_total + $swap_total)],
-            ['已用总量 (物理 + Swap)', format_size($physical_used + $swap_used)],
+            ['内存总量', format_size($physical_total + $swap_total)],
+            ['已用总量', format_size($physical_used + $swap_used)],
             ['总量使用率', format_percent($physical_used + $swap_used, $physical_total + $swap_total)],
         ],
     ],
     [
-        'title' => '物理内存 - 总览',
+        'title' => '物理内存',
         'rows' => [
             ['物理内存总量', format_size($physical_total)],
             ['物理内存已用', format_size($physical_used)],
             ['物理内存可用', format_size($mem_available)],
             ['物理内存使用率', format_percent($physical_used, $physical_total)],
-        ],
-    ],
-    [
-        'title' => '物理内存 - 构成',
-        'rows' => [
             ['空闲 (MemFree)', format_size(isset($meminfo['MemFree']) ? $meminfo['MemFree'] : 0)],
             ['缓冲 (Buffers)', format_size(isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0)],
             ['缓存 (Cached)', format_size(isset($meminfo['Cached']) ? $meminfo['Cached'] : 0)],
@@ -112,21 +107,21 @@ $groups = [
         ],
     ],
     [
-        'title' => 'zram',
+        'title' => '内存压缩 (zram)',
         'rows' => [
-            ['zram 总量', format_size($zram_stats['disksize'])],
-            ['压缩原始大小', format_size($zram_stats['orig_data_size'])],
+            ['总量限制', format_size($zram_stats['disksize'])],
+            ['原始大小', format_size($zram_stats['orig_data_size'])],
             ['压缩后大小', format_size($zram_stats['compr_data_size'])],
-            ['zram 实际使用大小', format_size($zram_stats['mem_used_total'])],
-            ['zram 压缩率 (压缩后 / 原始)', format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size'])],
+            ['实际使用大小', format_size($zram_stats['mem_used_total'])],
+            ['压缩率 (压缩后 / 原始)', format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size'])],
         ],
     ],
     [
-        'title' => 'Swap',
+        'title' => '虚拟内存 (swap)',
         'rows' => [
-            ['Swap 文件总量', format_size($swap_total)],
-            ['Swap 实际使用量', format_size($swap_used)],
-            ['Swap 使用率', format_percent($swap_used, $swap_total)],
+            ['大小', format_size($swap_total)],
+            ['已用', format_size($swap_used)],
+            ['使用率', format_percent($swap_used, $swap_total)],
         ],
     ],
 ];
