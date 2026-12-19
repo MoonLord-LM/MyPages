@@ -85,8 +85,8 @@ function read_zram_stats() {
     return $result;
 }
 
-function format_size($bytes) {
-    if ($bytes <= 0) {
+function format_size($bytes, $total) {
+    if ($total <= 0) {
         return 'NA';
     }
     $units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -132,37 +132,37 @@ $groups = [
     [
         'title' => '总量',
         'rows' => [
-            ['内存总量', format_size($physical_total + $swap_all_total)],
-            ['已用总量', format_size($physical_used + $swap_all_used)],
+            ['内存总量', format_size($physical_total + $swap_all_total, $physical_total + $swap_all_total)],
+            ['已用总量', format_size($physical_used + $swap_all_used, $physical_total + $swap_all_total)],
             ['总量使用率', format_percent($physical_used + $swap_all_used, $physical_total + $swap_all_total)],
         ],
     ],
     [
         'title' => '物理内存 (physical)',
         'rows' => [
-            ['物理内存总量', format_size($physical_total)],
-            ['物理内存已用', format_size($physical_used)],
-            ['物理内存可用', format_size($mem_available)],
+            ['物理内存总量', format_size($physical_total, $physical_total)],
+            ['物理内存已用', format_size($physical_used, $physical_total)],
+            ['物理内存可用', format_size($mem_available, $physical_total)],
             ['物理内存使用率', format_percent($physical_used, $physical_total)],
-            ['空闲 (MemFree)', format_size(isset($meminfo['MemFree']) ? $meminfo['MemFree'] : 0)],
-            ['IO 缓冲区 (Buffers)', format_size(isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0)],
-            ['磁盘文件缓存 (Cached)', format_size(isset($meminfo['Cached']) ? $meminfo['Cached'] : 0)],
-            ['程序进程堆栈 (AnonPages)', format_size(isset($meminfo['AnonPages']) ? $meminfo['AnonPages'] : 0)],
-            ['共享内存 (Shmem)', format_size(isset($meminfo['Shmem']) ? $meminfo['Shmem'] : 0)],
-            ['Slab 可回收 (SReclaimable)', format_size(isset($meminfo['SReclaimable']) ? $meminfo['SReclaimable'] : 0)],
-            ['Slab 不可回收 (SUnreclaim)', format_size(isset($meminfo['SUnreclaim']) ? $meminfo['SUnreclaim'] : 0)],
+            ['空闲 (MemFree)', format_size(isset($meminfo['MemFree']) ? $meminfo['MemFree'] : 0, $physical_total)],
+            ['IO 缓冲区 (Buffers)', format_size(isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0, $physical_total)],
+            ['磁盘文件缓存 (Cached)', format_size(isset($meminfo['Cached']) ? $meminfo['Cached'] : 0, $physical_total)],
+            ['程序进程堆栈 (AnonPages)', format_size(isset($meminfo['AnonPages']) ? $meminfo['AnonPages'] : 0, $physical_total)],
+            ['共享内存 (Shmem)', format_size(isset($meminfo['Shmem']) ? $meminfo['Shmem'] : 0, $physical_total)],
+            ['Slab 可回收 (SReclaimable)', format_size(isset($meminfo['SReclaimable']) ? $meminfo['SReclaimable'] : 0, $physical_total)],
+            ['Slab 不可回收 (SUnreclaim)', format_size(isset($meminfo['SUnreclaim']) ? $meminfo['SUnreclaim'] : 0, $physical_total)],
         ],
     ],
     [
         'title' => '内存压缩 (zram)',
         'rows' => [
-            ['原始总量限制', format_size($zram_stats['disksize'])],
-            ['大小', format_size($zram_swap_stats['size'])],
-            ['已用', format_size($zram_swap_stats['used'])],
+            ['原始总量限制', format_size($zram_stats['disksize'], $zram_stats['disksize'])],
+            ['大小', format_size($zram_swap_stats['size'], $zram_swap_stats['size'])],
+            ['已用', format_size($zram_swap_stats['used'], $zram_swap_stats['size'])],
             ['使用率', format_percent($zram_swap_stats['used'], $zram_swap_stats['size'])],
-            ['压缩前大小', format_size($zram_stats['orig_data_size'])],
-            ['压缩后大小', format_size($zram_stats['compr_data_size'])],
-            ['实际使用大小', format_size($zram_stats['mem_used_total'])],
+            ['压缩前大小', format_size($zram_stats['orig_data_size'], $zram_stats['disksize'])],
+            ['压缩后大小', format_size($zram_stats['compr_data_size'], $zram_stats['disksize'])],
+            ['实际使用大小', format_size($zram_stats['mem_used_total'], $zram_stats['disksize'])],
             ['压缩算法', $zram_stats['comp_algorithm'] !== '' ? $zram_stats['comp_algorithm'] : 'NA'],
             ['算法压缩率 (压缩后 / 原始)', format_percent($zram_stats['compr_data_size'], $zram_stats['orig_data_size'])],
             ['实际压缩率 (实际使用 / 原始)', format_percent($zram_stats['mem_used_total'], $zram_stats['orig_data_size'])],
@@ -171,8 +171,8 @@ $groups = [
     [
         'title' => '虚拟内存 (swap)',
         'rows' => [
-            ['大小', format_size($swap_total)],
-            ['已用', format_size($swap_used)],
+            ['大小', format_size($swap_total, $swap_total)],
+            ['已用', format_size($swap_used, $swap_total)],
             ['使用率', format_percent($swap_used, $swap_total)],
         ],
     ],
