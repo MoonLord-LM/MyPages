@@ -1,4 +1,4 @@
-2026-12-19 02:31:57 +08:00  
+2026-12-20 01:11:16 +08:00  
 https://github.com/MoonLord-LM/MyShell  
 
 ---
@@ -32,10 +32,13 @@ source <( wget -O- --timeout=10 --no-cache \
 | 设置 | `set_tcp_fastopen`               | 设置 TCP Fast Open 为 3（客户端+服务端） |
 | 设置 | `set_tcp_keepalive`              | 设置 TCP Keepalive 为每隔 15 秒发包检测，连续 3 次异常时关闭连接 |
 | 设置 | `set_tcp_time_wait_reuse`        | 设置 TCP 全局开启 TIME_WAIT 状态的端口复用 |
-| 设置 | `set_zram_half_memory_lz4`       | 启用内存压缩机制，将一半物理内存用作压缩交换空间，压缩算法为 lz4 |
+| 设置 | `set_zram_swap_lz4`              | 启用内存压缩机制，最多使用大约 50% 的物理内存，压缩算法为 lz4 |
+| 设置 | `set_zram_swap_zstd`             | 启用内存压缩机制，最多使用大约 50% 的物理内存，压缩算法为 zstd |
 | 设置 | `set_memory_swap_to_4GB`         | 设置虚拟内存，保证物理内存 + 虚拟内存总量在 4GB 以上 |
 | 设置 | `set_memory_swap_to_8GB`         | 设置虚拟内存，保证物理内存 + 虚拟内存总量在 8GB 以上 |
-| 设置 | `set_memory_swap_prefer_process` | 设置虚拟内存的使用倾向，优先保留进程内存，而不是磁盘文件缓存 |
+| 设置 | `set_memory_swap_prefer_process` | 设置虚拟内存的使用倾向，优先保留进程堆栈内存，优先释放磁盘文件缓存 |
+| 设置 | `set_memory_swap_no_prefer`      | 关闭虚拟内存的使用倾向，对于保留进程堆栈内存和磁盘文件缓存的权重相等 |
+| 设置 | `set_memory_swap_prefer_cache`   | 设置虚拟内存的使用倾向，优先保留磁盘文件缓存，优先换出进程堆栈内存 |
 | 设置 | `disable_swap_prefetch`          | 关闭虚拟内存的预读，设置 vm.page-cluster 为 0 |
 | 设置 | `disable_kdump_memory`           | 卸载内核崩溃转储工具，释放预留内存，需重启生效 |
 | 设置 | `update_software`                | 更新软件 |
