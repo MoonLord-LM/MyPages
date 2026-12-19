@@ -99,23 +99,25 @@ if (isset($meminfo['MemAvailable'])) {
     $mem_available = $mem_free + $buffers + $cached;
 }
 $physical_used = max(0, $physical_total - $mem_available);
+
 $swapfile_stats = read_swapfile_stats();
 $swap_total = $swapfile_stats['total'];
 $swap_used = $swapfile_stats['used'];
-$compression_total = $zram_stats['disksize'];
-$compression_used = $zram_stats['orig_data_size'];
+
+$swap_all_total = $meminfo['SwapTotal'] ?? 0;
+$swap_all_used = max(0, ($meminfo['SwapTotal'] ?? 0) - ($meminfo['SwapFree'] ?? 0));
 
 $groups = [
     [
-        'title' => '总量 (物理内存 + 内存压缩 + 虚拟内存)',
+        'title' => '总量',
         'rows' => [
-            ['内存总量', format_size($physical_total + $compression_total + $swap_total)],
-            ['已用总量', format_size($physical_used + $compression_used + $swap_used)],
-            ['总量使用率', format_percent($physical_used + $compression_used + $swap_used, $physical_total + $compression_total + $swap_total)],
+            ['内存总量', format_size($physical_total + $swap_all_total)],
+            ['已用总量', format_size($physical_used + $swap_all_used)],
+            ['总量使用率', format_percent($physical_used + $swap_all_used, $physical_total + $swap_all_total)],
         ],
     ],
     [
-        'title' => '物理内存',
+        'title' => '物理内存 (physical)',
         'rows' => [
             ['物理内存总量', format_size($physical_total)],
             ['物理内存已用', format_size($physical_used)],
