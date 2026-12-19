@@ -132,18 +132,18 @@ $groups = [
     [
         'title' => '总量',
         'rows' => [
-            ['内存总量', format_size($physical_total + $swap_all_total, $physical_total + $swap_all_total)],
-            ['已用总量', format_size($physical_used + $swap_all_used, $physical_total + $swap_all_total)],
-            ['总量使用率', format_percent($physical_used + $swap_all_used, $physical_total + $swap_all_total)],
+            ['内存总量', format_size($physical_total + $swap_all_total, $physical_total + $swap_all_total), 'total'],
+            ['已用总量', format_size($physical_used + $swap_all_used, $physical_total + $swap_all_total), 'used'],
+            ['总量使用率', format_percent($physical_used + $swap_all_used, $physical_total + $swap_all_total), 'rate'],
         ],
     ],
     [
         'title' => '物理内存 (physical)',
         'rows' => [
-            ['物理内存总量', format_size($physical_total, $physical_total)],
-            ['物理内存已用', format_size($physical_used, $physical_total)],
+            ['物理内存总量', format_size($physical_total, $physical_total), 'total'],
+            ['物理内存已用', format_size($physical_used, $physical_total), 'used'],
             ['物理内存可用', format_size($mem_available, $physical_total)],
-            ['物理内存使用率', format_percent($physical_used, $physical_total)],
+            ['物理内存使用率', format_percent($physical_used, $physical_total), 'rate'],
             ['空闲 (MemFree)', format_size(isset($meminfo['MemFree']) ? $meminfo['MemFree'] : 0, $physical_total)],
             ['IO 缓冲区 (Buffers)', format_size(isset($meminfo['Buffers']) ? $meminfo['Buffers'] : 0, $physical_total)],
             ['磁盘文件缓存 (Cached)', format_size(isset($meminfo['Cached']) ? $meminfo['Cached'] : 0, $physical_total)],
@@ -157,9 +157,9 @@ $groups = [
         'title' => '内存压缩 (zram)',
         'rows' => [
             ['原始总量限制', format_size($zram_stats['disksize'], $zram_stats['disksize'])],
-            ['大小', format_size($zram_swap_stats['size'], $zram_swap_stats['size'])],
-            ['已用', format_size($zram_swap_stats['used'], $zram_swap_stats['size'])],
-            ['使用率', format_percent($zram_swap_stats['used'], $zram_swap_stats['size'])],
+            ['大小', format_size($zram_swap_stats['size'], $zram_swap_stats['size']), 'total'],
+            ['已用', format_size($zram_swap_stats['used'], $zram_swap_stats['size']), 'used'],
+            ['使用率', format_percent($zram_swap_stats['used'], $zram_swap_stats['size']), 'rate'],
             ['压缩前大小', format_size($zram_stats['orig_data_size'], $zram_stats['disksize'])],
             ['压缩后大小', format_size($zram_stats['compr_data_size'], $zram_stats['disksize'])],
             ['实际使用大小', format_size($zram_stats['mem_used_total'], $zram_stats['disksize'])],
@@ -171,9 +171,9 @@ $groups = [
     [
         'title' => '虚拟内存 (swap)',
         'rows' => [
-            ['大小', format_size($swap_total, $swap_total)],
-            ['已用', format_size($swap_used, $swap_total)],
-            ['使用率', format_percent($swap_used, $swap_total)],
+            ['大小', format_size($swap_total, $swap_total), 'total'],
+            ['已用', format_size($swap_used, $swap_total), 'used'],
+            ['使用率', format_percent($swap_used, $swap_total), 'rate'],
         ],
     ],
 ];
@@ -201,9 +201,12 @@ body {
 }
 table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid #d1d9e0; padding: 8px 12px; text-align: left; }
-thead th { background: #f6f8fa; font-weight: 600; }
 .group th { background: #f6f8fa; font-weight: 600; }
 .value { text-align: right; font-variant-numeric: tabular-nums; }
+tr[data-link-group] td { transition: background-color .15s ease; }
+tbody:has(tr[data-link-group="total"]:hover) tr[data-link-group="total"] td,
+tbody:has(tr[data-link-group="used"]:hover) tr[data-link-group="used"] td,
+tbody:has(tr[data-link-group="rate"]:hover) tr[data-link-group="rate"] td { background: #fff3b0; }
 .meta { margin: 16px 0 0; color: #59636e; }
 </style>
 </head>
@@ -211,14 +214,12 @@ thead th { background: #f6f8fa; font-weight: 600; }
 <div class="wrap">
   <h1>内存使用情况</h1>
   <table>
-    <thead>
-      <tr><th>指标</th><th>数值</th></tr>
-    </thead>
     <tbody>
 <?php foreach ($groups as $group) { ?>
       <tr class="group"><th colspan="2"><?php echo $group['title']; ?></th></tr>
 <?php foreach ($group['rows'] as $row) { ?>
-      <tr><td><?php echo $row[0]; ?></td><td class="value"><?php echo $row[1]; ?></td></tr>
+<?php $linkGroup = isset($row[2]) ? $row[2] : ''; ?>
+      <tr<?php if ($linkGroup !== '') { ?> data-link-group="<?php echo $linkGroup; ?>"<?php } ?>><td><?php echo $row[0]; ?></td><td class="value"><?php echo $row[1]; ?></td></tr>
 <?php } ?>
 <?php } ?>
     </tbody>
