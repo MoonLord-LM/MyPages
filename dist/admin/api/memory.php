@@ -42,6 +42,24 @@ function read_swapfile_stats() {
     return $result;
 }
 
+function read_zram_swap_stats() {
+    $result = ['found' => false, 'size' => 0, 'used' => 0];
+    $lines = @file(SWAPS_PATH, FILE_IGNORE_NEW_LINES);
+    if ($lines === false) {
+        return $result;
+    }
+    foreach ($lines as $line) {
+        $fields = preg_split('/\s+/', trim($line));
+        if (count($fields) < 4 || strpos($fields[0], 'zram') === false) {
+            continue;
+        }
+        $result['found'] = true;
+        $result['size'] += (int)$fields[2] * 1024;
+        $result['used'] += (int)$fields[3] * 1024;
+    }
+    return $result;
+}
+
 function read_zram_stats() {
     $result = ['disksize' => 0, 'orig_data_size' => 0, 'compr_data_size' => 0, 'mem_used_total' => 0, 'comp_algorithm' => ''];
     $zram_path = ZRAM_ROOT . '/' . ZRAM_PREFIX . '0';
@@ -88,6 +106,7 @@ function format_percent($part, $total) {
 
 $meminfo = read_meminfo();
 $zram_stats = read_zram_stats();
+$zram_swap_stats = read_zram_swap_stats();
 
 $physical_total = isset($meminfo['MemTotal']) ? $meminfo['MemTotal'] : 0;
 if (isset($meminfo['MemAvailable'])) {
@@ -136,7 +155,10 @@ $groups = [
         'title' => '内存压缩 (zram)',
         'rows' => [
             ['原始总量限制', format_size($zram_stats['disksize'])],
-            ['原始大小', format_size($zram_stats['orig_data_size'])],
+            ...(!$zram_swap_stats['found'] ? [['大小', 'N/A']] : ($zram_swap_stats['size'] > 0 && $zram_swap_stats['size'] !== $zram_stats['disksize'] ? [['zram swap size', format_size($zram_swap_stats['size'])]] : [])),
+            ['已用', $zram_swap_stats['found'] ? format_size($zram_swap_stats['used']) : 'N/A'],
+            ['使用率', $zram_swap_stats['found'] ? format_percent($zram_swap_stats['used'], $zram_swap_stats['size']) : 'N/A'],
+            ['压缩前大小', format_size($zram_stats['orig_data_size'])],
             ['压缩后大小', format_size($zram_stats['compr_data_size'])],
             ['实际使用大小', format_size($zram_stats['mem_used_total'])],
             ['压缩算法', $zram_stats['comp_algorithm'] !== '' ? $zram_stats['comp_algorithm'] : '未知'],
