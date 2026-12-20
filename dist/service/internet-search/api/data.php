@@ -76,7 +76,7 @@ function check_quark_batch($db, $rows, $checkAuthor = false) {
 
 function run_quark_check_tasks($db) {
     $statement = $db->prepare(
-        'SELECT id, share_url FROM quark_share WHERE check_valid = 1' .
+        'SELECT id, share_url FROM quark_share WHERE check_valid = 1 ' .
         'ORDER BY check_time ASC LIMIT ' . BATCH_SIZE
     );
     $statement->execute();
