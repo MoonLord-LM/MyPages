@@ -1,4 +1,4 @@
-2026-12-20 01:11:16 +08:00  
+2026-12-20 16:29:53 +08:00  
 https://github.com/MoonLord-LM/MyShell  
 
 ---
@@ -40,6 +40,8 @@ source <( wget -O- --timeout=10 --no-cache \
 | 设置 | `set_memory_swap_no_prefer`      | 关闭虚拟内存的使用倾向，对于保留进程堆栈内存和磁盘文件缓存的权重相等 |
 | 设置 | `set_memory_swap_prefer_cache`   | 设置虚拟内存的使用倾向，优先保留磁盘文件缓存，优先换出进程堆栈内存 |
 | 设置 | `disable_swap_prefetch`          | 关闭虚拟内存的预读，设置 vm.page-cluster 为 0 |
+| 设置 | `set_disk_prefetch_128KB`        | 设置物理磁盘的预读块为 128KB |
+| 设置 | `disable_disk_prefetch`          | 禁用物理磁盘的预读，设置 read_ahead_kb 为 0 |
 | 设置 | `disable_kdump_memory`           | 卸载内核崩溃转储工具，释放预留内存，需重启生效 |
 | 设置 | `update_software`                | 更新软件 |
 | 设置 | `update_software_aggressive`     | 更新软件，更激进 |
@@ -119,6 +121,14 @@ wget -O- --timeout=10 --no-cache \
 'https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/elk.sh' | bash
 ```
 
+#### 安装 Filebeat（采集 Nginx 的访问日志，并写入到 Elasticsearch 中）
+
+```bash
+# export ELK_PASSWORD='<预设密码>'
+wget -O- --timeout=10 --no-cache \
+'https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/filebeat.sh' | bash
+```
+
 #### 安装 Docker
 
 ```bash
@@ -171,6 +181,7 @@ MyShell/
 │   │   ├── cockpit.sh        # Cockpit 安装
 │   │   ├── docker.sh         # Docker 安装
 │   │   ├── elk.sh            # ELK 安装
+│   │   ├── filebeat.sh       # Filebeat 安装
 │   │   ├── mysql.sh          # MySQL 安装
 │   │   ├── nginx.sh          # Nginx 安装
 │   │   ├── php.sh            # PHP 安装
