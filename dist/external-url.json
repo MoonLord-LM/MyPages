@@ -327,6 +327,7 @@
   "https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/cockpit.sh",
   "https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/docker.sh",
   "https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/elk.sh",
+  "https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/filebeat.sh",
   "https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/mysql.sh",
   "https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/nginx.sh",
   "https://raw.githubusercontent.com/MoonLord-LM/MyShell/master/bash/install/php.sh",
