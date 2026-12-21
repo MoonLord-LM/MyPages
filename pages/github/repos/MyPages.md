@@ -1,4 +1,4 @@
-2026-12-20 13:39:22 +08:00  
+2026-12-21 22:35:43 +08:00  
 https://github.com/MoonLord-LM/MyPages  
 
 ---
@@ -108,7 +108,7 @@ MyPages/
 │   │   ├── github-profile.bat            # 采集 GitHub 用户资料
 │   │   ├── github-languages-color.bat    # 采集 GitHub Linguist 语言配色
 │   └── search/
-│       ├── 0-quark-file.bat              # 从 txt 文件，采集链接
+│       ├── 0-quark-file.bat              # 从文本文件，采集链接
 │       ├── 1-quark-url.bat               # 从网址链接，采集链接
 │       ├── 2-quark-telegram.bat          # 从 Telegram 频道，采集链接
 │       ├── 3-quark-sitemap.bat           # 从网站地图 sitemap，采集链接
