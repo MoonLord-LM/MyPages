@@ -90,6 +90,12 @@ echo.
 :loop
 
     call npx -y wrangler pages deploy "!static_dir!" --project-name "!cloudflare_project!" --branch "main" --commit-message "!file_count!"
+    if !errorlevel! neq 0 (
+        echo 错误：上传部署失败
+        echo.
+        pause
+        exit /b 1
+    )
 
     echo.
     echo 处理完成，请选择输入 Y 重新上传，或者关闭窗口结束运行

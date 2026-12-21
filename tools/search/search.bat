@@ -69,7 +69,7 @@ if !errorlevel! neq 0 (
 
 echo 开始请求: !check_url! & REM
 echo.
-curl -sS "!check_url!"
+curl --silent --show-error --fail "!check_url!"
 if !errorlevel! neq 0 (
     echo 错误：请求失败
     echo.
