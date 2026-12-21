@@ -134,7 +134,7 @@ const NGRAM_CHAR_DISTINCTION_RATIOS = [
     '加' => 0.64, '营' => 0.63, '尊' => 0.63, '商' => 0.63, '唐' => 0.63,
 ];
 const NGRAM_MATCH_TERM_LIMIT = 3;
-const NGRAM_MATCH_RADIO_LIMIT = 1.00;
+const NGRAM_MATCH_RATIO_LIMIT = 1.00;
 
 $startTime = microtime(true);
 
@@ -243,7 +243,7 @@ function build_ngram_match_query($query) {
     $terms = [];
     $ratios = [];
     foreach ($scored as $item) {
-        if (count($terms) >= NGRAM_MATCH_TERM_LIMIT || $item['ratio'] >= NGRAM_MATCH_RADIO_LIMIT) {
+        if (count($terms) >= NGRAM_MATCH_TERM_LIMIT || $item['ratio'] >= NGRAM_MATCH_RATIO_LIMIT) {
             break;
         }
         $terms[] = '+' . $item['char'];
@@ -351,7 +351,7 @@ try {
             if ($ngramQuery['cleaned'] === '') {
                 output_json(200, ['message' => '输入关键词太短']);
             }
-            if ($ngramQuery['ratio'] > NGRAM_MATCH_RADIO_LIMIT) {
+            if ($ngramQuery['ratio'] > NGRAM_MATCH_RATIO_LIMIT) {
                 output_json(200, ['message' => '输入关键词的区分度太低，预计扫描 ' . number_format($ngramQuery['ratio'], 2, '.', '') . '% 的数据']);
             }
         }

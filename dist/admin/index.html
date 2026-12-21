@@ -217,7 +217,7 @@ body { overflow-x: clip; }
       const q = input.value.trim();
       const site = 'site:moonlord.cc';
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(q ? site + ' ' + q : site);
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener');
       closeSearch();
     }
 
