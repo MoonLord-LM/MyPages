@@ -8,7 +8,7 @@
 Static Site Generator  
 静态页面生成工具  
 
-将 `/pages` 目录下的 Markdown / HTML 等源文件，构建为可部署的静态站点文件，输出到 `/dist` 目录  
+将 `/pages` 目录下的 Markdown 等源文件，构建为可部署的静态站点文件，输出到 `/dist` 目录  
 支持静态预压缩、公共模板拼接、代码高亮、远程图片本地化、页面密码保护、自动生成列表页、站点地图和外链清单  
 
 ## [使用说明]
@@ -18,7 +18,7 @@ Static Site Generator
 
 ## [生成规则]
 
-页面生成规则，详见 [RULE.md](./RULE.md)
+页面生成规则，详见 [RULE.md](./RULE.md)  
 
 ## [工程结构]
 
