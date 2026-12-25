@@ -471,10 +471,17 @@
       return { item: details, details: details, content: content };
     }
 
-    function addErrorBubble(text) {
+    function addErrorBubble(text, metaText) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
       item.setAttribute('aria-label', '错误信息');
+      if (metaText) {
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        meta.textContent = metaText;
+        meta.title = metaText;
+        item.appendChild(meta);
+      }
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text;
@@ -762,16 +769,22 @@
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
         assistantContent.textContent = '正在思考中…';
-        const response = await fetch(completionsUrl.href, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-          body: JSON.stringify({
-            model: model.id,
-            messages: requestMessages,
-            stream: true
-          }),
-          signal: signal
-        });
+        let response;
+        try {
+          response = await fetch(completionsUrl.href, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+            body: JSON.stringify({
+              model: model.id,
+              messages: requestMessages,
+              stream: true
+            }),
+            signal: signal
+          });
+        } catch (error) {
+          if (error && typeof error === 'object' && error.name !== 'AbortError') error.modelLabel = modelLabel(model);
+          throw error;
+        }
 
         if (response.status === 429 || response.status === 404) {
           const info = await responseError(response);
@@ -782,6 +795,7 @@
             continue;
           }
           const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.modelLabel = modelLabel(model);
           error.responseBody = info.body;
           throw error;
         }
@@ -789,11 +803,18 @@
         if (!response.ok) {
           const info = await responseError(response);
           const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.modelLabel = modelLabel(model);
           error.responseBody = info.body;
           throw error;
         }
 
-        const result = await readCompletion(response, assistantContent, reasoningItem);
+        let result;
+        try {
+          result = await readCompletion(response, assistantContent, reasoningItem);
+        } catch (error) {
+          if (error && typeof error === 'object' && error.name !== 'AbortError') error.modelLabel = modelLabel(model);
+          throw error;
+        }
         return { model: model, answer: result.text, finishReason: result.finishReason };
       }
       throw new Error('没有可用模型');
@@ -830,7 +851,7 @@
           addAssistantMeta(assistant.content, startedAt);
         } else {
           assistant.item.hidden = true;
-          addErrorBubble('<模型未生成正文>');
+          addErrorBubble('<模型未生成正文>', '模型：' + modelLabel(result.model));
         }
         modelEl.value = result.model.id;
       } catch (error) {
@@ -840,7 +861,8 @@
         if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
           assistant.item.hidden = true;
         }
-        addErrorBubble(error && error.message ? error.message : '<请求失败>');
+        const modelText = error && error.modelLabel ? '模型：' + error.modelLabel : '';
+        addErrorBubble(error && error.message ? error.message : '<请求失败>', modelText);
         if (error && error.responseBody) addErrorBubble(error.responseBody);
       } finally {
         if (activeController === controller) activeController = null;
