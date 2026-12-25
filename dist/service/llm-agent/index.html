@@ -102,7 +102,7 @@
       color: #7a828d; background: #f7f8fa; border: 1px dashed #e1e5ea; border-radius: 12px; font-size: 13px;
     }
     .message-meta {
-      display: block; max-width: 100%; margin-bottom: 1px; padding: 0;
+      display: block; max-width: 100%; margin: 0; padding: 0;
       color: #8c959f; font-size: 12px; line-height: 1.4;
       white-space: pre; overflow: hidden; text-overflow: ellipsis;
     }
@@ -125,7 +125,7 @@
     }
 
     .tool-details {
-      width: fit-content; max-width: 100%; margin-bottom: 8px;
+      width: fit-content; max-width: 100%; margin: 0;
       background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 12px;
     }
     .tool-details[open] { width: 100%; }
@@ -538,8 +538,8 @@ body { overflow-x: clip; }
 
   <div class="auth-overlay" id="authOverlay" hidden>
     <form class="auth-dialog" id="authForm" role="dialog" aria-modal="true" aria-labelledby="authTitle">
-      <h2 class="auth-title" id="authTitle">访问验证</h2>
-      <p class="auth-message" id="authMessage">请输入访问密码</p>
+      <h2 class="auth-title" id="authTitle">权限验证</h2>
+      <p class="auth-message" id="authMessage">请输入密码</p>
       <input class="auth-input" id="authPassword" type="text" placeholder="请输入密码" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="访问密码">
       <p class="auth-error" id="authError" role="alert"></p>
       <button class="auth-submit" id="authSubmit" type="submit">验证</button>
@@ -730,7 +730,7 @@ body { overflow-x: clip; }
       if (response.status !== 401) return response;
       const hadSession = authSessionId !== '';
       authSessionId = '';
-      await promptAuth(hadSession ? '验证已过期，请重新输入密码' : '请输入访问密码');
+      await promptAuth(hadSession ? '验证已过期，请重新输入密码' : '请输入密码');
       return fetchWithSession(url, options);
     }
 
