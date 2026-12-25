@@ -824,7 +824,14 @@ body { overflow-x: clip; }
     }
 
     async function readCompletion(response, contentEl, reasoningItem) {
+      let folded = false;
+      function foldProcess() {
+        if (folded) return;
+        folded = true;
+        if (reasoningItem) reasoningItem.open = false;
+      }
       if (!response.body || !response.body.getReader) {
+        foldProcess();
         const raw = await response.text();
         try {
           const payload = JSON.parse(raw);
@@ -863,6 +870,7 @@ body { overflow-x: clip; }
       function appendText(value) {
         const part = contentText(value);
         if (!part) return;
+        foldProcess();
         fullText += part;
         contentEl.textContent = fullText;
         scrollToBottom();
@@ -924,6 +932,7 @@ body { overflow-x: clip; }
           if (!(error instanceof SyntaxError)) throw error;
           fullText = rawBody.trim();
         }
+        foldProcess();
         contentEl.textContent = fullText;
         scrollToBottom();
       }
@@ -1004,9 +1013,9 @@ body { overflow-x: clip; }
           '模型名称': modelLabel(result.model),
           '模型回复': answer
         });
+        reasoning.details.open = false;
         if (answer) {
           renderMarkdown(assistant.content, answer);
-          reasoning.details.open = false;
           addAssistantMeta(assistant.content, startedAt);
         } else {
           assistant.item.hidden = true;
