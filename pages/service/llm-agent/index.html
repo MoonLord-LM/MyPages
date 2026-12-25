@@ -99,7 +99,7 @@
       color: #8c959f; font-size: 12px; line-height: 1.4;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .message-meta:empty, .message.user .message-meta { display: none; }
+    .message-meta:empty { display: none; }
 
     .reasoning-message { margin-bottom: 12px; }
     .reasoning-details {
@@ -142,7 +142,7 @@
     .tool-status.fail { color: #b3261e; background: #ffebe9; }
     .tool-label { margin: 6px 0 2px; color: #8c959f; font-size: 12px; }
     .tool-block {
-      max-height: 180px; margin: 0; padding: 6px 8px; overflow: auto;
+      margin: 0; padding: 6px 8px;
       color: #59636e; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
       background: #f7f8fa; border: 1px solid #eef0f3; border-radius: 6px;
     }
@@ -244,6 +244,8 @@
     .auth-input {
       display: block; width: 100%; padding: 10px 14px; color: #1f2328; background: #fff;
       border: 1px solid #e1e5ea; border-radius: 12px; outline: none; font-size: 16px;
+      /* 非密码字段：避免浏览器弹出「记住密码」，同时保留圆点遮盖 */
+      -webkit-text-security: disc;
     }
     .auth-input:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
     .auth-error { min-height: 20px; margin: 8px 0 10px; color: #b3261e; font-size: 13px; }
@@ -312,7 +314,7 @@
     <form class="auth-dialog" id="authForm" role="dialog" aria-modal="true" aria-labelledby="authTitle">
       <h2 class="auth-title" id="authTitle">访问验证</h2>
       <p class="auth-message" id="authMessage">请输入访问密码</p>
-      <input class="auth-input" id="authPassword" type="password" placeholder="请输入密码" autocomplete="off" aria-label="访问密码">
+      <input class="auth-input" id="authPassword" type="text" placeholder="请输入密码" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="访问密码">
       <p class="auth-error" id="authError" role="alert"></p>
       <button class="auth-submit" id="authSubmit" type="submit">验证</button>
     </form>
@@ -510,6 +512,12 @@
         : model.id;
     }
 
+    function formatTime(date) {
+      const pad = function (value) { return value < 10 ? '0' + value : '' + value; };
+      return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' +
+        pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+    }
+
     function renderWelcome() {
       viewEl.textContent = '';
       const welcome = document.createElement('div');
@@ -544,7 +552,11 @@
       content.textContent = text || '';
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      if (role === 'assistant') item.appendChild(meta);
+      if (role === 'user') {
+        meta.textContent = formatTime(new Date());
+        meta.title = meta.textContent;
+      }
+      item.appendChild(meta);
       item.appendChild(content);
       viewEl.appendChild(item);
       scrollToBottom();
@@ -889,6 +901,7 @@
     }
 
     async function requestWithFallback(requestMessages, assistantContent, assistantMeta, reasoningItem, signal) {
+      const timeText = formatTime(new Date());
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -899,7 +912,7 @@
 
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
-        const modelText = '模型：' + modelLabel(model);
+        const modelText = timeText + ' 模型：' + modelLabel(model);
         assistantMeta.textContent = modelText;
         assistantMeta.title = modelText;
         assistantContent.textContent = '正在思考中…';
@@ -931,7 +944,7 @@
         }
 
         const result = await readCompletion(response, assistantContent, reasoningItem);
-        return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
+        return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [], timeText: timeText };
       }
       throw new Error('没有可用模型');
     }
@@ -975,7 +988,7 @@
           }
           addErrorBubble('<模型未生成正文>', assistant.meta.textContent);
         }
-        assistant.meta.textContent = '模型：' + modelLabel(result.model);
+        assistant.meta.textContent = result.timeText + ' 模型：' + modelLabel(result.model);
         assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
       } catch (error) {

@@ -99,7 +99,7 @@
       color: #8c959f; font-size: 12px; line-height: 1.4;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .message-meta:empty, .message.user .message-meta { display: none; }
+    .message-meta:empty { display: none; }
 
     .reasoning-message { margin-bottom: 12px; }
     .reasoning-details {
@@ -380,6 +380,12 @@
         : model.id;
     }
 
+    function formatTime(date) {
+      const pad = function (value) { return value < 10 ? '0' + value : '' + value; };
+      return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' +
+        pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+    }
+
     function renderWelcome() {
       viewEl.textContent = '';
       const welcome = document.createElement('div');
@@ -414,7 +420,11 @@
       content.textContent = text || '';
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      if (role === 'assistant') item.appendChild(meta);
+      if (role === 'user') {
+        meta.textContent = formatTime(new Date());
+        meta.title = meta.textContent;
+      }
+      item.appendChild(meta);
       item.appendChild(content);
       viewEl.appendChild(item);
       scrollToBottom();
@@ -704,6 +714,7 @@
     }
 
     async function requestWithFallback(requestMessages, assistantContent, assistantMeta, reasoningItem, signal) {
+      const timeText = formatTime(new Date());
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -714,7 +725,7 @@
 
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
-        const modelText = '模型：' + modelLabel(model);
+        const modelText = timeText + ' 模型：' + modelLabel(model);
         assistantMeta.textContent = modelText;
         assistantMeta.title = modelText;
         assistantContent.textContent = '正在思考中…';
@@ -746,7 +757,7 @@
         }
 
         const result = await readCompletion(response, assistantContent, reasoningItem);
-        return { model: model, answer: result.text, finishReason: result.finishReason };
+        return { model: model, answer: result.text, finishReason: result.finishReason, timeText: timeText };
       }
       throw new Error('没有可用模型');
     }
@@ -782,7 +793,7 @@
           assistant.item.hidden = true;
           addErrorBubble('<模型未生成正文>', assistant.meta.textContent);
         }
-        assistant.meta.textContent = '模型：' + modelLabel(result.model);
+        assistant.meta.textContent = result.timeText + ' 模型：' + modelLabel(result.model);
         assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
       } catch (error) {
