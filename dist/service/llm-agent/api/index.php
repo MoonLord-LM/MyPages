@@ -1,0 +1,842 @@
+<?php
+
+# 需要授权：
+# chown -R 'www-data:www-data' '/var/www/'
+# mkdir -p '/var/www/agent' && chown -R 'www-data:www-data' '/var/www/agent'
+
+# 需要配置文件：
+# /var/www/config/models.json
+# 配置文件格式：
+# { "models": [ { "id", "name", "vendor", "url", "apiKey", "desc" } ] }
+
+const MODELS_FILE = '/var/www/config/models.json';
+const AGENT_LOG = '/var/www/config/agent.log';
+const AGENT_LOG_MAX_BYTES = 5 * 1024 * 1024;
+const AGENT_SESSIONS_FILE = '/var/www/config/agent.sessions.json';
+const AGENT_SESSION_TTL = 24 * 60 * 60;
+const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
+const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
+const AGENT_PASSWORD_ITERATIONS = 10000000;
+const AGENT_WORKSPACE = '/var/www/agent';
+const MAX_TOOL_ROUNDS = 10;
+const MAX_TOOL_OUTPUT_CHARS = 8000;
+const MAX_FILE_READ_CHARS = 50000;
+const RUN_TIMEOUT_SECONDS = 60;
+
+date_default_timezone_set('Asia/Shanghai');
+mb_internal_encoding('UTF-8');
+ini_set('default_charset', 'UTF-8');
+
+function output_json($status_code, $data) {
+    http_response_code($status_code);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+    exit;
+}
+
+function output_error($status_code, $message) {
+    output_json($status_code, ['error' => ['message' => $message, 'type' => $message, 'code' => $message, 'param' => $message]]);
+}
+
+function read_model_config() {
+    $content = @file_get_contents(MODELS_FILE);
+    if ($content === false) {
+        output_error(500, 'config unavailable');
+    }
+    $config = json_decode($content, true);
+    if (!is_array($config) || !isset($config['models']) || !is_array($config['models'])) {
+        output_error(500, 'config invalid');
+    }
+    $models = [];
+    foreach ($config['models'] as $model) {
+        if (isset($model['id'], $model['url'], $model['apiKey'])) {
+            if (is_string($model['id']) && is_string($model['url']) && is_string($model['apiKey'])) {
+                $models[] = $model;
+            }
+        }
+    }
+    $config['models'] = $models;
+    return $config;
+}
+
+function list_models($config) {
+    $ids = [];
+    $data = [];
+    foreach ($config['models'] as $model) {
+        $id = $model['id'];
+        $name = isset($model['name']) ? $model['name'] : '';
+        if ($id !== '' && !in_array($id, $ids, true)) {
+            $ids[] = $id;
+            $data[] = ['id' => $id, 'object' => 'model', 'created' => 0, 'owned_by' => $name];
+        }
+    }
+    output_json(200, ['object' => 'list', 'data' => $data]);
+}
+
+function find_model_by_id($config, $id) {
+    $pool = [];
+    foreach ($config['models'] as $model) {
+        if ($model['id'] === $id) {
+            $pool[] = $model;
+        }
+    }
+    if (count($pool) === 0) {
+        return null;
+    }
+    return $pool[array_rand($pool)];
+}
+
+function get_model_info($config, $id) {
+    $model = find_model_by_id($config, $id);
+    if ($model === null) {
+        output_error(404, 'model not found');
+    }
+    output_json(200, [
+        'id' => $id,
+        'object' => 'model',
+        'created' => 0,
+        'owned_by' => isset($model['name']) ? $model['name'] : '',
+        'name' => isset($model['name']) ? $model['name'] : '',
+        'vendor' => isset($model['vendor']) ? $model['vendor'] : '',
+        'desc' => isset($model['desc']) ? $model['desc'] : '',
+    ]);
+}
+
+function append_agent_log($request, $status_code, $response) {
+    if (@filesize(AGENT_LOG) > AGENT_LOG_MAX_BYTES) {
+        @file_put_contents(AGENT_LOG, '', LOCK_EX);
+    }
+    $decoded = is_array($response) ? $response : json_decode($response, true);
+    if (!is_array($decoded)) {
+        $decoded = $response;
+    }
+    $record = [
+        'timestamp' => date('Y-m-d H:i:s'),
+        'request' => $request,
+        'code' => $status_code,
+        'response' => $decoded,
+    ];
+    $line = json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    @file_put_contents(AGENT_LOG, $line . "\n", FILE_APPEND | LOCK_EX);
+}
+
+function show_agent_log() {
+    $content = @file_get_contents(AGENT_LOG);
+    $records = [];
+    if ($content !== false) {
+        foreach (explode("\n", $content) as $line) {
+            $record = json_decode(trim($line), true);
+            if (is_array($record)) {
+                $records[] = $record;
+            }
+        }
+    }
+    output_json(200, $records);
+}
+
+function clear_agent_log() {
+    @file_put_contents(AGENT_LOG, '', LOCK_EX);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'clear ok';
+}
+
+function read_sessions() {
+    $content = @file_get_contents(AGENT_SESSIONS_FILE);
+    $sessions = $content === false ? [] : json_decode($content, true);
+    if (!is_array($sessions)) {
+        return [];
+    }
+    $now = time();
+    $valid = [];
+    foreach ($sessions as $session_id => $expires_at) {
+        if (is_string($session_id) && is_numeric($expires_at) && (int)$expires_at > $now) {
+            $valid[$session_id] = (int)$expires_at;
+        }
+    }
+    return $valid;
+}
+
+function create_session() {
+    $sessions = read_sessions();
+    $session_id = bin2hex(random_bytes(32));
+    $expires_at = time() + AGENT_SESSION_TTL;
+    $sessions[$session_id] = $expires_at;
+    if (@file_put_contents(AGENT_SESSIONS_FILE, json_encode($sessions), LOCK_EX) === false) {
+        return null;
+    }
+    return ['session_id' => $session_id, 'expires_at' => $expires_at];
+}
+
+function check_session() {
+    $session_id = isset($_SERVER['HTTP_X_SESSION_ID']) ? trim((string)$_SERVER['HTTP_X_SESSION_ID']) : '';
+    if ($session_id === '') {
+        return false;
+    }
+    $sessions = read_sessions();
+    return isset($sessions[$session_id]);
+}
+
+function verify_password($password) {
+    if (!function_exists('openssl_pbkdf2')) {
+        return null;
+    }
+    $salt = hex2bin(AGENT_PASSWORD_SALT);
+    if ($salt === false) {
+        return null;
+    }
+    $key = openssl_pbkdf2($password, $salt, 32, AGENT_PASSWORD_ITERATIONS, 'sha512');
+    if ($key === false) {
+        return null;
+    }
+    return hash_equals(AGENT_PASSWORD_HASH, bin2hex($key));
+}
+
+function auth_verify() {
+    @set_time_limit(120);
+    $input = file_get_contents('php://input');
+    $request = json_decode($input, true);
+    $password = is_array($request) && isset($request['password']) && is_string($request['password']) ? $request['password'] : '';
+    if ($password === '') {
+        output_error(400, 'password required');
+    }
+    $verified = verify_password($password);
+    if ($verified === null) {
+        output_error(500, 'verify unavailable');
+    }
+    if (!$verified) {
+        output_error(401, 'password incorrect');
+    }
+    $session = create_session();
+    if ($session === null) {
+        output_error(500, 'session unavailable');
+    }
+    output_json(200, $session);
+}
+
+function workspace_dir() {
+    if (!is_dir(AGENT_WORKSPACE)) {
+        @mkdir(AGENT_WORKSPACE, 0755, true);
+    }
+    $workspace = realpath(AGENT_WORKSPACE);
+    return $workspace === false ? null : $workspace;
+}
+
+function utf8_text($text) {
+    if (!mb_check_encoding($text, 'UTF-8')) {
+        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+    }
+    return $text;
+}
+
+function resolve_workspace_path($path, $workspace) {
+    if (!is_string($path)) {
+        return null;
+    }
+    $path = trim($path);
+    if ($path === '') {
+        return null;
+    }
+    $target = substr($path, 0, 1) === '/' ? $path : $workspace . '/' . $path;
+    $parts = [];
+    foreach (explode('/', $target) as $part) {
+        if ($part === '' || $part === '.') {
+            continue;
+        }
+        if ($part === '..') {
+            array_pop($parts);
+            continue;
+        }
+        $parts[] = $part;
+    }
+    $resolved = '/' . implode('/', $parts);
+    if ($resolved === $workspace) {
+        return $resolved;
+    }
+    if (strpos($resolved, $workspace . '/') !== 0) {
+        return null;
+    }
+    $real = realpath($resolved);
+    if ($real !== false) {
+        return strpos($real, $workspace . '/') === 0 ? $resolved : null;
+    }
+    # 新文件：最近的已存在父目录必须在工作目录内，避免通过软链接跳出
+    $parent = dirname($resolved);
+    while ($parent !== $workspace && strpos($parent, $workspace . '/') === 0 && !file_exists($parent)) {
+        $parent = dirname($parent);
+    }
+    $real_parent = realpath($parent);
+    if ($real_parent === false || ($real_parent !== $workspace && strpos($real_parent, $workspace . '/') !== 0)) {
+        return null;
+    }
+    return $resolved;
+}
+
+function tool_read_file($arguments, $workspace) {
+    $path = resolve_workspace_path(isset($arguments['path']) ? $arguments['path'] : '', $workspace);
+    if ($path === null) {
+        return ['ok' => false, 'error' => '路径无效或超出工作目录'];
+    }
+    if (is_dir($path)) {
+        return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不是文件'];
+    }
+    if (!is_file($path)) {
+        return ['ok' => false, 'path' => $path, 'error' => '文件不存在'];
+    }
+
+    $start_line = isset($arguments['start_line']) && is_numeric($arguments['start_line']) ? (int)$arguments['start_line'] : 1;
+    if ($start_line < 1) {
+        $start_line = 1;
+    }
+    $end_line = isset($arguments['end_line']) && is_numeric($arguments['end_line']) ? (int)$arguments['end_line'] : 0;
+    if ($end_line > 0 && $end_line < $start_line) {
+        return ['ok' => false, 'path' => $path, 'error' => 'end_line 不能小于 start_line'];
+    }
+    $max_chars = isset($arguments['max_chars']) && is_numeric($arguments['max_chars']) ? (int)$arguments['max_chars'] : MAX_TOOL_OUTPUT_CHARS;
+    if ($max_chars < 1) {
+        $max_chars = MAX_TOOL_OUTPUT_CHARS;
+    }
+    if ($max_chars > MAX_FILE_READ_CHARS) {
+        $max_chars = MAX_FILE_READ_CHARS;
+    }
+
+    $content = @file_get_contents($path);
+    if ($content === false) {
+        return ['ok' => false, 'path' => $path, 'error' => '文件读取失败'];
+    }
+    $size_bytes = (int)@filesize($path);
+    $modified_time = date('Y-m-d H:i:s', (int)@filemtime($path));
+    if (strpos(substr($content, 0, 8192), "\0") !== false) {
+        return [
+            'ok' => false,
+            'path' => $path,
+            'size_bytes' => $size_bytes,
+            'modified_time' => $modified_time,
+            'is_binary' => true,
+            'error' => '目标是二进制文件，不支持按文本读取',
+        ];
+    }
+    $content = utf8_text($content);
+
+    $text = str_replace(["\r\n", "\r"], "\n", $content);
+    if ($text !== '' && substr($text, -1) === "\n") {
+        $text = substr($text, 0, -1);
+    }
+    $lines = $content === '' ? [] : explode("\n", $text);
+    $total_lines = count($lines);
+    $last_line = $end_line > 0 ? min($end_line, $total_lines) : $total_lines;
+    $selected = $start_line <= $last_line ? array_slice($lines, $start_line - 1, $last_line - $start_line + 1) : [];
+    $returned = implode("\n", $selected);
+    $truncated = false;
+    if (mb_strlen($returned, 'UTF-8') > $max_chars) {
+        $returned = mb_substr($returned, 0, $max_chars, 'UTF-8');
+        $truncated = true;
+    }
+    $returned_lines = count($selected);
+    $actual_end_line = $returned_lines > 0 ? $start_line + $returned_lines - 1 : 0;
+
+    return [
+        'ok' => true,
+        'path' => $path,
+        'size_bytes' => $size_bytes,
+        'modified_time' => $modified_time,
+        'total_lines' => $total_lines,
+        'start_line' => $start_line,
+        'end_line' => $actual_end_line,
+        'returned_lines' => $returned_lines,
+        'truncated' => $truncated,
+        'content' => $returned,
+    ];
+}
+
+function tool_write_file($arguments, $workspace) {
+    $path = resolve_workspace_path(isset($arguments['path']) ? $arguments['path'] : '', $workspace);
+    if ($path === null) {
+        return ['ok' => false, 'error' => '路径无效或超出工作目录'];
+    }
+    if (is_dir($path)) {
+        return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不能写入文件'];
+    }
+    if (!array_key_exists('content', $arguments) || !is_string($arguments['content'])) {
+        return ['ok' => false, 'path' => $path, 'error' => '缺少必填参数 content'];
+    }
+    $content = $arguments['content'];
+    $existed = is_file($path);
+    $parent = dirname($path);
+    if (!is_dir($parent) && !@mkdir($parent, 0755, true)) {
+        return ['ok' => false, 'path' => $path, 'error' => '创建目录失败'];
+    }
+    $bytes = @file_put_contents($path, $content, LOCK_EX);
+    if ($bytes === false) {
+        return ['ok' => false, 'path' => $path, 'error' => '文件写入失败'];
+    }
+
+    $text = str_replace(["\r\n", "\r"], "\n", $content);
+    if ($text !== '' && substr($text, -1) === "\n") {
+        $text = substr($text, 0, -1);
+    }
+    return [
+        'ok' => true,
+        'path' => $path,
+        'created' => !$existed,
+        'size_bytes' => $bytes,
+        'modified_time' => date('Y-m-d H:i:s', (int)@filemtime($path)),
+        'total_lines' => $content === '' ? 0 : substr_count($text, "\n") + 1,
+    ];
+}
+
+function tool_run_file($arguments, $workspace) {
+    $path = resolve_workspace_path(isset($arguments['path']) ? $arguments['path'] : '', $workspace);
+    if ($path === null) {
+        return ['ok' => false, 'error' => '路径无效或超出工作目录'];
+    }
+    if (is_dir($path)) {
+        return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不是文件'];
+    }
+    if (!is_file($path)) {
+        return ['ok' => false, 'path' => $path, 'error' => '文件不存在'];
+    }
+    if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'sh') {
+        return ['ok' => false, 'path' => $path, 'error' => '仅支持 .sh 脚本文件'];
+    }
+    $timeout = RUN_TIMEOUT_SECONDS;
+    if (isset($arguments['timeout']) && is_numeric($arguments['timeout'])) {
+        $timeout = (int)$arguments['timeout'];
+    }
+    if ($timeout < 0) {
+        return ['ok' => false, 'path' => $path, 'error' => 'timeout 不能小于 0'];
+    }
+
+    # 数组形式直接执行，不经过 shell 拼接
+    $process_command = $timeout > 0
+        ? ['timeout', '-k', '5', (string)$timeout, 'sh', $path]
+        : ['sh', $path];
+    $pipes = [];
+    $started = microtime(true);
+    $process = @proc_open($process_command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $workspace);
+    if (!is_resource($process)) {
+        return ['ok' => false, 'path' => $path, 'error' => '启动进程失败'];
+    }
+    fclose($pipes[0]);
+    stream_set_blocking($pipes[1], false);
+    stream_set_blocking($pipes[2], false);
+
+    $stdout = '';
+    $stderr = '';
+    $stdout_truncated = false;
+    $stderr_truncated = false;
+    $max_bytes = MAX_TOOL_OUTPUT_CHARS * 4;
+    $exit_code = null;
+    $running = true;
+    $deadline = $timeout > 0 ? $started + $timeout + 10 : null;
+    while ($running || !feof($pipes[1]) || !feof($pipes[2])) {
+        $read = [];
+        if (!feof($pipes[1])) {
+            $read[] = $pipes[1];
+        }
+        if (!feof($pipes[2])) {
+            $read[] = $pipes[2];
+        }
+        if (count($read) > 0) {
+            $write = null;
+            $except = null;
+            @stream_select($read, $write, $except, 0, 100000);
+            foreach ($read as $stream) {
+                $chunk = fread($stream, 8192);
+                if ($chunk === false || $chunk === '') {
+                    continue;
+                }
+                if ($stream === $pipes[1]) {
+                    if (strlen($stdout) < $max_bytes) {
+                        $stdout .= $chunk;
+                    } else {
+                        $stdout_truncated = true;
+                    }
+                } else {
+                    if (strlen($stderr) < $max_bytes) {
+                        $stderr .= $chunk;
+                    } else {
+                        $stderr_truncated = true;
+                    }
+                }
+            }
+        } else {
+            usleep(10000);
+        }
+        $status = proc_get_status($process);
+        $running = $status['running'];
+        if (!$running && $exit_code === null) {
+            $exit_code = $status['exitcode'];
+        }
+        if ($deadline !== null && microtime(true) > $deadline) {
+            @proc_terminate($process, 9);
+            if ($exit_code === null) {
+                $exit_code = -1;
+            }
+            break;
+        }
+    }
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $close_code = proc_close($process);
+    if ($exit_code === null) {
+        $exit_code = $close_code;
+    }
+    $duration_ms = (int)round((microtime(true) - $started) * 1000);
+
+    $stdout = utf8_text($stdout);
+    $stderr = utf8_text($stderr);
+    if (mb_strlen($stdout, 'UTF-8') > MAX_TOOL_OUTPUT_CHARS) {
+        $stdout = mb_substr($stdout, 0, MAX_TOOL_OUTPUT_CHARS, 'UTF-8');
+        $stdout_truncated = true;
+    }
+    if (mb_strlen($stderr, 'UTF-8') > MAX_TOOL_OUTPUT_CHARS) {
+        $stderr = mb_substr($stderr, 0, MAX_TOOL_OUTPUT_CHARS, 'UTF-8');
+        $stderr_truncated = true;
+    }
+    $timed_out = ($timeout > 0 && ($exit_code === 124 || $exit_code === 137 || $exit_code === -1));
+    $result = [
+        'ok' => $exit_code === 0 && !$timed_out,
+        'path' => $path,
+        'exit_code' => $exit_code,
+        'timed_out' => $timed_out,
+        'stdout' => $stdout,
+        'stderr' => $stderr,
+        'stdout_truncated' => $stdout_truncated,
+        'stderr_truncated' => $stderr_truncated,
+        'duration_ms' => $duration_ms,
+        'working_directory' => $workspace,
+    ];
+    if ($timed_out) {
+        $result['error'] = '执行超时（' . $timeout . ' 秒），进程已终止';
+    }
+    return $result;
+}
+
+function execute_tool($name, $arguments, $workspace) {
+    if ($name === 'read_file') {
+        return tool_read_file($arguments, $workspace);
+    }
+    if ($name === 'write_file') {
+        return tool_write_file($arguments, $workspace);
+    }
+    if ($name === 'run_file') {
+        return tool_run_file($arguments, $workspace);
+    }
+    return ['ok' => false, 'error' => '未知工具: ' . $name];
+}
+
+function agent_tool_definitions() {
+    return [
+        [
+            'type' => 'function',
+            'function' => [
+                'name' => 'read_file',
+                'description' => '读取工作目录内的文本文件，支持按行范围（行号从 1 开始）和最大字符数截断，返回文件大小、修改时间、总行数和内容。',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'path' => ['type' => 'string', 'description' => '文件路径（相对工作目录，或工作目录内的绝对路径）'],
+                        'start_line' => ['type' => 'integer', 'description' => '起始行号（从 1 开始），默认 1'],
+                        'end_line' => ['type' => 'integer', 'description' => '结束行号（包含），默认读到文件末尾'],
+                        'max_chars' => ['type' => 'integer', 'description' => '返回内容的最大字符数，默认 ' . MAX_TOOL_OUTPUT_CHARS . '，最大 ' . MAX_FILE_READ_CHARS],
+                    ],
+                    'required' => ['path'],
+                ],
+            ],
+        ],
+        [
+            'type' => 'function',
+            'function' => [
+                'name' => 'write_file',
+                'description' => '写入工作目录内的文本文件，文件不存在则创建，已存在则覆盖全部内容。',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'path' => ['type' => 'string', 'description' => '文件路径（相对工作目录，或工作目录内的绝对路径）'],
+                        'content' => ['type' => 'string', 'description' => '要写入的完整文本内容，可为空字符串'],
+                    ],
+                    'required' => ['path', 'content'],
+                ],
+            ],
+        ],
+        [
+            'type' => 'function',
+            'function' => [
+                'name' => 'run_file',
+                'description' => '执行工作目录内的 shell 脚本（仅支持 .sh），返回退出码、stdout、stderr、耗时和是否超时。',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'path' => ['type' => 'string', 'description' => '脚本路径（相对工作目录，或工作目录内的绝对路径），仅支持 .sh 文件'],
+                        'timeout' => ['type' => 'integer', 'description' => '超时时间（秒），默认 ' . RUN_TIMEOUT_SECONDS . '，可指定更大值，0 表示不限制超时'],
+                    ],
+                    'required' => ['path'],
+                ],
+            ],
+        ],
+    ];
+}
+
+function agent_system_prompt($workspace) {
+    return implode("\n", [
+        '你是一个可以使用工具的助手，通过调用工具完成任务，不要猜测文件内容或执行结果。',
+        '工作目录：' . $workspace,
+        '可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_file（执行 .sh 脚本）。',
+        '工具的路径基于工作目录，只能访问工作目录内的文件；修改已有文件前先用 read_file 读取。',
+        '除非用户明确要求，不要执行关机、重启、删除系统文件等危险操作。',
+        '最终回答使用用户的语言，简洁说明完成的操作和结果。',
+    ]);
+}
+
+function call_model($model, $payload) {
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'status' => 500, 'data' => null, 'error' => 'curl unavailable'];
+    }
+    $payload_json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $curl_request = curl_init($model['url']);
+    if ($curl_request === false) {
+        return ['ok' => false, 'status' => 500, 'data' => null, 'error' => 'curl init error'];
+    }
+    curl_setopt_array($curl_request, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload_json,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $model['apiKey'],
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 30,
+        CURLOPT_TIMEOUT => 300,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+    ]);
+    $body = curl_exec($curl_request);
+    $status_code = curl_getinfo($curl_request, CURLINFO_HTTP_CODE);
+    if ($body === false) {
+        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream unavailable'];
+    }
+    $decoded = json_decode($body, true);
+    if (!is_array($decoded)) {
+        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream json unavailable'];
+    }
+    if ($status_code >= 400) {
+        return ['ok' => false, 'status' => $status_code, 'data' => $decoded, 'error' => 'upstream error'];
+    }
+    if (isset($decoded['error'])) {
+        return ['ok' => false, 'status' => 502, 'data' => $decoded, 'error' => 'upstream json contains error'];
+    }
+    if (!isset($decoded['choices'][0]['message']) || !is_array($decoded['choices'][0]['message'])) {
+        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream response invalid'];
+    }
+    return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
+}
+
+function output_chat_completion_chunk($chunk, $choices, $usage = null) {
+    $chunk['choices'] = $choices;
+    if ($usage !== null) {
+        $chunk['usage'] = $usage;
+    }
+    echo 'data: ' . json_encode($chunk, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
+}
+
+function output_chat_completion_stream($response) {
+    header('Content-Type: text/event-stream; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('X-Accel-Buffering: no');
+
+    $chunk = [
+        'id' => isset($response['id']) ? $response['id'] : 'chatcmpl-' . bin2hex(random_bytes(16)),
+        'object' => 'chat.completion.chunk',
+        'created' => isset($response['created']) ? $response['created'] : time(),
+        'model' => isset($response['model']) ? $response['model'] : '',
+    ];
+    if (isset($response['system_fingerprint'])) {
+        $chunk['system_fingerprint'] = $response['system_fingerprint'];
+    }
+
+    $choice = $response['choices'][0];
+    $message = $choice['message'];
+    $index = isset($choice['index']) ? $choice['index'] : 0;
+    $delta = [
+        'role' => 'assistant',
+        'content' => isset($message['content']) ? $message['content'] : '',
+    ];
+    if (isset($message['reasoning_content']) && is_string($message['reasoning_content'])) {
+        $delta['reasoning_content'] = $message['reasoning_content'];
+    }
+
+    $first_chunk = $chunk;
+    $first_chunk['agent_trace'] = isset($response['agent_trace']) ? $response['agent_trace'] : [];
+    output_chat_completion_chunk($first_chunk, [[
+        'index' => $index,
+        'delta' => $delta,
+        'finish_reason' => null,
+    ]]);
+
+    output_chat_completion_chunk($chunk, [[
+        'index' => $index,
+        'delta' => new stdClass(),
+        'finish_reason' => isset($choice['finish_reason']) ? $choice['finish_reason'] : 'stop',
+    ]]);
+
+    if (isset($response['usage'])) {
+        output_chat_completion_chunk($chunk, [], $response['usage']);
+    }
+
+    echo "data: [DONE]\n\n";
+    exit;
+}
+
+function agent_request($config) {
+    $input = file_get_contents('php://input');
+    $request = json_decode($input, true);
+    if (!is_array($request)) {
+        append_agent_log($input, 400, 'request invalid');
+        output_error(400, 'request invalid');
+    }
+    if (!isset($request['messages']) || !is_array($request['messages']) || count($request['messages']) === 0) {
+        append_agent_log($request, 400, 'messages invalid');
+        output_error(400, 'messages invalid');
+    }
+
+    $model = find_model_by_id($config, isset($request['model']) ? $request['model'] : '');
+    if ($model === null) {
+        append_agent_log($request, 404, 'model not found');
+        output_error(404, 'model not found');
+    }
+    $workspace = workspace_dir();
+    if ($workspace === null) {
+        append_agent_log($request, 500, 'workspace unavailable');
+        output_error(500, 'workspace unavailable');
+    }
+
+    $original_stream = isset($request['stream']) && $request['stream'] === true;
+    $messages = $request['messages'];
+    array_unshift($messages, ['role' => 'system', 'content' => agent_system_prompt($workspace)]);
+    $tools = agent_tool_definitions();
+    $trace = [];
+    $response = null;
+    $finished = false;
+
+    for ($round = 1; $round <= MAX_TOOL_ROUNDS; $round++) {
+        $payload = $request;
+        $payload['model'] = $model['id'];
+        $payload['messages'] = $messages;
+        $payload['tools'] = $tools;
+        $payload['tool_choice'] = 'auto';
+        $payload['stream'] = false;
+        unset($payload['stream_options']);
+
+        $result = call_model($model, $payload);
+        if (!$result['ok']) {
+            append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error']);
+            if ($result['data'] !== null) {
+                http_response_code($result['status']);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode($result['data'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+                exit;
+            }
+            output_error($result['status'], $result['error']);
+        }
+
+        $response = $result['data'];
+        $response['choices'] = array_values($response['choices']);
+        $message = $response['choices'][0]['message'];
+        $tool_calls = isset($message['tool_calls']) && is_array($message['tool_calls']) ? $message['tool_calls'] : [];
+        if (count($tool_calls) === 0) {
+            $finished = true;
+            break;
+        }
+
+        $normalized_calls = [];
+        foreach ($tool_calls as $tool_call) {
+            $call_id = isset($tool_call['id']) && is_string($tool_call['id']) && $tool_call['id'] !== ''
+                ? $tool_call['id']
+                : 'call_' . bin2hex(random_bytes(8));
+            $call_name = isset($tool_call['function']['name']) && is_string($tool_call['function']['name'])
+                ? $tool_call['function']['name']
+                : '';
+            $raw_arguments = isset($tool_call['function']['arguments']) ? $tool_call['function']['arguments'] : '';
+            if (is_array($raw_arguments)) {
+                $raw_arguments = json_encode($raw_arguments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+            if (!is_string($raw_arguments)) {
+                $raw_arguments = '{}';
+            }
+            $normalized_calls[] = [
+                'id' => $call_id,
+                'type' => 'function',
+                'function' => ['name' => $call_name, 'arguments' => $raw_arguments],
+            ];
+        }
+        $messages[] = [
+            'role' => 'assistant',
+            'content' => array_key_exists('content', $message) ? $message['content'] : '',
+            'tool_calls' => $normalized_calls,
+        ];
+
+        foreach ($normalized_calls as $tool_call) {
+            $call_name = $tool_call['function']['name'];
+            $arguments = json_decode($tool_call['function']['arguments'], true);
+            if (!is_array($arguments)) {
+                $arguments = [];
+                $tool_result = ['ok' => false, 'error' => '工具参数不是合法的 JSON 对象'];
+            } else {
+                $tool_result = execute_tool($call_name, $arguments, $workspace);
+            }
+            $messages[] = [
+                'role' => 'tool',
+                'tool_call_id' => $tool_call['id'],
+                'content' => json_encode($tool_result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            ];
+            $trace[] = [
+                'round' => $round,
+                'name' => $call_name,
+                'arguments' => $arguments,
+                'result' => $tool_result,
+            ];
+        }
+    }
+
+    if (!$finished) {
+        append_agent_log($request, 500, 'max tool rounds exceeded');
+        output_error(500, 'max tool rounds exceeded');
+    }
+
+    $response['agent_trace'] = $trace;
+    append_agent_log($request, 200, $response);
+    if ($original_stream) {
+        output_chat_completion_stream($response);
+    }
+    output_json(200, $response);
+}
+
+$method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '';
+$path = isset($_SERVER['PATH_INFO']) ? $_SERVER['PATH_INFO'] : '';
+
+if ($method === 'POST' && $path === '/v1/auth/verify') {
+    auth_verify();
+}
+if (!check_session()) {
+    output_error(401, 'session invalid');
+}
+
+if ($method === 'GET') {
+    if ($path === '/v1/log/view') {
+        show_agent_log();
+    } elseif ($path === '/v1/log/clear') {
+        clear_agent_log();
+    } elseif (strpos($path, '/v1/models/') === 0) {
+        $config = read_model_config();
+        get_model_info($config, urldecode(substr($path, strlen('/v1/models/'))));
+    } else {
+        $config = read_model_config();
+        list_models($config);
+    }
+} elseif ($method === 'POST') {
+    $config = read_model_config();
+    agent_request($config);
+} else {
+    header('Allow: GET, POST');
+    output_error(405, 'method not allowed');
+}
