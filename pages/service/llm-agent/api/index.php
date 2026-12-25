@@ -140,6 +140,18 @@ function clear_agent_log() {
     echo 'clear ok';
 }
 
+function start_sse_stream() {
+    if (headers_sent()) {
+        return;
+    }
+    while (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+    header('Content-Type: text/event-stream; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('X-Accel-Buffering: no');
+}
+
 function read_sessions() {
     $content = @file_get_contents(AGENT_SESSIONS_FILE);
     $sessions = $content === false ? [] : json_decode($content, true);
@@ -640,18 +652,6 @@ function normalize_chat_completion_response($response, $model_id) {
     }
     unset($choice);
     return $response;
-}
-
-function start_sse_stream() {
-    if (headers_sent()) {
-        return;
-    }
-    while (ob_get_level() > 0) {
-        ob_end_flush();
-    }
-    header('Content-Type: text/event-stream; charset=utf-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate');
-    header('X-Accel-Buffering: no');
 }
 
 function output_sse_event($event) {

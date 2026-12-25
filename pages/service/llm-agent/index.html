@@ -1100,18 +1100,18 @@
       try {
         const result = await requestWithFallback(requestMessages, replyView, controller.signal);
         const answer = result.answer;
-        const trace = Array.isArray(result.trace) ? result.trace : [];
-        if (trace.length && replyView.tools) {
-          renderToolCalls(replyView.tools, trace);
-        }
-        if (replyView.tools) replyView.tools.details.open = false;
-        if (replyView.reasoning) replyView.reasoning.details.open = false;
         messages.push({ role: 'assistant', content: answer });
         conversationRecords.push({
           '用户输入': text,
           '模型名称': modelLabel(result.model),
           '模型回复': answer
         });
+        if (replyView.reasoning) replyView.reasoning.details.open = false;
+        const trace = Array.isArray(result.trace) ? result.trace : [];
+        if (trace.length && replyView.tools) {
+          renderToolCalls(replyView.tools, trace);
+        }
+        if (replyView.tools) replyView.tools.details.open = false;
         if (answer) {
           renderMarkdown(assistant.content, answer);
           addAssistantMeta(assistant.content, startedAt);
