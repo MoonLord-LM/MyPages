@@ -650,11 +650,7 @@
 
     function appendAttemptBlock(replyView, el) {
       removePlaceholder(replyView);
-      if (replyView.meta && replyView.meta.parentNode === replyView.item) {
-        replyView.item.insertBefore(el, replyView.meta);
-      } else {
-        replyView.item.appendChild(el);
-      }
+      replyView.item.appendChild(el);
       scrollToBottom();
     }
 
@@ -676,14 +672,16 @@
       }
       replyView.meta.textContent = timeMetaText(replyView, finished);
       replyView.meta.title = replyView.meta.textContent;
-      if (replyView.meta.parentNode !== replyView.item || replyView.meta !== replyView.item.lastChild) {
+      const anchor = replyView.currentStep && replyView.currentStep.content ? replyView.currentStep.content.el : null;
+      if (anchor && anchor.parentNode === replyView.item) {
+        if (replyView.meta.nextSibling !== anchor) replyView.item.insertBefore(replyView.meta, anchor);
+      } else if (replyView.meta.parentNode !== replyView.item) {
         replyView.item.appendChild(replyView.meta);
       }
     }
 
     function ensureAssistantMeta(replyView) {
-      if (replyView.bodyStartedAt) return;
-      replyView.bodyStartedAt = new Date();
+      if (!replyView.bodyStartedAt) replyView.bodyStartedAt = new Date();
       updateAssistantMeta(replyView, false);
     }
 
@@ -1288,18 +1286,15 @@
 
     function finalizeReplyAttempt(replyView, beforeEl) {
       removePlaceholder(replyView);
-      const blocks = Array.from(replyView.item.children).filter(function (el) {
-        return el !== replyView.modelMeta && el !== replyView.meta;
-      });
-      if (blocks.length || replyView.meta) {
+      const children = Array.from(replyView.item.children);
+      const hasContent = children.some(function (el) { return el !== replyView.modelMeta; });
+      if (hasContent) {
         const wrapper = document.createElement('article');
         wrapper.className = 'message assistant message-process';
-        if (replyView.modelMeta) wrapper.appendChild(replyView.modelMeta);
-        blocks.forEach(function (el) {
-          if (el.tagName === 'DETAILS') el.open = false;
+        children.forEach(function (el) {
+          if (el !== replyView.modelMeta && el.tagName === 'DETAILS') el.open = false;
           wrapper.appendChild(el);
         });
-        if (replyView.meta) wrapper.appendChild(replyView.meta);
         if (beforeEl.parentNode) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
       } else if (replyView.modelMeta && replyView.modelMeta.parentNode) {
         replyView.modelMeta.parentNode.removeChild(replyView.modelMeta);
