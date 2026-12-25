@@ -22,6 +22,7 @@ const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
 const AGENT_PASSWORD_ITERATIONS = 10000000;
 const AGENT_WORKSPACE = '/var/www/agent';
+const AGENT_BACKUP_DIR = '/var/tmp/my-llm-agent-backups';
 const RUN_TIMEOUT_SECONDS = 60;
 
 date_default_timezone_set('Asia/Shanghai');
@@ -375,6 +376,22 @@ function tool_write_file($arguments, $workspace) {
     }
     $content = str_replace(["\r\n", "\r"], "\n", utf8_text($arguments['content']));
     $existed = is_file($path);
+    $backup_path = null;
+    if ($existed) {
+        if (!is_dir(AGENT_BACKUP_DIR) && !@mkdir(AGENT_BACKUP_DIR, 0700, true)) {
+            return ['ok' => false, 'path' => $path, 'error' => '备份失败，未写入文件'];
+        }
+        $backup_name = date('Ymd-His') . '-' . bin2hex(random_bytes(32));
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        if ($extension !== '') {
+            $backup_name .= '.' . $extension;
+        }
+        $backup_path = AGENT_BACKUP_DIR . '/' . $backup_name;
+        if (!@copy($path, $backup_path)) {
+            return ['ok' => false, 'path' => $path, 'error' => '备份失败，未写入文件'];
+        }
+        @chmod($backup_path, 0600);
+    }
     $parent = dirname($path);
     if (!is_dir($parent) && !@mkdir($parent, 0755, true)) {
         return ['ok' => false, 'path' => $path, 'error' => '创建目录失败'];
@@ -388,6 +405,7 @@ function tool_write_file($arguments, $workspace) {
         'ok' => true,
         'path' => $path,
         'created' => !$existed,
+        'backup' => $backup_path,
         'size_bytes' => $bytes,
         'modified_time' => date('Y-m-d H:i:s', (int)@filemtime($path)),
         'total_lines' => $content === '' ? 0 : substr_count($content, "\n") + 1,
