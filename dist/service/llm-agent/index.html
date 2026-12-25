@@ -8,6 +8,7 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { color: #1f2328; line-height: 1.6; background: #fafafa; }
+    main.wrap { padding-bottom: 24px; }
     h1 { font-size: 20px; color: #1f2328; margin: 0; line-height: 1.3; }
     button, textarea, select { font: inherit; }
     button { cursor: pointer; }
@@ -23,7 +24,7 @@
 
     .chat-panel {
       display: flex; flex-direction: column;
-      height: calc(100vh - var(--nav-h, 54px) - 160px);
+      height: calc(100vh - var(--nav-h, 54px) - 108px);
       padding: 16px 18px 12px; background: #fff;
       border: 1px solid #e6e9ef; border-radius: 20px;
       box-shadow: 0 6px 20px rgba(31, 35, 40, .035);
@@ -97,7 +98,7 @@
     .message-meta {
       display: block; max-width: 100%; margin-bottom: 1px; padding: 0;
       color: #8c959f; font-size: 12px; line-height: 1.4;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      white-space: pre; overflow: hidden; text-overflow: ellipsis;
     }
     .message-meta:empty { display: none; }
 
@@ -260,7 +261,7 @@
     @media (max-width: 600px) {
       .page-heading { margin-bottom: 16px; }
 
-      .chat-panel { height: calc(100vh - var(--nav-h, 54px) - 145px); padding: 12px; border-radius: 16px; }
+      .chat-panel { height: calc(100vh - var(--nav-h, 54px) - 108px); padding: 12px; border-radius: 16px; }
       .chat-toolbar { gap: 8px; padding: 2px 0 8px; }
       .model-select { flex: 1; min-width: 120px; }
       .toolbar-actions { margin-left: auto; }
@@ -490,7 +491,7 @@ body { overflow-x: clip; }
       <form class="composer" id="chatForm">
         <label class="sr-only" for="messageInput">输入消息</label>
         <div class="composer-row">
-          <textarea id="messageInput" rows="2" placeholder="输入消息，例如：创建并运行 hello.sh…" autocomplete="off"></textarea>
+          <textarea id="messageInput" rows="2" placeholder="输入消息…" autocomplete="off"></textarea>
           <button class="send-button" id="sendButton" type="submit" aria-label="发送" title="发送" disabled>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>
           </button>
@@ -708,6 +709,16 @@ body { overflow-x: clip; }
         pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
     }
 
+    function formatDuration(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const seconds = total % 60;
+      if (hours > 0) return hours + ' 小时 ' + minutes + ' 分 ' + seconds + ' 秒';
+      if (minutes > 0) return minutes + ' 分 ' + seconds + ' 秒';
+      return seconds + ' 秒';
+    }
+
     function renderWelcome() {
       viewEl.textContent = '';
       const welcome = document.createElement('div');
@@ -740,17 +751,27 @@ body { overflow-x: clip; }
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text || '';
-      const meta = document.createElement('div');
-      meta.className = 'message-meta';
       if (role === 'user') {
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
         meta.textContent = formatTime(new Date());
         meta.title = meta.textContent;
+        item.appendChild(meta);
       }
-      item.appendChild(meta);
       item.appendChild(content);
       viewEl.appendChild(item);
       scrollToBottom();
-      return { item: item, content: content, meta: meta };
+      return { item: item, content: content };
+    }
+
+    function addAssistantMeta(contentEl, startedAt) {
+      const meta = document.createElement('div');
+      meta.className = 'message-meta';
+      meta.textContent = formatTime(startedAt) + '  用时 ' + formatDuration(Date.now() - startedAt.getTime());
+      meta.title = meta.textContent;
+      contentEl.parentNode.insertBefore(meta, contentEl);
+      scrollToBottom();
+      return meta;
     }
 
     function addReasoningBubble(assistantContent) {
@@ -849,17 +870,10 @@ body { overflow-x: clip; }
       renderToolCalls(tools, tools.steps);
     }
 
-    function addErrorBubble(text, metaText) {
+    function addErrorBubble(text) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
       item.setAttribute('aria-label', '错误信息');
-      if (metaText) {
-        const meta = document.createElement('div');
-        meta.className = 'message-meta';
-        meta.textContent = metaText;
-        meta.title = metaText;
-        item.appendChild(meta);
-      }
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text;
@@ -1139,8 +1153,7 @@ body { overflow-x: clip; }
       return { text: fullText, finishReason: finishReason, trace: trace };
     }
 
-    async function requestWithFallback(requestMessages, assistantContent, assistantMeta, reasoningItem, toolsItem, signal) {
-      const timeText = formatTime(new Date());
+    async function requestWithFallback(requestMessages, assistantContent, reasoningItem, toolsItem, signal) {
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -1151,9 +1164,6 @@ body { overflow-x: clip; }
 
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
-        const modelText = timeText + ' 模型：' + modelLabel(model);
-        assistantMeta.textContent = modelText;
-        assistantMeta.title = modelText;
         assistantContent.textContent = '正在思考中…';
         const response = await fetchWithAuth(completionsUrl.href, {
           method: 'POST',
@@ -1187,13 +1197,14 @@ body { overflow-x: clip; }
         }
 
         const result = await readCompletion(response, assistantContent, reasoningItem, toolsItem);
-        return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [], timeText: timeText };
+        return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
       }
       throw new Error('没有可用模型');
     }
 
     async function sendMessage(text) {
       const messageSession = sessionId;
+      const startedAt = new Date();
       if (viewEl.querySelector('.welcome')) {
         viewEl.textContent = '';
         welcomeInfoEl = null;
@@ -1209,7 +1220,7 @@ body { overflow-x: clip; }
       const controller = new AbortController();
       activeController = controller;
       try {
-        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta, reasoning.item, tools, controller.signal);
+        const result = await requestWithFallback(requestMessages, assistant.content, reasoning.item, tools, controller.signal);
         const answer = result.answer;
         const trace = Array.isArray(result.trace) ? result.trace : [];
         if (trace.length) {
@@ -1227,16 +1238,15 @@ body { overflow-x: clip; }
         if (answer) {
           renderMarkdown(assistant.content, answer);
           reasoning.details.open = false;
+          addAssistantMeta(assistant.content, startedAt);
         } else {
           if (trace.length) {
             assistant.content.hidden = true;
           } else {
             assistant.item.hidden = true;
           }
-          addErrorBubble('<模型未生成正文>', assistant.meta.textContent);
+          addErrorBubble('<模型未生成正文>');
         }
-        assistant.meta.textContent = result.timeText + ' 模型：' + modelLabel(result.model);
-        assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
       } catch (error) {
         if (messageSession !== sessionId) return;
@@ -1245,7 +1255,7 @@ body { overflow-x: clip; }
         if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
           assistant.item.hidden = true;
         }
-        addErrorBubble(error && error.message ? error.message : '<请求失败>', assistant.meta.textContent);
+        addErrorBubble(error && error.message ? error.message : '<请求失败>');
         if (error && error.responseBody) addErrorBubble(error.responseBody);
       } finally {
         if (activeController === controller) activeController = null;

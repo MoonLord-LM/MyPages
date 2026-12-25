@@ -11,7 +11,7 @@
     }
     /* .wrap 统一由公共模板 header.html 定义 */
     h1 { font-size: 28px; color: #1f2328; padding-bottom: .3em; border-bottom: 1px solid #d8dee4; margin-bottom: 28px; line-height: 1.25; }
-    .tool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+    .tool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); grid-auto-rows: 1fr; gap: 20px; }
     .tool-card {
       display: block; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px;
       padding: 24px; color: #1f2328; box-shadow: 0 6px 20px rgba(0,0,0,.06);
@@ -218,7 +218,7 @@ body { overflow-x: clip; }
     <div class="tool-list">
       <a class="tool-card" href="internet-search/index.html">
         <h2>互联网资源搜索</h2>
-        <p>自动采集和收录网盘资源，提供资源搜索功能</p>
+        <p>自动采集和收录网盘资源<br>提供资源搜索功能</p>
       </a>
       <a class="tool-card" href="music-collection/index.html">
         <h2>音乐推荐</h2>
