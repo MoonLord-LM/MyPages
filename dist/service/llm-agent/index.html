@@ -920,7 +920,7 @@ body { overflow-x: clip; }
       function setDisabled(disabled) {
         controls.forEach(function (control) { control.disabled = disabled; });
       }
-      async function submitAnswer(answer, source, chosen) {
+      async function submitAnswer(answer, chosen) {
         if (submitting) return;
         if (!answer) {
           status.textContent = '请输入内容';
@@ -934,7 +934,7 @@ body { overflow-x: clip; }
           const response = await fetchWithAuth(askAnswerUrl.href, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: payload.id, answer: answer, source: source })
+            body: JSON.stringify({ id: payload.id, answer: answer })
           });
           if (!response.ok) {
             let detail = 'HTTP ' + response.status;
@@ -962,7 +962,7 @@ body { overflow-x: clip; }
           button.className = 'ask-option';
           button.textContent = String(option);
           button.addEventListener('click', function () {
-            submitAnswer(String(option), 'option', button);
+            submitAnswer(String(option), button);
           });
           controls.push(button);
           optionList.appendChild(button);
@@ -988,7 +988,7 @@ body { overflow-x: clip; }
           status.textContent = '请输入内容';
           return;
         }
-        submitAnswer(value, 'text', null);
+        submitAnswer(value, null);
       });
       form.appendChild(input);
       form.appendChild(submit);
