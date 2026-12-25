@@ -294,8 +294,8 @@ body { overflow-x: clip; }
 <article class="markdown-body">
 <h1>LLM Agent</h1>
 <h2>1. 简单的 LLM Agent 服务</h2>
-<p>在 LLM 代理的基础上加入简单的 tools 调用功能，自动执行模型返回的 tool_calls，再把工具结果交还给模型继续对话，直到模型给出最终回复<br>
-可用工具：<code>read_file</code>、<code>write_file</code>、<code>run_command</code>，对应 MyLLMAgent 的基础工具（暂未实现 sub_agent）<br>
+<p>在 LLM 代理的基础上加入 tools 调用：自动执行模型返回的 tool_calls，将结果交还模型继续对话，直到给出最终回复<br>
+可用工具：<code>read_file</code>、<code>write_file</code>、<code>run_command</code>（对应 MyLLMAgent 基础工具，暂未实现 sub_agent）<br>
 查看源代码：<a href="https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-agent/api/index.php" target="_blank" rel="noopener">index.php </a></p>
 <h3>API 清单</h3>
 <table>
@@ -332,7 +332,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify</a></td>
-<td>POST 验证密码，返回 session_id 和 expires_at（无需 X-Session-Id）</td>
+<td>POST 验证密码，返回 session_id 和 expires_at</td>
 </tr>
 </tbody>
 </table>
@@ -349,33 +349,26 @@ body { overflow-x: clip; }
 <tr>
 <td>read_file</td>
 <td><code>path</code> 必填，<code>start_line</code>、<code>end_line</code>、<code>max_chars</code> 可选</td>
-<td>读取工作目录内的文本文件，返回文件大小、修改时间、总行数、内容等，支持按行范围和最大字符数截断</td>
+<td>读取工作目录内文本文件，支持按行范围和最大字符数截断</td>
 </tr>
 <tr>
 <td>write_file</td>
 <td><code>path</code>、<code>content</code> 必填</td>
-<td>写入工作目录内的文本文件，文件不存在则创建，已存在则覆盖全部内容</td>
+<td>写入工作目录内文本文件，不存在则创建，已存在则覆盖</td>
 </tr>
 <tr>
 <td>run_command</td>
 <td><code>command</code> 必填，<code>timeout</code> 可选</td>
-<td>在工作目录内执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；<code>timeout</code> 默认 60 秒，可指定更大值，<code>0</code> 表示不限制超时</td>
+<td>在工作目录内执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；<code>timeout</code> 默认 60 秒，<code>0</code> 表示不限制超时</td>
 </tr>
 </tbody>
 </table>
-<h3>访问验证</h3>
-<p>使用 PBKDF2-SHA512（10000000 次迭代，盐值 <code>AGENT_PASSWORD_SALT</code>）对密码派生后，与内置的 <code>AGENT_PASSWORD_HASH</code> 常量比对<br>
-除验证接口外，所有接口都需要在请求头携带有效的 <code>X-Session-Id</code>，否则返回 401<br>
-<code>session_id</code> 保存在 <code>/var/www/config/agent.sessions.json</code>，有效期 24 小时；页面关闭后失效，需要重新输入密码<br>
-前端页面会在首次加载或验证过期时弹出密码框，验证通过后自动继续原来的操作，不刷新页面</p>
-<h3>配置说明</h3>
-<p>模型配置与 LLM 代理共用：<code>/var/www/config/models.json</code>（可选工作目录、轮数等常量在 index.php 中修改）<br>
-默认工作目录：<code>/var/www/agent</code>，需要授权：<code>mkdir -p '/var/www/agent' &amp;&amp; chown -R 'www-data:www-data' '/var/www/agent'</code><br>
-最大工具调用轮数：10（<code>MAX_TOOL_ROUNDS</code>），调用日志：<code>/var/www/config/agent.log</code><br>
-注意：<code>run_command</code> 会以 PHP 进程用户身份在服务器上执行命令，请注意访问密码和会话的保护</p>
+<h3>说明</h3>
+<p>除 <code>/v1/auth/verify</code> 外，所有接口都需要请求头携带有效的 <code>X-Session-Id</code>；<code>session_id</code> 有效期 24 小时，密码使用 PBKDF2-SHA512（10000000 次迭代）校验<br>
+模型配置共用 <code>/var/www/config/models.json</code>；工作目录 <code>/var/www/agent</code>（需 <code>www-data</code> 可写）；调用日志 <code>/var/www/config/agent.log</code>；最大工具调用轮数 10<br>
+注意：<code>run_command</code> 以 PHP 进程用户身份执行命令，请注意访问密码和会话保护</p>
 <h3>调用示例</h3>
-<p>请求格式与 OpenAI Chat Completions 接口一致，<code>messages</code> 必填，<code>model</code> 为模型 ID，<code>stream</code> 可选<br>
-<code>tools</code> 和 <code>tool_choice</code> 由服务端固定提供，无需在请求中传入</p>
+<p>请求格式与 OpenAI Chat Completions 一致（<code>tools</code> 由服务端固定提供，无需传入）；流式响应会推送 <code>agent_tool</code> / <code>agent_error</code> 事件，最终回复逐段输出，结束 chunk 含 <code>agent_trace</code></p>
 <pre><code class="language-bash"># 1. 验证密码，获取 session_id
 curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify' \
   -H 'Content-Type: application/json' \
@@ -385,32 +378,9 @@ curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/ve
 curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions' \
   -H 'Content-Type: application/json' \
   -H 'X-Session-Id: &lt;session_id&gt;' \
-  -d '{
-    &quot;model&quot;: &quot;glm-4.7-flash&quot;,
-    &quot;messages&quot;: [{ &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;在工作目录执行 echo hello 命令&quot; }],
-    &quot;stream&quot;: false
-  }'
+  -d '{ &quot;model&quot;: &quot;glm-4.7-flash&quot;, &quot;messages&quot;: [{ &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;在工作目录执行 echo hello&quot; }], &quot;stream&quot;: false }'
 </code></pre>
-<p>响应在 OpenAI Chat Completions 格式的基础上，额外包含 <code>agent_trace</code> 字段，记录每轮工具调用的名称、参数和结果<br>
-流式响应时，工具调用会实时推送 <code>agent_tool</code> 事件（执行前一次、执行完带 <code>result</code> 再一次），最终回复正文会逐段流式推送，结束时的 SSE chunk 包含 <code>agent_trace</code>；工具执行后上游出错时推送 <code>agent_error</code> 事件</p>
-<pre><code class="language-json">{
-  &quot;choices&quot;: [
-    {
-      &quot;index&quot;: 0,
-      &quot;message&quot;: { &quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;...&quot; },
-      &quot;finish_reason&quot;: &quot;stop&quot;
-    }
-  ],
-  &quot;agent_trace&quot;: [
-    {
-      &quot;round&quot;: 1,
-      &quot;name&quot;: &quot;run_command&quot;,
-      &quot;arguments&quot;: { &quot;command&quot;: &quot;echo hello&quot; },
-      &quot;result&quot;: { &quot;ok&quot;: true, &quot;command&quot;: &quot;echo hello&quot;, &quot;exit_code&quot;: 0, &quot;stdout&quot;: &quot;hello\n&quot;, &quot;stderr&quot;: &quot;&quot;, &quot;timed_out&quot;: false }
-    }
-  ]
-}
-</code></pre>
+<p>响应在 OpenAI Chat Completions 格式基础上额外包含 <code>agent_trace</code>，记录每轮工具调用的名称、参数和结果</p>
 
 </article>
 </div>
