@@ -1358,6 +1358,8 @@ body { overflow-x: clip; }
         tools.stepMap = stepMap;
         renderToolCalls(tools);
       });
+      closeCurrentStep(replyView);
+      replyView.currentToolBlock = null;
     }
 
     async function readCompletion(response, replyView) {
@@ -1367,6 +1369,11 @@ body { overflow-x: clip; }
         if (update.content != null) appendContent(replyView, update.content);
       }
 
+      function deltaHasOutput(update) {
+        const reasoning = update.reasoning_content != null ? update.reasoning_content : update.reasoning;
+        return (reasoning != null && contentText(reasoning) !== '') || (update.content != null && contentText(update.content) !== '');
+      }
+
       if (!response.body || !response.body.getReader) {
         const raw = await response.text();
         try {
@@ -1374,11 +1381,13 @@ body { overflow-x: clip; }
           if (payload && payload.error) extractResponseText(payload);
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
+          const payloadTrace = payload && Array.isArray(payload.agent_trace) ? payload.agent_trace : [];
+          if (payloadTrace.length) reconcileTrace(replyView, payloadTrace);
           appendMessageDelta(message);
           return {
             text: collectAnswerText(replyView),
             finishReason: choice && choice.finish_reason ? choice.finish_reason : '',
-            trace: payload && Array.isArray(payload.agent_trace) ? payload.agent_trace : []
+            trace: payloadTrace
           };
         } catch (error) {
           if (error instanceof SyntaxError) {
@@ -1423,6 +1432,7 @@ body { overflow-x: clip; }
         if (!choice) return;
         if (choice.finish_reason) finishReason = choice.finish_reason;
         const update = choice.delta || choice.message || {};
+        if (trace.length && deltaHasOutput(update)) reconcileTrace(replyView, trace);
         appendMessageDelta(update);
       }
 
@@ -1464,9 +1474,10 @@ body { overflow-x: clip; }
           if (payload && payload.error) extractResponseText(payload);
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
+          if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
+          if (trace.length) reconcileTrace(replyView, trace);
           appendMessageDelta(message);
           if (choice && choice.finish_reason) finishReason = choice.finish_reason;
-          if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
         } catch (error) {
           if (!(error instanceof SyntaxError)) throw error;
           appendContent(replyView, rawBody.trim());
