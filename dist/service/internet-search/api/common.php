@@ -23,9 +23,15 @@ ini_set('default_charset', 'UTF-8');
 ini_set('error_log', ERROR_LOG_FILE);
 
 function output_json($status_code, $data, $exit = true) {
+    $body = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
     http_response_code($status_code);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+    header('Content-Length: ' . strlen($body));
+    echo $body;
+    while (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+    flush();
     if ($exit) {
         exit;
     }
