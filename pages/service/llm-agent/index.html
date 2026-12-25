@@ -575,18 +575,23 @@
       return { item: item, content: content };
     }
 
-    function updateAssistantMeta(meta, bodyStartedAt) {
-      if (!meta) return;
-      meta.textContent = formatTime(bodyStartedAt) + '  用时 ' + formatDuration(Date.now() - bodyStartedAt.getTime());
-      meta.title = meta.textContent;
+    function assistantMetaText(replyView, withDuration) {
+      const text = formatTime(replyView.bodyStartedAt) + ' 模型：' + replyView.modelLabel;
+      return withDuration ? text + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : text;
     }
 
-    function addAssistantMeta(contentEl, bodyStartedAt) {
+    function updateAssistantMeta(replyView) {
+      if (!replyView.meta) return;
+      replyView.meta.textContent = assistantMetaText(replyView, true);
+      replyView.meta.title = replyView.meta.textContent;
+    }
+
+    function addAssistantMeta(replyView) {
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      meta.textContent = formatTime(bodyStartedAt);
+      meta.textContent = assistantMetaText(replyView, false);
       meta.title = meta.textContent;
-      contentEl.parentNode.insertBefore(meta, contentEl);
+      replyView.content.parentNode.insertBefore(meta, replyView.content);
       scrollToBottom();
       return meta;
     }
@@ -594,7 +599,7 @@
     function ensureAssistantMeta(replyView) {
       if (replyView.meta) return replyView.meta;
       replyView.bodyStartedAt = new Date();
-      replyView.meta = addAssistantMeta(replyView.content, replyView.bodyStartedAt);
+      replyView.meta = addAssistantMeta(replyView);
       return replyView.meta;
     }
 
@@ -1047,6 +1052,7 @@
         const model = ordered[index];
         const next = ordered[index + 1] || null;
         const assistantItem = replyView.content.parentNode;
+        replyView.modelLabel = modelLabel(model);
         beginReplyAttempt(replyView);
         let response = null;
         let failure = null;
@@ -1109,7 +1115,7 @@
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null, tools: null, meta: null, bodyStartedAt: null };
+      const replyView = { content: assistant.content, reasoning: null, tools: null, meta: null, bodyStartedAt: null, modelLabel: '' };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
@@ -1132,7 +1138,7 @@
         if (answer) {
           ensureAssistantMeta(replyView);
           renderMarkdown(assistant.content, answer);
-          updateAssistantMeta(replyView.meta, replyView.bodyStartedAt);
+          updateAssistantMeta(replyView);
         } else {
           if (trace.length) {
             assistant.content.hidden = true;
