@@ -1116,27 +1116,30 @@
 
     function collectAnswerText(replyView) {
       const parts = [];
-      sortedRounds(replyView).forEach(function (round) {
-        if (!round.content) return;
-        const text = trimBlankLines(round.content.text);
+      replyView.steps.forEach(function (step) {
+        if (!step.content) return;
+        const text = trimBlankLines(step.content.text);
         if (text) parts.push(text);
       });
       return parts.join('\n\n');
     }
 
     function renderContentBlocks(replyView) {
-      sortedRounds(replyView).forEach(function (round) {
-        if (!round.content || !round.content.el) return;
-        const text = trimBlankLines(round.content.text);
-        if (text) renderMarkdown(round.content.el, text);
+      replyView.steps.forEach(function (step) {
+        if (!step.content || !step.content.el) return;
+        const text = trimBlankLines(step.content.text);
+        if (text) renderMarkdown(step.content.el, text);
       });
     }
 
     function closeProcessBlocks(replyView) {
-      sortedRounds(replyView).forEach(function (round) {
-        if (round.reasoning) round.reasoning.details.open = false;
-        if (round.tools) round.tools.details.open = false;
+      replyView.steps.forEach(function (step) {
+        if (step.reasoning) step.reasoning.details.open = false;
       });
+      replyView.toolBlocks.forEach(function (tools) {
+        tools.details.open = false;
+      });
+      if (replyView.currentToolBlock) replyView.currentToolBlock.details.open = false;
     }
 
     function reconcileTrace(replyView, trace) {
@@ -1154,34 +1157,25 @@
         });
       });
       groups.forEach(function (items, roundNumber) {
-        const round = getRoundState(replyView, roundNumber);
-        if (!round.tools) {
-          const tools = createToolBubble();
-          round.tools = tools;
-          insertRoundBlock(replyView, round, tools.item, 2);
+        let tools = replyView.toolBlocks.get(roundNumber);
+        if (!tools) {
+          tools = createToolBubble();
+          tools.round = roundNumber;
+          appendAttemptBlock(replyView, tools.item);
+          replyView.toolBlocks.set(roundNumber, tools);
         }
         const stepMap = {};
         items.forEach(function (step, index) { stepMap[index] = step; });
-        round.tools.stepMap = stepMap;
-        renderToolCalls(round.tools);
+        tools.stepMap = stepMap;
+        renderToolCalls(tools);
       });
     }
 
     async function readCompletion(response, replyView) {
-      function resolveRound(payload) {
-        if (payload && typeof payload.agent_round === 'number' && payload.agent_round > 0) {
-          return payload.agent_round;
-        }
-        if (replyView.maxToolRound > 0) {
-          return Math.max(replyView.maxRound, replyView.maxToolRound + 1);
-        }
-        return Math.max(1, replyView.maxRound);
-      }
-
-      function appendMessageDelta(roundNumber, update) {
+      function appendMessageDelta(update) {
         const reasoning = update.reasoning_content != null ? update.reasoning_content : update.reasoning;
-        if (reasoning) appendReasoning(replyView, roundNumber, reasoning);
-        if (update.content != null) appendContent(replyView, roundNumber, update.content);
+        if (reasoning) appendReasoning(replyView, reasoning);
+        if (update.content != null) appendContent(replyView, update.content);
       }
 
       if (!response.body || !response.body.getReader) {
@@ -1191,7 +1185,7 @@
           if (payload && payload.error) extractResponseText(payload);
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
-          appendMessageDelta(resolveRound(payload), message);
+          appendMessageDelta(message);
           return {
             text: collectAnswerText(replyView),
             finishReason: choice && choice.finish_reason ? choice.finish_reason : '',
@@ -1199,7 +1193,7 @@
           };
         } catch (error) {
           if (error instanceof SyntaxError) {
-            appendContent(replyView, resolveRound(null), raw.trim());
+            appendContent(replyView, raw.trim());
             return { text: collectAnswerText(replyView), finishReason: '', trace: [] };
           }
           throw error;
@@ -1240,7 +1234,7 @@
         if (!choice) return;
         if (choice.finish_reason) finishReason = choice.finish_reason;
         const update = choice.delta || choice.message || {};
-        appendMessageDelta(resolveRound(payload), update);
+        appendMessageDelta(update);
       }
 
       function processLine(line) {
@@ -1281,12 +1275,12 @@
           if (payload && payload.error) extractResponseText(payload);
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
-          appendMessageDelta(resolveRound(payload), message);
+          appendMessageDelta(message);
           if (choice && choice.finish_reason) finishReason = choice.finish_reason;
           if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
         } catch (error) {
           if (!(error instanceof SyntaxError)) throw error;
-          appendContent(replyView, resolveRound(null), rawBody.trim());
+          appendContent(replyView, rawBody.trim());
         }
       }
       return { text: collectAnswerText(replyView), finishReason: finishReason, trace: trace };
@@ -1311,9 +1305,10 @@
         replyView.modelMeta.parentNode.removeChild(replyView.modelMeta);
       }
       replyView.item.hidden = true;
-      replyView.rounds = new Map();
-      replyView.maxRound = 0;
-      replyView.maxToolRound = 0;
+      replyView.steps = [];
+      replyView.currentStep = null;
+      replyView.toolBlocks = new Map();
+      replyView.currentToolBlock = null;
       replyView.modelMeta = null;
       replyView.meta = null;
       replyView.bodyStartedAt = null;
@@ -1322,9 +1317,10 @@
     function beginReplyAttempt(replyView) {
       removePlaceholder(replyView);
       replyView.item.hidden = false;
-      replyView.rounds = new Map();
-      replyView.maxRound = 0;
-      replyView.maxToolRound = 0;
+      replyView.steps = [];
+      replyView.currentStep = null;
+      replyView.toolBlocks = new Map();
+      replyView.currentToolBlock = null;
       replyView.modelMeta = null;
       replyView.meta = null;
       replyView.bodyStartedAt = null;
@@ -1415,9 +1411,10 @@
       const replyView = {
         item: assistant.item,
         placeholder: assistant.content,
-        rounds: new Map(),
-        maxRound: 0,
-        maxToolRound: 0,
+        steps: [],
+        currentStep: null,
+        toolBlocks: new Map(),
+        currentToolBlock: null,
         meta: null,
         modelMeta: null,
         bodyStartedAt: null,
