@@ -871,10 +871,17 @@ body { overflow-x: clip; }
       renderToolCalls(tools, tools.steps);
     }
 
-    function addErrorBubble(text) {
+    function addErrorBubble(text, metaText) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
       item.setAttribute('aria-label', '错误信息');
+      if (metaText) {
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        meta.textContent = metaText;
+        meta.title = metaText;
+        item.appendChild(meta);
+      }
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text;
@@ -1207,7 +1214,10 @@ body { overflow-x: clip; }
         } catch (error) {
           if (error && error.name === 'AbortError') throw error;
           const next = ordered[index + 1];
-          if (!next) throw error;
+          if (!next) {
+            if (error && typeof error === 'object') error.modelLabel = modelLabel(model);
+            throw error;
+          }
           addNoticeBubble(model.id + ' 请求失败，切换 ' + next.id, assistantContent.parentNode);
           continue;
         }
@@ -1221,6 +1231,7 @@ body { overflow-x: clip; }
             continue;
           }
           const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.modelLabel = modelLabel(model);
           error.responseBody = info.body;
           throw error;
         }
@@ -1228,6 +1239,7 @@ body { overflow-x: clip; }
         if (!response.ok) {
           const info = await responseError(response);
           const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.modelLabel = modelLabel(model);
           error.responseBody = info.body;
           throw error;
         }
@@ -1238,7 +1250,10 @@ body { overflow-x: clip; }
         } catch (error) {
           if (error && error.name === 'AbortError') throw error;
           const next = ordered[index + 1];
-          if (!next) throw error;
+          if (!next) {
+            if (error && typeof error === 'object') error.modelLabel = modelLabel(model);
+            throw error;
+          }
           const reason = error && error.status ? '返回 ' + error.status : '响应异常';
           addNoticeBubble(model.id + ' ' + reason + '，切换 ' + next.id, assistantContent.parentNode);
           continue;
@@ -1290,7 +1305,7 @@ body { overflow-x: clip; }
           } else {
             assistant.item.hidden = true;
           }
-          addErrorBubble('<模型未生成正文>');
+          addErrorBubble('<模型未生成正文>', '模型：' + modelLabel(result.model));
         }
         modelEl.value = result.model.id;
       } catch (error) {
@@ -1300,7 +1315,8 @@ body { overflow-x: clip; }
         if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
           assistant.item.hidden = true;
         }
-        addErrorBubble(error && error.message ? error.message : '<请求失败>');
+        const modelText = error && error.modelLabel ? '模型：' + error.modelLabel : '';
+        addErrorBubble(error && error.message ? error.message : '<请求失败>', modelText);
         if (error && error.responseBody) addErrorBubble(error.responseBody);
       } finally {
         if (activeController === controller) activeController = null;
