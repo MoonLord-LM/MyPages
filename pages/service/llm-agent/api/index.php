@@ -221,7 +221,6 @@ function create_ask_user($question, $options) {
         'created_at' => $now,
         'expires_at' => $now + AGENT_ASK_USER_TTL,
         'answer' => null,
-        'source' => null,
         'answered_at' => null,
     ];
     $asks[$ask_id] = $ask;
@@ -236,15 +235,11 @@ function submit_ask_user() {
     $request = json_decode($input, true);
     $ask_id = is_array($request) && isset($request['id']) && is_string($request['id']) ? $request['id'] : '';
     $answer = is_array($request) && isset($request['answer']) && is_string($request['answer']) ? trim($request['answer']) : '';
-    $source = is_array($request) && isset($request['source']) && is_string($request['source']) ? $request['source'] : 'text';
     if (!preg_match('/^[a-f0-9]{64}$/', $ask_id)) {
         output_error(400, 'id invalid');
     }
     if ($answer === '') {
         output_error(400, 'answer required');
-    }
-    if ($source !== 'option' && $source !== 'text') {
-        $source = 'text';
     }
     $asks = read_ask_users();
     if (!isset($asks[$ask_id])) {
@@ -254,7 +249,6 @@ function submit_ask_user() {
         output_error(409, 'ask already answered');
     }
     $asks[$ask_id]['answer'] = $answer;
-    $asks[$ask_id]['source'] = $source;
     $asks[$ask_id]['answered_at'] = time();
     if (!save_ask_users($asks)) {
         output_error(500, 'ask save failed');
@@ -566,9 +560,7 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
             if (isset($current['answer']) && is_string($current['answer']) && $current['answer'] !== '') {
                 return [
                     'ok' => true,
-                    'id' => $ask['id'],
                     'answer' => $current['answer'],
-                    'source' => isset($current['source']) && is_string($current['source']) ? $current['source'] : 'text',
                 ];
             }
         }
