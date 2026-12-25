@@ -631,14 +631,27 @@ body { overflow-x: clip; }
       return { item: item, content: content };
     }
 
-    function addAssistantMeta(contentEl, startedAt) {
+    function updateAssistantMeta(meta, bodyStartedAt) {
+      if (!meta) return;
+      meta.textContent = formatTime(bodyStartedAt) + '  用时 ' + formatDuration(Date.now() - bodyStartedAt.getTime());
+      meta.title = meta.textContent;
+    }
+
+    function addAssistantMeta(contentEl, bodyStartedAt) {
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      meta.textContent = formatTime(startedAt) + '  用时 ' + formatDuration(Date.now() - startedAt.getTime());
+      meta.textContent = formatTime(bodyStartedAt);
       meta.title = meta.textContent;
       contentEl.parentNode.insertBefore(meta, contentEl);
       scrollToBottom();
       return meta;
+    }
+
+    function ensureAssistantMeta(replyView) {
+      if (replyView.meta) return replyView.meta;
+      replyView.bodyStartedAt = new Date();
+      replyView.meta = addAssistantMeta(replyView.content, replyView.bodyStartedAt);
+      return replyView.meta;
     }
 
     function addReasoningBubble(assistantContent) {
@@ -840,7 +853,7 @@ body { overflow-x: clip; }
       return contentText(message.content);
     }
 
-    async function readCompletion(response, contentEl, reasoningItem) {
+    async function readCompletion(response, contentEl, reasoningItem, replyView) {
       let folded = false;
       function foldProcess() {
         if (folded) return;
@@ -889,6 +902,7 @@ body { overflow-x: clip; }
         if (!part) return;
         foldProcess();
         fullText += part;
+        ensureAssistantMeta(replyView);
         contentEl.textContent = fullText;
         scrollToBottom();
       }
@@ -950,13 +964,14 @@ body { overflow-x: clip; }
           fullText = rawBody.trim();
         }
         foldProcess();
+        if (fullText) ensureAssistantMeta(replyView);
         contentEl.textContent = fullText;
         scrollToBottom();
       }
       return { text: fullText, finishReason: finishReason };
     }
 
-    function finalizeReplyAttempt(replyView, beforeEl) {
+    function finalizeReplyAttempt(replyView, beforeEl, hasNext) {
       const wrapper = document.createElement('article');
       wrapper.className = 'message assistant message-process';
       [replyView.reasoning, replyView.tools].forEach(function (block) {
@@ -968,9 +983,12 @@ body { overflow-x: clip; }
           block.details.parentNode.removeChild(block.details);
         }
       });
+      if (hasNext && replyView.meta) wrapper.appendChild(replyView.meta);
       if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
       replyView.reasoning = null;
       replyView.tools = null;
+      replyView.meta = null;
+      replyView.bodyStartedAt = null;
     }
 
     function beginReplyAttempt(replyView) {
@@ -1021,7 +1039,7 @@ body { overflow-x: clip; }
             failureReason = '返回 ' + response.status;
           } else {
             try {
-              const result = await readCompletion(response, replyView.content, replyView.reasoning.item);
+              const result = await readCompletion(response, replyView.content, replyView.reasoning.item, replyView);
               return { model: model, answer: result.text, finishReason: result.finishReason };
             } catch (error) {
               if (error && error.name === 'AbortError') throw error;
@@ -1031,7 +1049,7 @@ body { overflow-x: clip; }
           }
         }
 
-        finalizeReplyAttempt(replyView, assistantItem);
+        finalizeReplyAttempt(replyView, assistantItem, !!next);
         if (!next) {
           if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
           throw failure || new Error('<请求失败>');
@@ -1045,7 +1063,6 @@ body { overflow-x: clip; }
 
     async function sendMessage(text) {
       const messageSession = sessionId;
-      const startedAt = new Date();
       if (viewEl.querySelector('.welcome')) {
         viewEl.textContent = '';
         welcomeInfoEl = null;
@@ -1054,7 +1071,7 @@ body { overflow-x: clip; }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null };
+      const replyView = { content: assistant.content, reasoning: null, meta: null, bodyStartedAt: null };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
@@ -1070,8 +1087,9 @@ body { overflow-x: clip; }
         });
         if (replyView.reasoning) replyView.reasoning.details.open = false;
         if (answer) {
+          ensureAssistantMeta(replyView);
           renderMarkdown(assistant.content, answer);
-          addAssistantMeta(assistant.content, startedAt);
+          updateAssistantMeta(replyView.meta, replyView.bodyStartedAt);
         } else {
           assistant.item.hidden = true;
           addErrorBubble('<模型未生成正文>', '模型：' + modelLabel(result.model));
