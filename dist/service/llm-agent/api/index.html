@@ -336,7 +336,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer</a></td>
-<td>POST 提交回复（<code>{&quot;id&quot;:&quot;...&quot;,&quot;action&quot;:&quot;cancel&quot;}</code> 表示关闭并放弃回答）</td>
+<td>POST 提交回复</td>
 </tr>
 </tbody>
 </table>
@@ -357,7 +357,7 @@ body { overflow-x: clip; }
 <td><code>path</code></td>
 <td>文本</td>
 <td>是</td>
-<td>读取文件路径（相对工作目录，或绝对路径）</td>
+<td>读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB）</td>
 </tr>
 <tr>
 <td><code>write_file</code></td>
@@ -392,7 +392,7 @@ body { overflow-x: clip; }
 <td><code>question</code></td>
 <td>文本</td>
 <td>是</td>
-<td>要向用户提出的问题</td>
+<td>要向用户提出的问题（等待最长 300 秒）</td>
 </tr>
 <tr>
 <td></td>
@@ -434,7 +434,7 @@ body { overflow-x: clip; }
 <td><code>read_file</code></td>
 <td>读取文本文件，返回文件内容、文件大小、修改时间。</td>
 <td><code>path</code></td>
-<td>读取文件路径（相对工作目录，或绝对路径）</td>
+<td>读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB）</td>
 </tr>
 <tr>
 <td><code>write_file</code></td>
@@ -478,13 +478,13 @@ body { overflow-x: clip; }
 <p><strong>通用</strong>：<br>
 <code>工具参数不是合法的 JSON 对象</code>、<code>未知工具: {name}</code>、<code>缺少必填参数: {param}</code></p>
 <p><strong><code>read_file</code></strong>：<br>
-<code>路径无效</code>、<code>目标是目录，不是文件</code>、<code>文件不存在</code>、<code>文件读取失败</code>、<code>目标是二进制文件，不支持按文本读取</code></p>
+<code>路径无效</code>、<code>目标是目录，不是文件</code>、<code>文件不存在</code>、<code>文件过大（仅支持读取小于 512KB 的文件）</code>、<code>文件读取失败</code>、<code>目标是二进制文件，不支持按文本读取</code></p>
 <p><strong><code>write_file</code></strong>：<br>
 <code>路径无效</code>、<code>目标是目录，不能写入文件</code>、<code>备份失败，未写入文件</code>、<code>创建目录失败</code>、<code>文件写入失败</code></p>
 <p><strong><code>run_command</code></strong>：<br>
 <code>timeout 必须是 1-3600 的整数</code>、<code>timeout 必须在 1-3600 之间</code>、<code>启动进程失败</code>、<code>执行超时（{timeout} 秒），进程已终止</code></p>
 <p><strong><code>ask_user</code></strong>：<br>
-<code>options 必须是字符串数组</code>、<code>当前非流式请求，不支持向用户提问，请自行决定并说明</code>、<code>提问保存失败</code>、<code>用户已断开连接</code>、<code>等待用户回答超时</code></p>
+<code>options 必须是字符串数组</code>、<code>当前非流式请求，不支持向用户提问，请自行决定并说明</code>、<code>提问保存失败</code>、<code>用户已断开连接</code>、<code>用户已取消回答</code>、<code>等待用户回答超时</code></p>
 
 </article>
 </div>
