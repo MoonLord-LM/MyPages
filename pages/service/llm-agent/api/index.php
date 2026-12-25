@@ -289,15 +289,6 @@ function tool_read_file($arguments, $workspace) {
         return ['ok' => false, 'path' => $path, 'error' => '文件不存在'];
     }
 
-    $start_line = isset($arguments['start_line']) && is_numeric($arguments['start_line']) ? (int)$arguments['start_line'] : 1;
-    if ($start_line < 1) {
-        $start_line = 1;
-    }
-    $end_line = isset($arguments['end_line']) && is_numeric($arguments['end_line']) ? (int)$arguments['end_line'] : 0;
-    if ($end_line > 0 && $end_line < $start_line) {
-        return ['ok' => false, 'path' => $path, 'error' => 'end_line 不能小于 start_line'];
-    }
-
     $content = @file_get_contents($path);
     if ($content === false) {
         return ['ok' => false, 'path' => $path, 'error' => '文件读取失败'];
@@ -314,30 +305,14 @@ function tool_read_file($arguments, $workspace) {
             'error' => '目标是二进制文件，不支持按文本读取',
         ];
     }
-    $content = utf8_text($content);
-
-    $text = str_replace(["\r\n", "\r"], "\n", $content);
-    if ($text !== '' && substr($text, -1) === "\n") {
-        $text = substr($text, 0, -1);
-    }
-    $lines = $content === '' ? [] : explode("\n", $text);
-    $total_lines = count($lines);
-    $last_line = $end_line > 0 ? min($end_line, $total_lines) : $total_lines;
-    $selected = $start_line <= $last_line ? array_slice($lines, $start_line - 1, $last_line - $start_line + 1) : [];
-    $returned = implode("\n", $selected);
-    $returned_lines = count($selected);
-    $actual_end_line = $returned_lines > 0 ? $start_line + $returned_lines - 1 : 0;
+    $content = str_replace(["\r\n", "\r"], "\n", utf8_text($content));
 
     return [
         'ok' => true,
         'path' => $path,
         'size_bytes' => $size_bytes,
         'modified_time' => $modified_time,
-        'total_lines' => $total_lines,
-        'start_line' => $start_line,
-        'end_line' => $actual_end_line,
-        'returned_lines' => $returned_lines,
-        'content' => $returned,
+        'content' => $content,
     ];
 }
 
@@ -352,7 +327,7 @@ function tool_write_file($arguments, $workspace) {
     if (!array_key_exists('content', $arguments) || !is_string($arguments['content'])) {
         return ['ok' => false, 'path' => $path, 'error' => '缺少必填参数 content'];
     }
-    $content = $arguments['content'];
+    $content = str_replace(["\r\n", "\r"], "\n", utf8_text($arguments['content']));
     $existed = is_file($path);
     $parent = dirname($path);
     if (!is_dir($parent) && !@mkdir($parent, 0755, true)) {
@@ -363,17 +338,13 @@ function tool_write_file($arguments, $workspace) {
         return ['ok' => false, 'path' => $path, 'error' => '文件写入失败'];
     }
 
-    $text = str_replace(["\r\n", "\r"], "\n", $content);
-    if ($text !== '' && substr($text, -1) === "\n") {
-        $text = substr($text, 0, -1);
-    }
     return [
         'ok' => true,
         'path' => $path,
         'created' => !$existed,
         'size_bytes' => $bytes,
         'modified_time' => date('Y-m-d H:i:s', (int)@filemtime($path)),
-        'total_lines' => $content === '' ? 0 : substr_count($text, "\n") + 1,
+        'total_lines' => $content === '' ? 0 : substr_count($content, "\n") + 1,
     ];
 }
 
@@ -383,17 +354,18 @@ function tool_run_command($arguments, $workspace) {
         return ['ok' => false, 'error' => '缺少必填参数 command'];
     }
     $timeout = RUN_TIMEOUT_SECONDS;
-    if (isset($arguments['timeout']) && is_numeric($arguments['timeout'])) {
+    if (isset($arguments['timeout']) && $arguments['timeout'] !== '') {
+        if (!is_numeric($arguments['timeout']) || (int)$arguments['timeout'] != $arguments['timeout']) {
+            return ['ok' => false, 'error' => 'timeout 必须是 1-3600 的整数'];
+        }
         $timeout = (int)$arguments['timeout'];
     }
-    if ($timeout < 0) {
-        return ['ok' => false, 'error' => 'timeout 不能小于 0'];
+    if ($timeout < 1 || $timeout > 3600) {
+        return ['ok' => false, 'error' => 'timeout 必须在 1-3600 之间'];
     }
 
     // 数组形式直接执行，不经过 PHP shell 拼接
-    $process_command = $timeout > 0
-        ? ['timeout', '-k', '5', (string)$timeout, 'sh', '-c', $command]
-        : ['sh', '-c', $command];
+    $process_command = ['timeout', '-k', '5', (string)$timeout, 'sh', '-c', $command];
     $pipes = [];
     $started = microtime(true);
     $process = @proc_open($process_command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $workspace);
@@ -408,7 +380,7 @@ function tool_run_command($arguments, $workspace) {
     $stderr = '';
     $exit_code = null;
     $running = true;
-    $deadline = $timeout > 0 ? $started + $timeout + 10 : null;
+    $deadline = $started + $timeout + 10;
     while ($running || !feof($pipes[1]) || !feof($pipes[2])) {
         $read = [];
         if (!feof($pipes[1])) {
@@ -458,7 +430,7 @@ function tool_run_command($arguments, $workspace) {
 
     $stdout = utf8_text($stdout);
     $stderr = utf8_text($stderr);
-    $timed_out = ($timeout > 0 && ($exit_code === 124 || $exit_code === 137 || $exit_code === -1));
+    $timed_out = ($exit_code === 124 || $exit_code === 137 || $exit_code === -1);
     $result = [
         'ok' => $exit_code === 0 && !$timed_out,
         'command' => $command,
@@ -494,13 +466,11 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'read_file',
-                'description' => '读取工作目录内的文本文件，支持按行范围（行号从 1 开始），返回文件大小、修改时间、总行数和内容。',
+                'description' => '读取工作目录内的文本文件，返回文件大小、修改时间和内容。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         'path' => ['type' => 'string', 'description' => '文件路径（相对工作目录，或工作目录内的绝对路径）'],
-                        'start_line' => ['type' => 'integer', 'description' => '起始行号（从 1 开始），默认 1'],
-                        'end_line' => ['type' => 'integer', 'description' => '结束行号（包含），默认读到文件末尾'],
                     ],
                     'required' => ['path'],
                 ],
@@ -515,7 +485,7 @@ function agent_tool_definitions() {
                     'type' => 'object',
                     'properties' => [
                         'path' => ['type' => 'string', 'description' => '文件路径（相对工作目录，或工作目录内的绝对路径）'],
-                        'content' => ['type' => 'string', 'description' => '要写入的完整文本内容，可为空字符串'],
+                        'content' => ['type' => 'string', 'description' => '要写入的文本内容'],
                     ],
                     'required' => ['path', 'content'],
                 ],
@@ -530,7 +500,7 @@ function agent_tool_definitions() {
                     'type' => 'object',
                     'properties' => [
                         'command' => ['type' => 'string', 'description' => '要执行的 shell 命令'],
-                        'timeout' => ['type' => 'integer', 'description' => '超时时间（秒），默认 ' . RUN_TIMEOUT_SECONDS . '，可指定更大值，0 表示不限制超时'],
+                        'timeout' => ['type' => 'integer', 'description' => '执行超时时间（整数，单位秒，范围 1-3600，默认 ' . RUN_TIMEOUT_SECONDS . ' 秒）', 'minimum' => 1, 'maximum' => 3600],
                     ],
                     'required' => ['command'],
                 ],
