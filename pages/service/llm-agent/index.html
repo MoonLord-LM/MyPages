@@ -658,7 +658,7 @@
       details.appendChild(content);
       assistantContent.parentNode.insertBefore(details, assistantContent);
       scrollToBottom();
-      return { item: details, details: details, content: content };
+      return { item: details, details: details, toggle: toggle, content: content };
     }
 
     function toolBlock(labelText, value) {
@@ -1045,12 +1045,15 @@
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       const reasoningEl = reasoningItem && reasoningItem.querySelector('.reasoning-content');
+      const reasoningToggle = reasoningItem && reasoningItem.querySelector('.reasoning-toggle');
       let buffer = '';
       let rawBody = '';
       let dataLines = [];
       let sawData = false;
       let fullText = '';
       let reasoningText = '';
+      let reasoningFirstAt = 0;
+      let reasoningLastAt = 0;
       let finishReason = '';
       let trace = [];
 
@@ -1058,9 +1061,15 @@
         if (!reasoningEl) return;
         const part = contentText(value);
         if (!part) return;
+        const now = Date.now();
+        if (!reasoningFirstAt) reasoningFirstAt = now;
+        reasoningLastAt = now;
         reasoningText += part;
         reasoningItem.hidden = false;
         reasoningEl.textContent = reasoningText;
+        if (reasoningToggle) {
+          reasoningToggle.textContent = '推理过程（' + formatDuration(reasoningLastAt - reasoningFirstAt) + '）';
+        }
         scrollToBottom();
       }
 
