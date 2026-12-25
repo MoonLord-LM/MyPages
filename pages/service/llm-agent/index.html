@@ -350,7 +350,7 @@
   <div class="auth-overlay" id="authOverlay" hidden>
     <form class="auth-dialog" id="authForm" role="dialog" aria-modal="true" aria-labelledby="authTitle">
       <h2 class="auth-title" id="authTitle">权限验证</h2>
-      <p class="auth-message" id="authMessage">请输入密码</p>
+      <p class="auth-message" id="authMessage">本页功能需要管理员权限，请输入密码使用。</p>
       <input class="auth-input" id="authPassword" type="text" placeholder="请输入密码" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="访问密码">
       <p class="auth-error" id="authError" role="alert"></p>
       <button class="auth-submit" id="authSubmit" type="submit">验证</button>
@@ -541,7 +541,7 @@
       if (response.status !== 401) return response;
       const hadSession = authSessionId !== '';
       authSessionId = '';
-      await promptAuth(hadSession ? '验证已过期，请重新输入密码' : '请输入密码');
+      await promptAuth(hadSession ? '验证已过期，请重新输入密码' : '本页功能需要管理员权限，请输入密码使用。');
       return fetchWithSession(url, options);
     }
 
