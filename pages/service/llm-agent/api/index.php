@@ -642,18 +642,55 @@ function normalize_chat_completion_response($response, $model_id) {
     return $response;
 }
 
+function start_sse_stream() {
+    if (headers_sent()) {
+        return;
+    }
+    while (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+    header('Content-Type: text/event-stream; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('X-Accel-Buffering: no');
+}
+
+function output_sse_event($event) {
+    echo 'data: ' . json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
+    flush();
+}
+
+function output_agent_tool_event($index, $round, $name, $arguments, $result = null) {
+    $event = [
+        'type' => 'agent_tool',
+        'index' => $index,
+        'round' => $round,
+        'name' => $name,
+        'arguments' => $arguments,
+    ];
+    if ($result !== null) {
+        $event['result'] = $result;
+    }
+    output_sse_event($event);
+}
+
+function output_agent_error_event($status, $body) {
+    output_sse_event(['type' => 'agent_error', 'status' => $status, 'body' => $body]);
+    echo "data: [DONE]\n\n";
+    flush();
+    exit;
+}
+
 function output_chat_completion_chunk($chunk, $choices, $usage = null) {
     $chunk['choices'] = $choices;
     if ($usage !== null) {
         $chunk['usage'] = $usage;
     }
     echo 'data: ' . json_encode($chunk, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
+    flush();
 }
 
 function output_chat_completion_stream($response) {
-    header('Content-Type: text/event-stream; charset=utf-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate');
-    header('X-Accel-Buffering: no');
+    start_sse_stream();
 
     $chunk = [
         'id' => $response['id'],
@@ -724,6 +761,7 @@ function agent_request($config) {
     $trace = [];
     $response = null;
     $finished = false;
+    $stream_started = false;
 
     for ($round = 1; $round <= MAX_TOOL_ROUNDS; $round++) {
         $payload = $request;
@@ -737,6 +775,10 @@ function agent_request($config) {
         $result = call_model($model, $payload);
         if (!$result['ok']) {
             append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error']);
+            if ($stream_started) {
+                $error_body = $result['data'] !== null ? json_encode($result['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : $result['error'];
+                output_agent_error_event($result['status'], $error_body);
+            }
             if ($result['data'] !== null) {
                 http_response_code($result['status']);
                 header('Content-Type: application/json; charset=utf-8');
@@ -785,11 +827,25 @@ function agent_request($config) {
         foreach ($normalized_calls as $tool_call) {
             $call_name = $tool_call['function']['name'];
             $arguments = json_decode($tool_call['function']['arguments'], true);
-            if (!is_array($arguments)) {
+            $arguments_valid = is_array($arguments);
+            if (!$arguments_valid) {
                 $arguments = [];
+            }
+            // 流式请求：工具执行前和执行完各推送一次事件，便于前端实时展示
+            if ($original_stream) {
+                if (!$stream_started) {
+                    start_sse_stream();
+                    $stream_started = true;
+                }
+                output_agent_tool_event(count($trace), $round, $call_name, $arguments);
+            }
+            if (!$arguments_valid) {
                 $tool_result = ['ok' => false, 'error' => '工具参数不是合法的 JSON 对象'];
             } else {
                 $tool_result = execute_tool($call_name, $arguments, $workspace);
+            }
+            if ($original_stream) {
+                output_agent_tool_event(count($trace), $round, $call_name, $arguments, $tool_result);
             }
             $messages[] = [
                 'role' => 'tool',
@@ -807,6 +863,9 @@ function agent_request($config) {
 
     if (!$finished) {
         append_agent_log($request, 500, 'max tool rounds exceeded');
+        if ($stream_started) {
+            output_agent_error_event(500, 'max tool rounds exceeded');
+        }
         output_error(500, 'max tool rounds exceeded');
     }
 

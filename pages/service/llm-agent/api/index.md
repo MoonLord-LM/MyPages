@@ -63,7 +63,7 @@ curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/co
 ```
 
 响应在 OpenAI Chat Completions 格式的基础上，额外包含 `agent_trace` 字段，记录每轮工具调用的名称、参数和结果  
-流式响应时，`agent_trace` 放在第一个 SSE chunk 中返回  
+流式响应时，工具调用会实时推送 `agent_tool` 事件（执行前一次、执行完带 `result` 再一次），最终回复的第一个 SSE chunk 仍包含 `agent_trace`；工具执行后上游出错时推送 `agent_error` 事件  
 
 ```json
 {

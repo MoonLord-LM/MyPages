@@ -520,6 +520,16 @@
         pendingQueueEl.appendChild(row);
       });
     }
+    function formatErrorBody(body) {
+      const text = (body || '').trim();
+      if (!text) return '';
+      try {
+        return JSON.stringify(JSON.parse(text), null, 4);
+      } catch (error) {
+        return text;
+      }
+    }
+
     async function responseError(response) {
       let body = '';
       try { body = await response.text(); } catch (error) {}
@@ -531,7 +541,10 @@
           : '';
       } catch (error) {}
       if (!detail) detail = body.trim().slice(0, 400);
-      return detail || response.statusText || '请求失败';
+      return {
+        detail: detail || response.statusText || '请求失败',
+        body: formatErrorBody(body)
+      };
     }
 
     async function loadModels() {
@@ -544,7 +557,7 @@
       try {
         const response = await fetch(modelsUrl.href, { cache: 'no-store' });
         if (!response.ok) {
-          throw new Error('HTTP ' + response.status + '：' + await responseError(response));
+          throw new Error('HTTP ' + response.status + '：' + (await responseError(response)).detail);
         }
         const data = await response.json();
         if (!data || !Array.isArray(data.data)) throw new Error('模型列表格式无效');
@@ -741,19 +754,23 @@
         });
 
         if (response.status === 429 || response.status === 404) {
-          await responseError(response);
+          const info = await responseError(response);
           if (index + 1 < ordered.length) {
             const next = ordered[index + 1];
             const note = model.id + ' 返回 ' + response.status + '，切换 ' + next.id;
             addNoticeBubble(note, assistantContent.parentNode);
             continue;
           }
-          throw new Error('<模型返回错误码: ' + response.status + '>');
+          const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.responseBody = info.body;
+          throw error;
         }
 
         if (!response.ok) {
-          await responseError(response);
-          throw new Error('<模型返回错误码: ' + response.status + '>');
+          const info = await responseError(response);
+          const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.responseBody = info.body;
+          throw error;
         }
 
         const result = await readCompletion(response, assistantContent, reasoningItem);
@@ -804,6 +821,7 @@
           assistant.item.hidden = true;
         }
         addErrorBubble(error && error.message ? error.message : '<请求失败>', assistant.meta.textContent);
+        if (error && error.responseBody) addErrorBubble(error.responseBody);
       } finally {
         if (activeController === controller) activeController = null;
         scrollToBottom();
