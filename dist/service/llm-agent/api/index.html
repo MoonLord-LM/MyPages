@@ -295,7 +295,7 @@ body { overflow-x: clip; }
 <h1>LLM Agent</h1>
 <h2>1. 简单的 LLM Agent 服务</h2>
 <p>在 LLM 代理的基础上加入简单的 tools 调用功能，自动执行模型返回的 tool_calls，再把工具结果交还给模型继续对话，直到模型给出最终回复<br>
-可用工具：<code>read_file</code>、<code>write_file</code>、<code>run_file</code>，对应 MyLLMAgent 的基础工具（暂未实现 sub_agent）<br>
+可用工具：<code>read_file</code>、<code>write_file</code>、<code>run_command</code>，对应 MyLLMAgent 的基础工具（暂未实现 sub_agent）<br>
 查看源代码：<a href="https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-agent/api/index.php" target="_blank" rel="noopener">index.php </a></p>
 <h3>API 清单</h3>
 <table>
@@ -357,9 +357,9 @@ body { overflow-x: clip; }
 <td>写入工作目录内的文本文件，文件不存在则创建，已存在则覆盖全部内容</td>
 </tr>
 <tr>
-<td>run_file</td>
-<td><code>path</code> 必填，<code>timeout</code> 可选</td>
-<td>执行工作目录内的 shell 脚本（仅支持 <code>.sh</code> 文件），返回退出码、stdout、stderr、耗时和是否超时；<code>timeout</code> 默认 60 秒，可指定更大值，<code>0</code> 表示不限制超时</td>
+<td>run_command</td>
+<td><code>command</code> 必填，<code>timeout</code> 可选</td>
+<td>在工作目录内执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；<code>timeout</code> 默认 60 秒，可指定更大值，<code>0</code> 表示不限制超时</td>
 </tr>
 </tbody>
 </table>
@@ -372,7 +372,7 @@ body { overflow-x: clip; }
 <p>模型配置与 LLM 代理共用：<code>/var/www/config/models.json</code>（可选工作目录、轮数等常量在 index.php 中修改）<br>
 默认工作目录：<code>/var/www/agent</code>，需要授权：<code>mkdir -p '/var/www/agent' &amp;&amp; chown -R 'www-data:www-data' '/var/www/agent'</code><br>
 最大工具调用轮数：10（<code>MAX_TOOL_ROUNDS</code>），调用日志：<code>/var/www/config/agent.log</code><br>
-注意：<code>run_file</code> 会以 PHP 进程用户身份在服务器上执行脚本，请注意访问密码和会话的保护</p>
+注意：<code>run_command</code> 会以 PHP 进程用户身份在服务器上执行命令，请注意访问密码和会话的保护</p>
 <h3>调用示例</h3>
 <p>请求格式与 OpenAI Chat Completions 接口一致，<code>messages</code> 必填，<code>model</code> 为模型 ID，<code>stream</code> 可选<br>
 <code>tools</code> 和 <code>tool_choice</code> 由服务端固定提供，无需在请求中传入</p>
@@ -387,12 +387,12 @@ curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/co
   -H 'X-Session-Id: &lt;session_id&gt;' \
   -d '{
     &quot;model&quot;: &quot;glm-4.7-flash&quot;,
-    &quot;messages&quot;: [{ &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;在工作目录创建 hello.sh 并执行&quot; }],
+    &quot;messages&quot;: [{ &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;在工作目录执行 echo hello 命令&quot; }],
     &quot;stream&quot;: false
   }'
 </code></pre>
 <p>响应在 OpenAI Chat Completions 格式的基础上，额外包含 <code>agent_trace</code> 字段，记录每轮工具调用的名称、参数和结果<br>
-流式响应时，工具调用会实时推送 <code>agent_tool</code> 事件（执行前一次、执行完带 <code>result</code> 再一次），最终回复的第一个 SSE chunk 仍包含 <code>agent_trace</code>；工具执行后上游出错时推送 <code>agent_error</code> 事件</p>
+流式响应时，工具调用会实时推送 <code>agent_tool</code> 事件（执行前一次、执行完带 <code>result</code> 再一次），最终回复正文会逐段流式推送，结束时的 SSE chunk 包含 <code>agent_trace</code>；工具执行后上游出错时推送 <code>agent_error</code> 事件</p>
 <pre><code class="language-json">{
   &quot;choices&quot;: [
     {
@@ -404,9 +404,9 @@ curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/co
   &quot;agent_trace&quot;: [
     {
       &quot;round&quot;: 1,
-      &quot;name&quot;: &quot;run_file&quot;,
-      &quot;arguments&quot;: { &quot;path&quot;: &quot;hello.sh&quot; },
-      &quot;result&quot;: { &quot;ok&quot;: true, &quot;path&quot;: &quot;/var/www/agent/hello.sh&quot;, &quot;exit_code&quot;: 0, &quot;stdout&quot;: &quot;...&quot;, &quot;stderr&quot;: &quot;&quot;, &quot;timed_out&quot;: false }
+      &quot;name&quot;: &quot;run_command&quot;,
+      &quot;arguments&quot;: { &quot;command&quot;: &quot;echo hello&quot; },
+      &quot;result&quot;: { &quot;ok&quot;: true, &quot;command&quot;: &quot;echo hello&quot;, &quot;exit_code&quot;: 0, &quot;stdout&quot;: &quot;hello\n&quot;, &quot;stderr&quot;: &quot;&quot;, &quot;timed_out&quot;: false }
     }
   ]
 }

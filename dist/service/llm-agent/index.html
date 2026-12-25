@@ -764,32 +764,27 @@ body { overflow-x: clip; }
       return { item: item, content: content };
     }
 
-    function assistantMetaText(replyView, withDuration) {
-      const text = formatTime(replyView.bodyStartedAt) + ' 模型：' + replyView.modelLabel;
-      return withDuration ? text + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : text;
+    function assistantMetaText(replyView, finished) {
+      const modelText = '模型：' + replyView.modelLabel;
+      if (!replyView.bodyStartedAt) return modelText;
+      const timeText = formatTime(replyView.bodyStartedAt);
+      return modelText + '\n' + (finished ? timeText + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : timeText);
     }
 
-    function updateAssistantMeta(replyView) {
-      if (!replyView.meta) return;
-      replyView.meta.textContent = assistantMetaText(replyView, true);
+    function updateAssistantMeta(replyView, finished) {
+      if (!replyView.meta) {
+        replyView.meta = document.createElement('div');
+        replyView.meta.className = 'message-meta';
+        replyView.content.parentNode.insertBefore(replyView.meta, replyView.content.parentNode.firstChild);
+      }
+      replyView.meta.textContent = assistantMetaText(replyView, finished);
       replyView.meta.title = replyView.meta.textContent;
     }
 
-    function addAssistantMeta(replyView) {
-      const meta = document.createElement('div');
-      meta.className = 'message-meta';
-      meta.textContent = assistantMetaText(replyView, false);
-      meta.title = meta.textContent;
-      replyView.content.parentNode.insertBefore(meta, replyView.content);
-      scrollToBottom();
-      return meta;
-    }
-
     function ensureAssistantMeta(replyView) {
-      if (replyView.meta) return replyView.meta;
+      if (replyView.bodyStartedAt) return;
       replyView.bodyStartedAt = new Date();
-      replyView.meta = addAssistantMeta(replyView);
-      return replyView.meta;
+      updateAssistantMeta(replyView, false);
     }
 
     function addReasoningBubble(assistantContent) {
@@ -1214,11 +1209,13 @@ body { overflow-x: clip; }
           block.details.parentNode.removeChild(block.details);
         }
       });
-      if (hasNext && replyView.meta) wrapper.appendChild(replyView.meta);
+      if (hasNext && replyView.meta && replyView.bodyStartedAt) {
+        wrapper.appendChild(replyView.meta);
+        replyView.meta = null;
+      }
       if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
       replyView.reasoning = null;
       replyView.tools = null;
-      replyView.meta = null;
       replyView.bodyStartedAt = null;
     }
 
@@ -1242,6 +1239,7 @@ body { overflow-x: clip; }
         const next = ordered[index + 1] || null;
         const assistantItem = replyView.content.parentNode;
         replyView.modelLabel = modelLabel(model);
+        updateAssistantMeta(replyView, false);
         beginReplyAttempt(replyView);
         let response = null;
         let failure = null;
@@ -1327,7 +1325,7 @@ body { overflow-x: clip; }
         if (answer) {
           ensureAssistantMeta(replyView);
           renderMarkdown(assistant.content, answer);
-          updateAssistantMeta(replyView);
+          updateAssistantMeta(replyView, true);
         } else {
           if (trace.length) {
             assistant.content.hidden = true;
