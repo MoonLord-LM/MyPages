@@ -631,21 +631,30 @@ body { overflow-x: clip; }
       return { item: item, content: content };
     }
 
-    function assistantMetaText(replyView, finished) {
-      const modelText = '模型：' + replyView.modelLabel;
-      if (!replyView.bodyStartedAt) return modelText;
+    function timeMetaText(replyView, finished) {
       const timeText = formatTime(replyView.bodyStartedAt);
-      return modelText + '\n' + (finished ? timeText + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : timeText);
+      return finished ? timeText + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : timeText;
+    }
+
+    function ensureModelMeta(replyView) {
+      if (!replyView.modelMeta) {
+        replyView.modelMeta = document.createElement('div');
+        replyView.modelMeta.className = 'message-meta';
+        replyView.content.parentNode.insertBefore(replyView.modelMeta, replyView.content.parentNode.firstChild);
+      }
+      replyView.modelMeta.textContent = '模型：' + replyView.modelLabel;
+      replyView.modelMeta.title = replyView.modelMeta.textContent;
     }
 
     function updateAssistantMeta(replyView, finished) {
+      if (!replyView.bodyStartedAt) return;
       if (!replyView.meta) {
         replyView.meta = document.createElement('div');
         replyView.meta.className = 'message-meta';
-        replyView.content.parentNode.insertBefore(replyView.meta, replyView.content.parentNode.firstChild);
       }
-      replyView.meta.textContent = assistantMetaText(replyView, finished);
+      replyView.meta.textContent = timeMetaText(replyView, finished);
       replyView.meta.title = replyView.meta.textContent;
+      replyView.content.parentNode.insertBefore(replyView.meta, replyView.content);
     }
 
     function ensureAssistantMeta(replyView) {
@@ -984,7 +993,9 @@ body { overflow-x: clip; }
         }
       });
       if (hasNext && replyView.meta && replyView.bodyStartedAt) {
+        if (replyView.modelMeta) wrapper.appendChild(replyView.modelMeta);
         wrapper.appendChild(replyView.meta);
+        replyView.modelMeta = null;
         replyView.meta = null;
       }
       if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
@@ -1012,8 +1023,8 @@ body { overflow-x: clip; }
         const next = ordered[index + 1] || null;
         const assistantItem = replyView.content.parentNode;
         replyView.modelLabel = modelLabel(model);
-        updateAssistantMeta(replyView, false);
         beginReplyAttempt(replyView);
+        ensureModelMeta(replyView);
         let response = null;
         let failure = null;
         let failureReason = '';
@@ -1075,7 +1086,7 @@ body { overflow-x: clip; }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null, meta: null, bodyStartedAt: null, modelLabel: '' };
+      const replyView = { content: assistant.content, reasoning: null, meta: null, modelMeta: null, bodyStartedAt: null, modelLabel: '' };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();

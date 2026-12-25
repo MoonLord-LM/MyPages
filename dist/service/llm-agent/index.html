@@ -48,6 +48,11 @@
     .plain-button:hover:not(:disabled) { color: #1f2328; background: #f3f4f6; }
     .toolbar-actions .docs-link { color: #0969da; text-decoration: none; }
     .toolbar-actions .docs-link:hover:not(:disabled) { color: #2a5298; text-decoration: none; }
+    .ask-queue {
+      display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 840px;
+      flex: 0 0 auto; margin: 0 0 8px;
+    }
+    .ask-queue:empty { display: none; }
     .pending-queue {
       display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 840px;
       flex: 0 0 auto; margin: 0;
@@ -150,24 +155,32 @@
     }
 
     .ask-card {
-      width: 100%; max-width: 100%; margin-bottom: 8px; padding: 10px 12px;
-      background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 12px;
+      width: 100%; max-width: 100%; padding: 12px 14px;
+      background: linear-gradient(135deg, #f3efff 0%, #eef7ff 100%);
+      border: 1px solid #b9a7ef; border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(155, 139, 232, .20);
     }
-    .ask-question { margin-bottom: 8px; color: #1f2328; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ask-question { margin-bottom: 8px; color: #1f2328; font-size: 14px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
     .ask-options { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .ask-option, .ask-submit {
-      padding: 4px 10px; color: #1f2328; font-size: 13px; background: #fff;
-      border: 1px solid #d1d9e0; border-radius: 8px; cursor: pointer;
+      padding: 5px 11px; color: #1f2328; font-size: 13px; background: #fff;
+      border: 1px solid #c9bcf2; border-radius: 8px; cursor: pointer;
     }
-    .ask-option:hover, .ask-submit:hover { background: #f3f5f8; }
+    .ask-option:hover:not(:disabled) { background: #f1ecff; border-color: #9b8be8; }
+    .ask-submit {
+      color: #fff; font-weight: 600;
+      background: linear-gradient(135deg, #6ba0ea, #9b6fe0); border-color: transparent;
+    }
+    .ask-submit:hover:not(:disabled) { background: linear-gradient(135deg, #6ba0ea, #9b6fe0); opacity: .92; }
     .ask-option.selected { color: #0969da; border-color: #0969da; background: #ddf4ff; }
     .ask-option:disabled, .ask-submit:disabled, .ask-input:disabled { opacity: .6; cursor: default; }
     .ask-form { display: flex; gap: 6px; }
     .ask-input {
       flex: 1; min-width: 0; padding: 5px 8px; color: #1f2328; font-size: 13px;
-      background: #fff; border: 1px solid #d1d9e0; border-radius: 8px;
+      background: #fff; border: 1px solid #c9bcf2; border-radius: 8px;
     }
-    .ask-status { margin-top: 6px; color: #8c959f; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ask-input:focus { outline: none; border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
+    .ask-status { margin-top: 6px; color: #6f6a85; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
     .message-content.rendered { white-space: normal; }
     .message-content.rendered > :first-child { margin-top: 0; }
@@ -507,6 +520,7 @@ body { overflow-x: clip; }
 
       <div class="conversation" id="conversationView" role="log" aria-live="polite" aria-relevant="additions text"></div>
 
+      <div class="ask-queue" id="askQueue" role="region" aria-label="待回答的问题" aria-live="polite"></div>
       <div class="pending-queue" id="pendingQueue" role="list" aria-label="等待发送的消息" aria-live="polite"></div>
       <form class="composer" id="chatForm">
         <label class="sr-only" for="messageInput">输入消息</label>
@@ -625,6 +639,7 @@ body { overflow-x: clip; }
     const copyEl = $('copyChat');
     const clearEl = $('clearChat');
     const viewEl = $('conversationView');
+    const askQueueEl = $('askQueue');
     const pendingQueueEl = $('pendingQueue');
     const formEl = $('chatForm');
     const inputEl = $('messageInput');
@@ -785,21 +800,30 @@ body { overflow-x: clip; }
       return { item: item, content: content };
     }
 
-    function assistantMetaText(replyView, finished) {
-      const modelText = '模型：' + replyView.modelLabel;
-      if (!replyView.bodyStartedAt) return modelText;
+    function timeMetaText(replyView, finished) {
       const timeText = formatTime(replyView.bodyStartedAt);
-      return modelText + '\n' + (finished ? timeText + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : timeText);
+      return finished ? timeText + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : timeText;
+    }
+
+    function ensureModelMeta(replyView) {
+      if (!replyView.modelMeta) {
+        replyView.modelMeta = document.createElement('div');
+        replyView.modelMeta.className = 'message-meta';
+        replyView.content.parentNode.insertBefore(replyView.modelMeta, replyView.content.parentNode.firstChild);
+      }
+      replyView.modelMeta.textContent = '模型：' + replyView.modelLabel;
+      replyView.modelMeta.title = replyView.modelMeta.textContent;
     }
 
     function updateAssistantMeta(replyView, finished) {
+      if (!replyView.bodyStartedAt) return;
       if (!replyView.meta) {
         replyView.meta = document.createElement('div');
         replyView.meta.className = 'message-meta';
-        replyView.content.parentNode.insertBefore(replyView.meta, replyView.content.parentNode.firstChild);
       }
-      replyView.meta.textContent = assistantMetaText(replyView, finished);
+      replyView.meta.textContent = timeMetaText(replyView, finished);
       replyView.meta.title = replyView.meta.textContent;
+      replyView.content.parentNode.insertBefore(replyView.meta, replyView.content);
     }
 
     function ensureAssistantMeta(replyView) {
@@ -904,7 +928,7 @@ body { overflow-x: clip; }
       renderToolCalls(tools, tools.steps);
     }
 
-    function addAskUserCard(replyView, payload) {
+    function addAskUserCard(payload) {
       const card = document.createElement('div');
       card.className = 'ask-card';
       card.setAttribute('aria-label', '向用户提问');
@@ -945,6 +969,9 @@ body { overflow-x: clip; }
             throw new Error(detail);
           }
           status.textContent = '已提交：' + answer;
+          window.setTimeout(function () {
+            if (card.parentNode) card.parentNode.removeChild(card);
+          }, 1500);
         } catch (error) {
           submitting = false;
           setDisabled(false);
@@ -994,7 +1021,7 @@ body { overflow-x: clip; }
       form.appendChild(submit);
       card.appendChild(form);
       card.appendChild(status);
-      replyView.content.parentNode.insertBefore(card, replyView.content);
+      askQueueEl.appendChild(card);
       scrollToBottom();
     }
 
@@ -1246,7 +1273,7 @@ body { overflow-x: clip; }
           return;
         }
         if (payload && payload.type === 'agent_ask_user') {
-          addAskUserCard(replyView, payload);
+          addAskUserCard(payload);
           return;
         }
         if (payload && payload.type === 'agent_error') {
@@ -1329,7 +1356,9 @@ body { overflow-x: clip; }
         }
       });
       if (hasNext && replyView.meta && replyView.bodyStartedAt) {
+        if (replyView.modelMeta) wrapper.appendChild(replyView.modelMeta);
         wrapper.appendChild(replyView.meta);
+        replyView.modelMeta = null;
         replyView.meta = null;
       }
       if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
@@ -1358,8 +1387,8 @@ body { overflow-x: clip; }
         const next = ordered[index + 1] || null;
         const assistantItem = replyView.content.parentNode;
         replyView.modelLabel = modelLabel(model);
-        updateAssistantMeta(replyView, false);
         beginReplyAttempt(replyView);
+        ensureModelMeta(replyView);
         let response = null;
         let failure = null;
         let failureReason = '';
@@ -1421,7 +1450,7 @@ body { overflow-x: clip; }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null, tools: null, meta: null, bodyStartedAt: null, modelLabel: '' };
+      const replyView = { content: assistant.content, reasoning: null, tools: null, meta: null, modelMeta: null, bodyStartedAt: null, modelLabel: '' };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
@@ -1570,6 +1599,7 @@ body { overflow-x: clip; }
       messages = [];
       conversationRecords = [];
       pendingMessages = [];
+      askQueueEl.textContent = '';
       sending = false;
       renderPendingMessages();
       renderWelcome();
