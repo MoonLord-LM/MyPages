@@ -639,6 +639,209 @@ function call_model($model, $payload) {
     return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
 }
 
+function call_model_stream($model, $payload, $on_delta) {
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'status' => 500, 'data' => null, 'error' => 'curl unavailable'];
+    }
+    $payload_json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $curl_request = curl_init($model['url']);
+    if ($curl_request === false) {
+        return ['ok' => false, 'status' => 500, 'data' => null, 'error' => 'curl init error'];
+    }
+    $state = [
+        'raw' => '',
+        'buffer' => '',
+        'saw_data' => false,
+        'error' => null,
+        'id' => '',
+        'created' => 0,
+        'model' => $model['id'],
+        'system_fingerprint' => null,
+        'role' => 'assistant',
+        'content' => '',
+        'reasoning_content' => '',
+        'tool_calls' => [],
+        'finish_reason' => '',
+        'usage' => null,
+    ];
+    $handle_data = function ($data) use (&$state, $on_delta) {
+        if ($data === '' || $data === '[DONE]') {
+            return;
+        }
+        $chunk = json_decode($data, true);
+        if (!is_array($chunk)) {
+            return;
+        }
+        if (isset($chunk['error'])) {
+            $state['error'] = $chunk['error'];
+            return;
+        }
+        if (isset($chunk['id']) && is_string($chunk['id']) && $chunk['id'] !== '') {
+            $state['id'] = $chunk['id'];
+        }
+        if (isset($chunk['created']) && is_numeric($chunk['created'])) {
+            $state['created'] = (int)$chunk['created'];
+        }
+        if (isset($chunk['model']) && is_string($chunk['model']) && $chunk['model'] !== '') {
+            $state['model'] = $chunk['model'];
+        }
+        if (isset($chunk['system_fingerprint'])) {
+            $state['system_fingerprint'] = $chunk['system_fingerprint'];
+        }
+        if (isset($chunk['usage']) && is_array($chunk['usage'])) {
+            $state['usage'] = $chunk['usage'];
+        }
+        if (!isset($chunk['choices'][0]) || !is_array($chunk['choices'][0])) {
+            return;
+        }
+        $choice = $chunk['choices'][0];
+        if (isset($choice['finish_reason']) && is_string($choice['finish_reason']) && $choice['finish_reason'] !== '') {
+            $state['finish_reason'] = $choice['finish_reason'];
+        }
+        $delta = isset($choice['delta']) && is_array($choice['delta']) ? $choice['delta'] : [];
+        if (isset($delta['role']) && is_string($delta['role']) && $delta['role'] !== '') {
+            $state['role'] = $delta['role'];
+        }
+        if (isset($delta['content'])) {
+            if (is_string($delta['content'])) {
+                $state['content'] .= $delta['content'];
+            } elseif (is_array($delta['content'])) {
+                foreach ($delta['content'] as $part) {
+                    if (isset($part['text']) && is_string($part['text'])) {
+                        $state['content'] .= $part['text'];
+                    }
+                }
+            }
+        }
+        if (isset($delta['reasoning_content']) && is_string($delta['reasoning_content'])) {
+            $state['reasoning_content'] .= $delta['reasoning_content'];
+        } elseif (isset($delta['reasoning']) && is_string($delta['reasoning'])) {
+            $state['reasoning_content'] .= $delta['reasoning'];
+        }
+        if (isset($delta['tool_calls']) && is_array($delta['tool_calls'])) {
+            foreach ($delta['tool_calls'] as $position => $tool_call) {
+                if (!is_array($tool_call)) {
+                    continue;
+                }
+                $tool_index = isset($tool_call['index']) && is_numeric($tool_call['index']) ? (int)$tool_call['index'] : (int)$position;
+                if (!isset($state['tool_calls'][$tool_index])) {
+                    $state['tool_calls'][$tool_index] = [
+                        'id' => '',
+                        'type' => 'function',
+                        'function' => ['name' => '', 'arguments' => ''],
+                    ];
+                }
+                if (isset($tool_call['id']) && is_string($tool_call['id']) && $tool_call['id'] !== '') {
+                    $state['tool_calls'][$tool_index]['id'] = $tool_call['id'];
+                }
+                if (isset($tool_call['type']) && is_string($tool_call['type']) && $tool_call['type'] !== '') {
+                    $state['tool_calls'][$tool_index]['type'] = $tool_call['type'];
+                }
+                if (isset($tool_call['function']['name']) && is_string($tool_call['function']['name'])) {
+                    $state['tool_calls'][$tool_index]['function']['name'] .= $tool_call['function']['name'];
+                }
+                if (isset($tool_call['function']['arguments']) && is_string($tool_call['function']['arguments'])) {
+                    $state['tool_calls'][$tool_index]['function']['arguments'] .= $tool_call['function']['arguments'];
+                }
+            }
+        }
+        if ($on_delta !== null) {
+            $on_delta($delta);
+        }
+    };
+    curl_setopt_array($curl_request, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload_json,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $model['apiKey'],
+        ],
+        CURLOPT_RETURNTRANSFER => false,
+        CURLOPT_CONNECTTIMEOUT => 30,
+        CURLOPT_TIMEOUT => 300,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+        CURLOPT_WRITEFUNCTION => function ($curl_request, $chunk) use (&$state, $handle_data) {
+            $state['raw'] .= $chunk;
+            $status_code = (int)curl_getinfo($curl_request, CURLINFO_HTTP_CODE);
+            if ($status_code >= 400) {
+                return strlen($chunk);
+            }
+            $state['buffer'] .= $chunk;
+            $state['buffer'] = str_replace("\r\n", "\n", $state['buffer']);
+            $lines = explode("\n", $state['buffer']);
+            $state['buffer'] = array_pop($lines);
+            foreach ($lines as $line) {
+                if (strpos($line, 'data:') !== 0) {
+                    continue;
+                }
+                $data = trim(substr($line, 5));
+                if ($data === '') {
+                    continue;
+                }
+                $state['saw_data'] = true;
+                $handle_data($data);
+            }
+            return strlen($chunk);
+        },
+    ]);
+    $result = curl_exec($curl_request);
+    $status_code = (int)curl_getinfo($curl_request, CURLINFO_HTTP_CODE);
+    if ($result === false) {
+        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream unavailable'];
+    }
+    if ($state['buffer'] !== '' && strpos($state['buffer'], 'data:') === 0) {
+        $state['saw_data'] = true;
+        $handle_data(trim(substr($state['buffer'], 5)));
+    }
+    if ($state['error'] !== null) {
+        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream stream contains error'];
+    }
+    if ($status_code >= 400) {
+        $decoded = json_decode($state['raw'], true);
+        return ['ok' => false, 'status' => $status_code, 'data' => is_array($decoded) ? $decoded : null, 'error' => 'upstream error'];
+    }
+    if (!$state['saw_data']) {
+        $decoded = json_decode($state['raw'], true);
+        if (!is_array($decoded)) {
+            return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream json unavailable'];
+        }
+        if (isset($decoded['error'])) {
+            return ['ok' => false, 'status' => 502, 'data' => $decoded, 'error' => 'upstream json contains error'];
+        }
+        if (!isset($decoded['choices'][0]['message']) || !is_array($decoded['choices'][0]['message'])) {
+            return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream response invalid'];
+        }
+        return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
+    }
+    ksort($state['tool_calls']);
+    $message = ['role' => $state['role'], 'content' => $state['content']];
+    if ($state['reasoning_content'] !== '') {
+        $message['reasoning_content'] = $state['reasoning_content'];
+    }
+    if (count($state['tool_calls']) > 0) {
+        $message['tool_calls'] = array_values($state['tool_calls']);
+    }
+    $response = [
+        'id' => $state['id'] !== '' ? $state['id'] : 'chatcmpl-' . bin2hex(random_bytes(16)),
+        'object' => 'chat.completion',
+        'created' => $state['created'] > 0 ? $state['created'] : time(),
+        'model' => $state['model'],
+        'choices' => [[
+            'index' => 0,
+            'message' => $message,
+            'finish_reason' => $state['finish_reason'] !== '' ? $state['finish_reason'] : 'stop',
+        ]],
+    ];
+    if ($state['system_fingerprint'] !== null) {
+        $response['system_fingerprint'] = $state['system_fingerprint'];
+    }
+    if ($state['usage'] !== null) {
+        $response['usage'] = $state['usage'];
+    }
+    return ['ok' => true, 'status' => 200, 'data' => $response, 'error' => ''];
+}
+
 function normalize_chat_completion_response($response, $model_id) {
     $response['choices'] = array_values($response['choices']);
     $response['id'] = isset($response['id']) && is_string($response['id']) && $response['id'] !== '' ? $response['id'] : 'chatcmpl-' . bin2hex(random_bytes(16));
@@ -689,7 +892,30 @@ function output_chat_completion_chunk($chunk, $choices, $usage = null) {
     flush();
 }
 
-function output_chat_completion_stream($response) {
+function output_agent_stream_delta($chunk, $delta) {
+    $out = [];
+    if (isset($delta['role']) && is_string($delta['role'])) {
+        $out['role'] = $delta['role'];
+    }
+    if (isset($delta['content']) && $delta['content'] !== null) {
+        $out['content'] = $delta['content'];
+    }
+    if (isset($delta['reasoning_content']) && is_string($delta['reasoning_content'])) {
+        $out['reasoning_content'] = $delta['reasoning_content'];
+    } elseif (isset($delta['reasoning']) && is_string($delta['reasoning'])) {
+        $out['reasoning_content'] = $delta['reasoning'];
+    }
+    if (count($out) === 0) {
+        return;
+    }
+    output_chat_completion_chunk($chunk, [[
+        'index' => 0,
+        'delta' => $out,
+        'finish_reason' => null,
+    ]]);
+}
+
+function output_chat_completion_stream($response, $content_streamed = false) {
     start_sse_stream();
 
     $chunk = [
@@ -704,20 +930,23 @@ function output_chat_completion_stream($response) {
 
     $choice = $response['choices'][0];
     $message = $choice['message'];
-    $delta = ['role' => 'assistant', 'content' => isset($message['content']) ? $message['content'] : ''];
-    if (isset($message['reasoning_content']) && is_string($message['reasoning_content'])) {
-        $delta['reasoning_content'] = $message['reasoning_content'];
+    if (!$content_streamed) {
+        $delta = ['role' => 'assistant', 'content' => isset($message['content']) ? $message['content'] : ''];
+        if (isset($message['reasoning_content']) && is_string($message['reasoning_content'])) {
+            $delta['reasoning_content'] = $message['reasoning_content'];
+        }
+        $first_chunk = $chunk;
+        $first_chunk['agent_trace'] = $response['agent_trace'];
+        output_chat_completion_chunk($first_chunk, [[
+            'index' => $choice['index'],
+            'delta' => $delta,
+            'finish_reason' => null,
+        ]]);
     }
 
-    $first_chunk = $chunk;
-    $first_chunk['agent_trace'] = $response['agent_trace'];
-    output_chat_completion_chunk($first_chunk, [[
-        'index' => $choice['index'],
-        'delta' => $delta,
-        'finish_reason' => null,
-    ]]);
-
-    output_chat_completion_chunk($chunk, [[
+    $finish_chunk = $chunk;
+    $finish_chunk['agent_trace'] = $response['agent_trace'];
+    output_chat_completion_chunk($finish_chunk, [[
         'index' => $choice['index'],
         'delta' => new stdClass(),
         'finish_reason' => $choice['finish_reason'],
@@ -728,6 +957,7 @@ function output_chat_completion_stream($response) {
     }
 
     echo "data: [DONE]\n\n";
+    flush();
     exit;
 }
 
@@ -761,7 +991,48 @@ function agent_request($config) {
     $trace = [];
     $response = null;
     $finished = false;
+    $content_streamed = false;
     $stream_started = false;
+    $stream_chunk = [
+        'id' => 'chatcmpl-' . bin2hex(random_bytes(12)),
+        'object' => 'chat.completion.chunk',
+        'created' => time(),
+        'model' => $model['id'],
+    ];
+    $round_has_tool_calls = false;
+    $round_forwarded = false;
+    $pending_reasoning = [];
+    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, &$pending_reasoning, $stream_chunk) {
+        if (isset($delta['tool_calls']) && is_array($delta['tool_calls']) && count($delta['tool_calls']) > 0) {
+            $round_has_tool_calls = true;
+            $pending_reasoning = [];
+            return;
+        }
+        if ($round_has_tool_calls) {
+            return;
+        }
+        $reasoning = isset($delta['reasoning_content']) ? $delta['reasoning_content'] : (isset($delta['reasoning']) ? $delta['reasoning'] : null);
+        $has_reasoning = is_string($reasoning) && $reasoning !== '';
+        $has_content = isset($delta['content']) && $delta['content'] !== null && $delta['content'] !== '';
+        if (!$round_forwarded) {
+            if (!$has_content) {
+                if ($has_reasoning) {
+                    $pending_reasoning[] = $delta;
+                }
+                return;
+            }
+            if (!$stream_started) {
+                start_sse_stream();
+                $stream_started = true;
+            }
+            foreach ($pending_reasoning as $pending) {
+                output_agent_stream_delta($stream_chunk, $pending);
+            }
+            $pending_reasoning = [];
+            $round_forwarded = true;
+        }
+        output_agent_stream_delta($stream_chunk, $delta);
+    };
 
     for ($round = 1; $round <= MAX_TOOL_ROUNDS; $round++) {
         $payload = $request;
@@ -769,10 +1040,17 @@ function agent_request($config) {
         $payload['messages'] = $messages;
         $payload['tools'] = $tools;
         $payload['tool_choice'] = 'auto';
-        $payload['stream'] = false;
+        $payload['stream'] = $original_stream;
         unset($payload['stream_options']);
+        $round_has_tool_calls = false;
+        $round_forwarded = false;
+        $pending_reasoning = [];
 
-        $result = call_model($model, $payload);
+        if ($original_stream) {
+            $result = call_model_stream($model, $payload, $emit_delta);
+        } else {
+            $result = call_model($model, $payload);
+        }
         if (!$result['ok']) {
             append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error']);
             if ($stream_started) {
@@ -791,6 +1069,7 @@ function agent_request($config) {
         $tool_calls = isset($message['tool_calls']) && is_array($message['tool_calls']) ? $message['tool_calls'] : [];
         if (count($tool_calls) === 0) {
             $finished = true;
+            $content_streamed = $round_forwarded;
             break;
         }
 
@@ -870,7 +1149,7 @@ function agent_request($config) {
     $response['agent_trace'] = $trace;
     append_agent_log($request, 200, $response);
     if ($original_stream) {
-        output_chat_completion_stream($response);
+        output_chat_completion_stream($response, $content_streamed);
     }
     output_json(200, $response);
 }
