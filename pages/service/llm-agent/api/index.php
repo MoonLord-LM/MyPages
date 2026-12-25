@@ -28,8 +28,6 @@ date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
 ini_set('default_charset', 'UTF-8');
 
-set_time_limit(0);
-
 function output_json($status_code, $data) {
     http_response_code($status_code);
     header('Content-Type: application/json; charset=utf-8');
@@ -269,6 +267,8 @@ function verify_password($password) {
 }
 
 function verify_auth() {
+    ignore_user_abort(true);
+    set_time_limit(0);
     $input = file_get_contents('php://input');
     $request = json_decode($input, true);
     $password = is_array($request) && isset($request['password']) && is_string($request['password']) ? $request['password'] : '';
@@ -609,12 +609,12 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'ask_user',
-                'description' => '向用户提问并等待回答，用户可以选择给出的选项或手动输入文本。',
+                'description' => '向用户提问并等待回答，用户可以选择提供的选项或者手动输入文本。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         'question' => ['type' => 'string', 'description' => '要向用户提出的问题'],
-                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '回复选项列表（文本数组），用户也可以手动输入文本回复'],
+                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '提供的选项列表（文本数组，用户可以不选）'],
                     ],
                     'required' => ['question'],
                 ],
@@ -626,7 +626,7 @@ function agent_tool_definitions() {
 function agent_system_prompt($workspace) {
     return implode("\n", [
         '你是一个 LLM Agent 智能助手，可以调用工具完成任务。',
-        '可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）、ask_user（向用户提问并等待回答）。',
+        '可用工具：read_file（读取文件）、write_file（写入文件）、run_command（执行命令）、ask_user（询问用户）。',
         '需要用户确认或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。',
         '最终回答使用和用户提问相同的语言。',
         '',
@@ -1018,6 +1018,8 @@ function output_chat_completion_stream($response, $content_streamed = false) {
 }
 
 function agent_request($config) {
+    ignore_user_abort(true);
+    set_time_limit(0);
     $input = file_get_contents('php://input');
     $request = json_decode($input, true);
     if (!is_array($request)) {
