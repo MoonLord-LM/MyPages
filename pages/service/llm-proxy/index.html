@@ -81,6 +81,7 @@
     }
     .message.user { align-items: flex-end; }
     .message[hidden] { display: none; }
+    .message.message-error + .message.message-error { margin-top: -16px; }
     .message-content {
       width: fit-content; max-width: 100%; padding: 11px 15px; color: #1f2328;
       background: #fcfcfd; border: 1px solid #eef0f3; border-radius: 16px;
@@ -98,7 +99,7 @@
     .message-meta {
       display: block; max-width: 100%; margin-bottom: 1px; padding: 0;
       color: #8c959f; font-size: 12px; line-height: 1.4;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      white-space: pre; overflow: hidden; text-overflow: ellipsis;
     }
     .message-meta:empty { display: none; }
 
@@ -387,6 +388,16 @@
         pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
     }
 
+    function formatDuration(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const seconds = total % 60;
+      if (hours > 0) return hours + ' 小时 ' + minutes + ' 分 ' + seconds + ' 秒';
+      if (minutes > 0) return minutes + ' 分 ' + seconds + ' 秒';
+      return seconds + ' 秒';
+    }
+
     function renderWelcome() {
       viewEl.textContent = '';
       const welcome = document.createElement('div');
@@ -400,7 +411,7 @@
       hint.textContent = loadingModels
         ? '正在加载模型…'
         : (models.length
-          ? '已加载 ' + models.length + ' 个模型，模型限流时会自动切换'
+          ? '已加载 ' + models.length + ' 个模型，模型报错时会自动切换'
           : (modelLoadFailed ? '模型加载失败，请刷新模型重试。' : '正在加载模型…'));
       welcomeInfoEl = hint;
       welcome.appendChild(title);
@@ -419,17 +430,27 @@
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text || '';
-      const meta = document.createElement('div');
-      meta.className = 'message-meta';
       if (role === 'user') {
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
         meta.textContent = formatTime(new Date());
         meta.title = meta.textContent;
+        item.appendChild(meta);
       }
-      item.appendChild(meta);
       item.appendChild(content);
       viewEl.appendChild(item);
       scrollToBottom();
-      return { item: item, content: content, meta: meta };
+      return { item: item, content: content };
+    }
+
+    function addAssistantMeta(contentEl, startedAt) {
+      const meta = document.createElement('div');
+      meta.className = 'message-meta';
+      meta.textContent = formatTime(startedAt) + '  用时 ' + formatDuration(Date.now() - startedAt.getTime());
+      meta.title = meta.textContent;
+      contentEl.parentNode.insertBefore(meta, contentEl);
+      scrollToBottom();
+      return meta;
     }
 
     function addReasoningBubble(assistantContent) {
@@ -450,17 +471,10 @@
       return { item: details, details: details, content: content };
     }
 
-    function addErrorBubble(text, metaText) {
+    function addErrorBubble(text) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
       item.setAttribute('aria-label', '错误信息');
-      if (metaText) {
-        const meta = document.createElement('div');
-        meta.className = 'message-meta';
-        meta.textContent = metaText;
-        meta.title = metaText;
-        item.appendChild(meta);
-      }
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text;
@@ -586,7 +600,7 @@
           : models[0].id;
         if (welcomeTitleEl) welcomeTitleEl.hidden = false;
         if (welcomeInfoEl) {
-          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型限流时会自动切换';
+          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型报错时会自动切换';
         }
       } catch (error) {
         models = [];
@@ -727,8 +741,7 @@
       return { text: fullText, finishReason: finishReason };
     }
 
-    async function requestWithFallback(requestMessages, assistantContent, assistantMeta, reasoningItem, signal) {
-      const timeText = formatTime(new Date());
+    async function requestWithFallback(requestMessages, assistantContent, reasoningItem, signal) {
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -739,9 +752,6 @@
 
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
-        const modelText = timeText + ' 模型：' + modelLabel(model);
-        assistantMeta.textContent = modelText;
-        assistantMeta.title = modelText;
         assistantContent.textContent = '正在思考中…';
         const response = await fetch(completionsUrl.href, {
           method: 'POST',
@@ -775,13 +785,14 @@
         }
 
         const result = await readCompletion(response, assistantContent, reasoningItem);
-        return { model: model, answer: result.text, finishReason: result.finishReason, timeText: timeText };
+        return { model: model, answer: result.text, finishReason: result.finishReason };
       }
       throw new Error('没有可用模型');
     }
 
     async function sendMessage(text) {
       const messageSession = sessionId;
+      const startedAt = new Date();
       if (viewEl.querySelector('.welcome')) {
         viewEl.textContent = '';
         welcomeInfoEl = null;
@@ -796,7 +807,7 @@
       const controller = new AbortController();
       activeController = controller;
       try {
-        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta, reasoning.item, controller.signal);
+        const result = await requestWithFallback(requestMessages, assistant.content, reasoning.item, controller.signal);
         const answer = result.answer;
         messages.push({ role: 'assistant', content: answer });
         conversationRecords.push({
@@ -807,12 +818,11 @@
         if (answer) {
           renderMarkdown(assistant.content, answer);
           reasoning.details.open = false;
+          addAssistantMeta(assistant.content, startedAt);
         } else {
           assistant.item.hidden = true;
-          addErrorBubble('<模型未生成正文>', assistant.meta.textContent);
+          addErrorBubble('<模型未生成正文>');
         }
-        assistant.meta.textContent = result.timeText + ' 模型：' + modelLabel(result.model);
-        assistant.meta.title = assistant.meta.textContent;
         modelEl.value = result.model.id;
       } catch (error) {
         if (messageSession !== sessionId) return;
@@ -821,7 +831,7 @@
         if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
           assistant.item.hidden = true;
         }
-        addErrorBubble(error && error.message ? error.message : '<请求失败>', assistant.meta.textContent);
+        addErrorBubble(error && error.message ? error.message : '<请求失败>');
         if (error && error.responseBody) addErrorBubble(error.responseBody);
       } finally {
         if (activeController === controller) activeController = null;
