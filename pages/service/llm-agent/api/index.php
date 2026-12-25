@@ -392,37 +392,28 @@ function tool_write_file($arguments, $workspace) {
     ];
 }
 
-function tool_run_file($arguments, $workspace) {
-    $path = resolve_workspace_path(isset($arguments['path']) ? $arguments['path'] : '', $workspace);
-    if ($path === null) {
-        return ['ok' => false, 'error' => '路径无效或超出工作目录'];
-    }
-    if (is_dir($path)) {
-        return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不是文件'];
-    }
-    if (!is_file($path)) {
-        return ['ok' => false, 'path' => $path, 'error' => '文件不存在'];
-    }
-    if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'sh') {
-        return ['ok' => false, 'path' => $path, 'error' => '仅支持 .sh 脚本文件'];
+function tool_run_command($arguments, $workspace) {
+    $command = isset($arguments['command']) ? $arguments['command'] : '';
+    if (!is_string($command) || trim($command) === '') {
+        return ['ok' => false, 'error' => '缺少必填参数 command'];
     }
     $timeout = RUN_TIMEOUT_SECONDS;
     if (isset($arguments['timeout']) && is_numeric($arguments['timeout'])) {
         $timeout = (int)$arguments['timeout'];
     }
     if ($timeout < 0) {
-        return ['ok' => false, 'path' => $path, 'error' => 'timeout 不能小于 0'];
+        return ['ok' => false, 'error' => 'timeout 不能小于 0'];
     }
 
-    // 数组形式直接执行，不经过 shell 拼接
+    // 数组形式直接执行，不经过 PHP shell 拼接
     $process_command = $timeout > 0
-        ? ['timeout', '-k', '5', (string)$timeout, 'sh', $path]
-        : ['sh', $path];
+        ? ['timeout', '-k', '5', (string)$timeout, 'sh', '-c', $command]
+        : ['sh', '-c', $command];
     $pipes = [];
     $started = microtime(true);
     $process = @proc_open($process_command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $workspace);
     if (!is_resource($process)) {
-        return ['ok' => false, 'path' => $path, 'error' => '启动进程失败'];
+        return ['ok' => false, 'error' => '启动进程失败'];
     }
     fclose($pipes[0]);
     stream_set_blocking($pipes[1], false);
@@ -504,7 +495,7 @@ function tool_run_file($arguments, $workspace) {
     $timed_out = ($timeout > 0 && ($exit_code === 124 || $exit_code === 137 || $exit_code === -1));
     $result = [
         'ok' => $exit_code === 0 && !$timed_out,
-        'path' => $path,
+        'command' => $command,
         'exit_code' => $exit_code,
         'timed_out' => $timed_out,
         'stdout' => $stdout,
@@ -527,8 +518,8 @@ function execute_tool($name, $arguments, $workspace) {
     if ($name === 'write_file') {
         return tool_write_file($arguments, $workspace);
     }
-    if ($name === 'run_file') {
-        return tool_run_file($arguments, $workspace);
+    if ($name === 'run_command') {
+        return tool_run_command($arguments, $workspace);
     }
     return ['ok' => false, 'error' => '未知工具: ' . $name];
 }
@@ -570,15 +561,15 @@ function agent_tool_definitions() {
         [
             'type' => 'function',
             'function' => [
-                'name' => 'run_file',
-                'description' => '执行工作目录内的 shell 脚本（仅支持 .sh），返回退出码、stdout、stderr、耗时和是否超时。',
+                'name' => 'run_command',
+                'description' => '在工作目录内执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'path' => ['type' => 'string', 'description' => '脚本路径（相对工作目录，或工作目录内的绝对路径），仅支持 .sh 文件'],
+                        'command' => ['type' => 'string', 'description' => '要执行的 shell 命令'],
                         'timeout' => ['type' => 'integer', 'description' => '超时时间（秒），默认 ' . RUN_TIMEOUT_SECONDS . '，可指定更大值，0 表示不限制超时'],
                     ],
-                    'required' => ['path'],
+                    'required' => ['command'],
                 ],
             ],
         ],
@@ -589,8 +580,8 @@ function agent_system_prompt($workspace) {
     return implode("\n", [
         '你是一个可以使用工具的助手，通过调用工具完成任务，不要猜测文件内容或执行结果。',
         '工作目录：' . $workspace,
-        '可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_file（执行 .sh 脚本）。',
-        '工具的路径基于工作目录，只能访问工作目录内的文件；修改已有文件前先用 read_file 读取。',
+        '可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）。',
+        'read_file、write_file 的路径基于工作目录，只能访问工作目录内的文件；命令在工作目录内执行；修改已有文件前先用 read_file 读取。',
         '除非用户明确要求，不要执行关机、重启、删除系统文件等危险操作。',
         '最终回答使用用户的语言，简洁说明完成的操作和结果。',
     ]);
