@@ -14,6 +14,10 @@ const AGENT_LOG = '/var/www/config/agent.log';
 const AGENT_LOG_MAX_BYTES = 5 * 1024 * 1024;
 const AGENT_SESSIONS_FILE = '/var/www/config/agent.sessions.json';
 const AGENT_SESSION_TTL = 24 * 60 * 60;
+const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
+const AGENT_ASK_USER_TTL = 24 * 60 * 60;
+const AGENT_ASK_USER_WAIT_SECONDS = 300;
+const AGENT_ASK_USER_POLL_SECONDS = 5;
 const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
 const AGENT_PASSWORD_ITERATIONS = 10000000;
@@ -184,6 +188,78 @@ function check_session() {
     }
     $sessions = read_sessions();
     return isset($sessions[$session_id]);
+}
+
+function read_ask_users() {
+    $content = @file_get_contents(AGENT_ASK_USER_FILE);
+    $asks = $content === false ? [] : json_decode($content, true);
+    if (!is_array($asks)) {
+        return [];
+    }
+    $now = time();
+    $valid = [];
+    foreach ($asks as $ask_id => $ask) {
+        if (is_string($ask_id) && is_array($ask) && isset($ask['expires_at']) && is_numeric($ask['expires_at']) && (int)$ask['expires_at'] > $now) {
+            $valid[$ask_id] = $ask;
+        }
+    }
+    return $valid;
+}
+
+function save_ask_users($asks) {
+    return @file_put_contents(AGENT_ASK_USER_FILE, json_encode($asks, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX) !== false;
+}
+
+function create_ask_user($question, $options) {
+    $asks = read_ask_users();
+    $ask_id = bin2hex(random_bytes(32));
+    $now = time();
+    $ask = [
+        'id' => $ask_id,
+        'question' => $question,
+        'options' => $options,
+        'created_at' => $now,
+        'expires_at' => $now + AGENT_ASK_USER_TTL,
+        'answer' => null,
+        'source' => null,
+        'answered_at' => null,
+    ];
+    $asks[$ask_id] = $ask;
+    if (!save_ask_users($asks)) {
+        return null;
+    }
+    return $ask;
+}
+
+function submit_ask_user() {
+    $input = file_get_contents('php://input');
+    $request = json_decode($input, true);
+    $ask_id = is_array($request) && isset($request['id']) && is_string($request['id']) ? $request['id'] : '';
+    $answer = is_array($request) && isset($request['answer']) && is_string($request['answer']) ? trim($request['answer']) : '';
+    $source = is_array($request) && isset($request['source']) && is_string($request['source']) ? $request['source'] : 'text';
+    if (!preg_match('/^[a-f0-9]{64}$/', $ask_id)) {
+        output_error(400, 'id invalid');
+    }
+    if ($answer === '') {
+        output_error(400, 'answer required');
+    }
+    if ($source !== 'option' && $source !== 'text') {
+        $source = 'text';
+    }
+    $asks = read_ask_users();
+    if (!isset($asks[$ask_id])) {
+        output_error(404, 'ask not found');
+    }
+    if (isset($asks[$ask_id]['answer']) && is_string($asks[$ask_id]['answer']) && $asks[$ask_id]['answer'] !== '') {
+        output_error(409, 'ask already answered');
+    }
+    $asks[$ask_id]['answer'] = $answer;
+    $asks[$ask_id]['source'] = $source;
+    $asks[$ask_id]['answered_at'] = time();
+    if (!save_ask_users($asks)) {
+        output_error(500, 'ask save failed');
+    }
+    output_json(200, ['ok' => true, 'id' => $ask_id]);
 }
 
 function verify_password($password) {
@@ -447,7 +523,60 @@ function tool_run_command($arguments, $workspace) {
     return $result;
 }
 
-function execute_tool($name, $arguments, $workspace) {
+function tool_ask_user($arguments, $workspace, $on_ask_user) {
+    $question = isset($arguments['question']) ? $arguments['question'] : '';
+    if (!is_string($question) || trim($question) === '') {
+        return ['ok' => false, 'error' => '缺少必填参数 question'];
+    }
+    $options = [];
+    if (array_key_exists('options', $arguments) && $arguments['options'] !== null) {
+        if (!is_array($arguments['options'])) {
+            return ['ok' => false, 'error' => 'options 必须是字符串数组'];
+        }
+        foreach ($arguments['options'] as $option) {
+            if (!is_string($option)) {
+                return ['ok' => false, 'error' => 'options 必须是字符串数组'];
+            }
+            $option = trim($option);
+            if ($option !== '') {
+                $options[] = $option;
+            }
+        }
+    }
+    if ($on_ask_user === null) {
+        return ['ok' => false, 'error' => '当前请求不支持向用户提问，请自行决定并说明假设'];
+    }
+    $ask = create_ask_user(trim($question), $options);
+    if ($ask === null) {
+        return ['ok' => false, 'error' => '提问保存失败'];
+    }
+    @set_time_limit(AGENT_ASK_USER_WAIT_SECONDS + 60);
+    $on_ask_user($ask);
+    $deadline = time() + AGENT_ASK_USER_WAIT_SECONDS;
+    while (time() < $deadline) {
+        sleep(AGENT_ASK_USER_POLL_SECONDS);
+        echo ": ping\n\n";
+        flush();
+        if (connection_aborted()) {
+            return ['ok' => false, 'cancelled' => true, 'error' => '用户已断开连接'];
+        }
+        $asks = read_ask_users();
+        if (isset($asks[$ask['id']])) {
+            $current = $asks[$ask['id']];
+            if (isset($current['answer']) && is_string($current['answer']) && $current['answer'] !== '') {
+                return [
+                    'ok' => true,
+                    'id' => $ask['id'],
+                    'answer' => $current['answer'],
+                    'source' => isset($current['source']) && is_string($current['source']) ? $current['source'] : 'text',
+                ];
+            }
+        }
+    }
+    return ['ok' => false, 'cancelled' => true, 'error' => '等待用户回答超时'];
+}
+
+function execute_tool($name, $arguments, $workspace, $ask_user_emit = null) {
     if ($name === 'read_file') {
         return tool_read_file($arguments, $workspace);
     }
@@ -456,6 +585,9 @@ function execute_tool($name, $arguments, $workspace) {
     }
     if ($name === 'run_command') {
         return tool_run_command($arguments, $workspace);
+    }
+    if ($name === 'ask_user') {
+        return tool_ask_user($arguments, $workspace, $ask_user_emit);
     }
     return ['ok' => false, 'error' => '未知工具: ' . $name];
 }
@@ -506,6 +638,21 @@ function agent_tool_definitions() {
                 ],
             ],
         ],
+        [
+            'type' => 'function',
+            'function' => [
+                'name' => 'ask_user',
+                'description' => '向用户提问并等待回答，用户可以选择选项或手动输入文本。',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'question' => ['type' => 'string', 'description' => '要向用户提出的问题'],
+                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '可选项列表（字符串数组），可为空；用户也可以直接输入文本'],
+                    ],
+                    'required' => ['question'],
+                ],
+            ],
+        ],
     ];
 }
 
@@ -513,7 +660,8 @@ function agent_system_prompt($workspace) {
     return implode("\n", [
         '你是一个可以使用工具的助手，通过调用工具完成任务，不要猜测文件内容或执行结果。',
         '工作目录：' . $workspace,
-        '可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）。',
+        '可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）、ask_user（向用户提问并等待回答）。',
+        '需要用户确认或补充信息时使用 ask_user 提问，不要替用户做选择。',
         'read_file、write_file 的路径基于工作目录，只能访问工作目录内的文件；命令在工作目录内执行；修改已有文件前先用 read_file 读取。',
         '除非用户明确要求，不要执行关机、重启、删除系统文件等危险操作。',
         '最终回答使用用户的语言，简洁说明完成的操作和结果。',
@@ -800,6 +948,17 @@ function output_agent_tool_event($index, $round, $name, $arguments, $result = nu
     output_sse_event($event);
 }
 
+function output_agent_ask_user_event($ask) {
+    output_sse_event([
+        'type' => 'agent_ask_user',
+        'id' => $ask['id'],
+        'question' => $ask['question'],
+        'options' => $ask['options'],
+        'expires_at' => $ask['expires_at'],
+        'timeout_seconds' => AGENT_ASK_USER_WAIT_SECONDS,
+    ]);
+}
+
 function output_agent_error_event($status, $body) {
     output_sse_event(['type' => 'agent_error', 'status' => $status, 'body' => $body]);
     echo "data: [DONE]\n\n";
@@ -946,6 +1105,16 @@ function agent_request($config) {
         $round_forwarded = true;
         output_agent_stream_delta($stream_chunk, $delta);
     };
+    $ask_user_emit = null;
+    if ($original_stream) {
+        $ask_user_emit = function ($ask) use (&$stream_started) {
+            if (!$stream_started) {
+                start_sse_stream();
+                $stream_started = true;
+            }
+            output_agent_ask_user_event($ask);
+        };
+    }
 
     for ($round = 1; $round <= MAX_TOOL_ROUNDS; $round++) {
         $payload = $request;
@@ -1030,7 +1199,7 @@ function agent_request($config) {
             if (!$arguments_valid) {
                 $tool_result = ['ok' => false, 'error' => '工具参数不是合法的 JSON 对象'];
             } else {
-                $tool_result = execute_tool($call_name, $arguments, $workspace);
+                $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit);
             }
             if ($original_stream) {
                 output_agent_tool_event(count($trace), $round, $call_name, $arguments, $tool_result);
@@ -1074,6 +1243,9 @@ if ($method === 'POST' && $path === '/v1/auth/verify') {
 }
 if (!check_session()) {
     output_error(401, 'session invalid');
+}
+if ($method === 'POST' && $path === '/v1/ask_user/answer') {
+    submit_ask_user();
 }
 
 if ($method === 'GET') {
