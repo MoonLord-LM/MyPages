@@ -733,7 +733,7 @@ body { overflow-x: clip; }
       hint.textContent = loadingModels
         ? '正在加载模型…'
         : (models.length
-          ? '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用，模型报错时会自动切换'
+          ? '已加载 ' + models.length + ' 个模型，模型报错时会自动切换'
           : (modelLoadFailed ? '模型加载失败，请刷新模型重试。' : '正在加载模型…'));
       welcomeInfoEl = hint;
       welcome.appendChild(title);
@@ -1000,7 +1000,7 @@ body { overflow-x: clip; }
           : models[0].id;
         if (welcomeTitleEl) welcomeTitleEl.hidden = false;
         if (welcomeInfoEl) {
-          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用，模型报错时会自动切换';
+          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型报错时会自动切换';
         }
       } catch (error) {
         models = [];
