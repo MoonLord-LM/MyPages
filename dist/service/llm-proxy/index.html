@@ -633,7 +633,7 @@ body { overflow-x: clip; }
 
     function timeMetaText(replyView, finished) {
       const timeText = formatTime(replyView.bodyStartedAt);
-      return finished ? timeText + '  用时 ' + formatDuration(Date.now() - replyView.bodyStartedAt.getTime()) : timeText;
+      return finished ? timeText + '  总耗时 ' + formatDuration(Date.now() - replyView.requestStartedAt.getTime()) : timeText;
     }
 
     function ensureModelMeta(replyView) {
@@ -1095,7 +1095,7 @@ body { overflow-x: clip; }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null, meta: null, modelMeta: null, bodyStartedAt: null, modelLabel: '' };
+      const replyView = { content: assistant.content, reasoning: null, meta: null, modelMeta: null, bodyStartedAt: null, requestStartedAt: new Date(), modelLabel: '' };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
