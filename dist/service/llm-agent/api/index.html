@@ -406,7 +406,7 @@ body { overflow-x: clip; }
 <h3>3. 提示词清单</h3>
 <h4>3.1 系统提示词</h4>
 <pre><code>你是一个 LLM Agent 智能助手，可以调用工具完成任务。
-可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）、ask_user（向用户提问并等待回答）。
+可用工具：read_file（读取文件）、write_file（写入文件）、run_command（执行命令）、ask_user（询问用户）。
 需要用户确认或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。
 最终回答使用和用户提问相同的语言。
 
@@ -462,7 +462,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><code>ask_user</code></td>
-<td>向用户提问并等待回答，用户可以选择给出的选项或手动输入文本。</td>
+<td>向用户提问并等待回答，用户可以选择提供的选项或者手动输入文本。</td>
 <td><code>question</code></td>
 <td>要向用户提出的问题</td>
 </tr>
@@ -470,7 +470,7 @@ body { overflow-x: clip; }
 <td></td>
 <td></td>
 <td><code>options</code></td>
-<td>回复选项列表（文本数组），用户也可以手动输入文本回复</td>
+<td>提供的选项列表（文本数组，用户可以不选）</td>
 </tr>
 </tbody>
 </table>
