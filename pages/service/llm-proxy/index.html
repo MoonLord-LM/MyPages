@@ -327,7 +327,7 @@
 
     function renderMarkdown(element, text) {
       if (!markdownEngine) {
-        element.textContent = text;
+        element.textContent = trimBlankLines(text);
         return;
       }
       element.innerHTML = window.DOMPurify.sanitize(markdownEngine.render(text));
@@ -662,6 +662,10 @@
       return '';
     }
 
+    function trimBlankLines(text) {
+      return text.replace(/^(?:[ \t]*(?:\r\n|\r|\n))+/, '').replace(/(?:(?:\r\n|\r|\n)[ \t]*)+$/, '');
+    }
+
     function extractResponseText(payload) {
       if (payload && payload.error) {
         const error = payload.error;
@@ -729,10 +733,12 @@
       function appendText(value) {
         const part = contentText(value);
         if (!part) return;
-        foldProcess();
         fullText += part;
+        const visibleText = trimBlankLines(fullText);
+        if (!visibleText) return;
+        foldProcess();
         ensureAssistantMeta(replyView);
-        contentEl.textContent = fullText;
+        contentEl.textContent = visibleText;
         scrollToBottom();
       }
 
@@ -793,8 +799,9 @@
           fullText = rawBody.trim();
         }
         foldProcess();
-        if (fullText) ensureAssistantMeta(replyView);
-        contentEl.textContent = fullText;
+        const visibleText = trimBlankLines(fullText);
+        if (visibleText) ensureAssistantMeta(replyView);
+        contentEl.textContent = visibleText;
         scrollToBottom();
       }
       return { text: fullText, finishReason: finishReason };
