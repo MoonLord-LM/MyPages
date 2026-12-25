@@ -176,7 +176,6 @@ function proxy_request($config) {
             'Authorization: Bearer ' . $model['apiKey'],
         ],
         CURLOPT_CONNECTTIMEOUT => 30,
-        CURLOPT_TIMEOUT => 300,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
     ]);

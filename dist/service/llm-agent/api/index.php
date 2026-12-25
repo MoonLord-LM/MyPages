@@ -234,11 +234,12 @@ function submit_ask_user() {
     $input = file_get_contents('php://input');
     $request = json_decode($input, true);
     $ask_id = is_array($request) && isset($request['id']) && is_string($request['id']) ? $request['id'] : '';
+    $action = is_array($request) && isset($request['action']) && $request['action'] === 'cancel' ? 'cancel' : 'answer';
     $answer = is_array($request) && isset($request['answer']) && is_string($request['answer']) ? trim($request['answer']) : '';
     if (!preg_match('/^[a-f0-9]{64}$/', $ask_id)) {
         output_error(400, 'id invalid');
     }
-    if ($answer === '') {
+    if ($action === 'answer' && $answer === '') {
         output_error(400, 'answer required');
     }
     $asks = read_ask_users();
@@ -247,6 +248,21 @@ function submit_ask_user() {
     }
     if (isset($asks[$ask_id]['answer']) && is_string($asks[$ask_id]['answer']) && $asks[$ask_id]['answer'] !== '') {
         output_error(409, 'ask already answered');
+    }
+    if (!empty($asks[$ask_id]['cancelled'])) {
+        output_error(409, 'ask already cancelled');
+    }
+    if ($action === 'cancel') {
+        $asks[$ask_id]['cancelled'] = true;
+        $asks[$ask_id]['cancelled_at'] = time();
+        if (!save_ask_users($asks)) {
+            output_error(500, 'ask save failed');
+        }
+        output_json(200, ['ok' => true, 'id' => $ask_id, 'cancelled' => true]);
+    }
+    $created_at = isset($asks[$ask_id]['created_at']) && is_numeric($asks[$ask_id]['created_at']) ? (int)$asks[$ask_id]['created_at'] : 0;
+    if ($created_at > 0 && time() - $created_at > AGENT_ASK_USER_WAIT_SECONDS) {
+        output_error(410, '已超时');
     }
     $asks[$ask_id]['answer'] = $answer;
     $asks[$ask_id]['answered_at'] = time();
@@ -550,6 +566,9 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
         $asks = read_ask_users();
         if (isset($asks[$ask['id']])) {
             $current = $asks[$ask['id']];
+            if (!empty($current['cancelled'])) {
+                return ['ok' => false, 'cancelled' => true, 'error' => '用户已取消回答'];
+            }
             if (isset($current['answer']) && is_string($current['answer']) && $current['answer'] !== '') {
                 return [
                     'ok' => true,
@@ -677,7 +696,6 @@ function call_model($model, $payload) {
         ],
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 30,
-        CURLOPT_TIMEOUT => 300,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
     ]);
@@ -821,7 +839,6 @@ function call_model_stream($model, $payload, $on_delta) {
         ],
         CURLOPT_RETURNTRANSFER => false,
         CURLOPT_CONNECTTIMEOUT => 30,
-        CURLOPT_TIMEOUT => 300,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         CURLOPT_WRITEFUNCTION => function ($curl_request, $chunk) use (&$state, $handle_data) {

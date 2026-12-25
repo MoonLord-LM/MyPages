@@ -156,12 +156,21 @@
     }
 
     .ask-card {
+      position: relative;
       width: 100%; max-width: 100%; padding: 12px 14px;
       background: linear-gradient(135deg, #f3efff 0%, #eef7ff 100%);
       border: 1px solid #b9a7ef; border-radius: 14px;
       box-shadow: 0 4px 16px rgba(155, 139, 232, .20);
     }
-    .ask-question { margin-bottom: 8px; color: #1f2328; font-size: 14px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ask-close {
+      position: absolute; top: 8px; right: 10px;
+      display: flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; padding: 0; color: #7a828d;
+      font-size: 18px; line-height: 1; background: transparent;
+      border: 0; border-radius: 50%;
+    }
+    .ask-close:hover { color: #1f2328; background: rgba(155, 139, 232, .16); }
+    .ask-question { margin-bottom: 8px; padding-right: 26px; color: #1f2328; font-size: 14px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
     .ask-options { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .ask-option, .ask-submit {
       padding: 5px 11px; color: #1f2328; font-size: 13px; background: #fff;
@@ -1025,6 +1034,13 @@ body { overflow-x: clip; }
       const card = document.createElement('div');
       card.className = 'ask-card';
       card.setAttribute('aria-label', '向用户提问');
+      const closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'ask-close';
+      closeButton.textContent = '×';
+      closeButton.title = '关闭并放弃回答';
+      closeButton.setAttribute('aria-label', '关闭并放弃回答');
+      card.appendChild(closeButton);
       const question = document.createElement('div');
       question.className = 'ask-question';
       question.textContent = payload.question || '';
@@ -1034,11 +1050,52 @@ body { overflow-x: clip; }
       status.textContent = '等待你的回答…';
       const controls = [];
       let submitting = false;
+      let expired = false;
+      let closed = false;
+      let remaining = typeof payload.timeout_seconds === 'number' && payload.timeout_seconds > 0 ? Math.floor(payload.timeout_seconds) : 0;
+      let countdownTimer = null;
       function setDisabled(disabled) {
         controls.forEach(function (control) { control.disabled = disabled; });
       }
+      function stopCountdown() {
+        if (countdownTimer) {
+          clearInterval(countdownTimer);
+          countdownTimer = null;
+        }
+      }
+      function renderCountdown() {
+        if (remaining > 0) {
+          status.textContent = '等待你的回答…（剩余 ' + remaining + ' 秒）';
+          return;
+        }
+        expired = true;
+        stopCountdown();
+        setDisabled(true);
+        status.textContent = '已超时，问题已失效';
+      }
+      function removeCard() {
+        stopCountdown();
+        if (card.parentNode) card.parentNode.removeChild(card);
+      }
+      closeButton.addEventListener('click', function () {
+        if (closed) return;
+        closed = true;
+        removeCard();
+        fetchWithAuth(askAnswerUrl.href, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: payload.id, action: 'cancel' })
+        }).catch(function () {});
+      });
+      if (remaining > 0) {
+        renderCountdown();
+        countdownTimer = window.setInterval(function () {
+          remaining -= 1;
+          renderCountdown();
+        }, 1000);
+      }
       async function submitAnswer(answer, chosen) {
-        if (submitting) return;
+        if (submitting || expired || closed) return;
         if (!answer) {
           status.textContent = '请输入内容';
           return;
@@ -1059,14 +1116,22 @@ body { overflow-x: clip; }
               const data = await response.json();
               if (data && data.error) detail = data.error.message || data.error.code || detail;
             } catch (error) {}
-            throw new Error(detail);
+            const requestError = new Error(detail);
+            requestError.status = response.status;
+            throw requestError;
           }
+          stopCountdown();
           status.textContent = '已提交：' + answer;
-          window.setTimeout(function () {
-            if (card.parentNode) card.parentNode.removeChild(card);
-          }, 1500);
+          window.setTimeout(removeCard, 1500);
         } catch (error) {
           submitting = false;
+          if (error && error.status === 410) {
+            expired = true;
+            stopCountdown();
+            setDisabled(true);
+            status.textContent = '已超时，问题已失效';
+            return;
+          }
           setDisabled(false);
           if (chosen) chosen.classList.remove('selected');
           status.textContent = '提交失败：' + (error && error.message ? error.message : '未知错误');
