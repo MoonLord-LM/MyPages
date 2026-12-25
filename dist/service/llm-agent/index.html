@@ -140,6 +140,7 @@
     .tool-status { padding: 1px 6px; border-radius: 10px; font-size: 12px; line-height: 1.5; }
     .tool-status.ok { color: #1a7f37; background: #dafbe1; }
     .tool-status.fail { color: #b3261e; background: #ffebe9; }
+    .tool-status.running { color: #9a6700; background: #fff8c5; }
     .tool-label { margin: 6px 0 2px; color: #8c959f; font-size: 12px; }
     .tool-block {
       margin: 0; padding: 6px 8px;
@@ -785,40 +786,67 @@ body { overflow-x: clip; }
       return fragment;
     }
 
-    function addToolCallsBubble(assistantContent, trace) {
+    function addToolCallsBubble(assistantContent) {
       const details = document.createElement('details');
       details.className = 'tool-details';
       details.setAttribute('aria-label', '工具调用记录');
       details.open = true;
+      details.hidden = true;
       const toggle = document.createElement('summary');
       toggle.className = 'tool-toggle';
-      toggle.textContent = '工具调用（' + trace.length + ' 次）';
+      toggle.textContent = '工具调用（0 次）';
       details.appendChild(toggle);
       const list = document.createElement('div');
       list.className = 'tool-list';
-      trace.forEach(function (step) {
-        const result = step && step.result ? step.result : {};
+      details.appendChild(list);
+      assistantContent.parentNode.insertBefore(details, assistantContent);
+      return { item: details, details: details, toggle: toggle, list: list, steps: [] };
+    }
+
+    function renderToolCalls(tools, steps) {
+      const visibleSteps = steps.filter(Boolean);
+      tools.steps = visibleSteps;
+      tools.toggle.textContent = '工具调用（' + visibleSteps.length + ' 次）';
+      tools.list.textContent = '';
+      visibleSteps.forEach(function (step) {
+        const running = !!step.running;
+        const result = step.result ? step.result : {};
         const item = document.createElement('div');
         item.className = 'tool-call';
         const head = document.createElement('div');
         head.className = 'tool-call-head';
         const name = document.createElement('span');
         name.className = 'tool-name';
-        name.textContent = step && step.name ? step.name : '未知工具';
+        name.textContent = step.name ? step.name : '未知工具';
         const status = document.createElement('span');
-        status.className = 'tool-status ' + (result.ok ? 'ok' : 'fail');
-        status.textContent = result.ok ? '成功' : '失败';
+        status.className = 'tool-status ' + (running ? 'running' : (result.ok ? 'ok' : 'fail'));
+        status.textContent = running ? '执行中…' : (result.ok ? '成功' : '失败');
         head.appendChild(name);
         head.appendChild(status);
         item.appendChild(head);
-        item.appendChild(toolBlock('参数', step && step.arguments !== undefined ? step.arguments : {}));
-        item.appendChild(toolBlock('结果', result));
-        list.appendChild(item);
+        item.appendChild(toolBlock('参数', step.arguments !== undefined ? step.arguments : {}));
+        if (!running) item.appendChild(toolBlock('结果', result));
+        tools.list.appendChild(item);
       });
-      details.appendChild(list);
-      assistantContent.parentNode.insertBefore(details, assistantContent);
-      scrollToBottom();
-      return details;
+      if (visibleSteps.length > 0) {
+        tools.item.hidden = false;
+        tools.item.open = true;
+        scrollToBottom();
+      }
+    }
+
+    function updateStreamingTools(tools, payload) {
+      if (!tools) return;
+      const index = typeof payload.index === 'number' && payload.index >= 0 ? payload.index : tools.steps.length;
+      const previous = tools.steps[index] || {};
+      tools.steps[index] = {
+        round: payload.round,
+        name: payload.name || previous.name || '',
+        arguments: payload.arguments !== undefined ? payload.arguments : previous.arguments,
+        result: payload.result !== undefined ? payload.result : previous.result,
+        running: payload.result === undefined
+      };
+      renderToolCalls(tools, tools.steps);
     }
 
     function addErrorBubble(text, metaText) {
@@ -892,6 +920,16 @@ body { overflow-x: clip; }
         pendingQueueEl.appendChild(row);
       });
     }
+    function formatErrorBody(body) {
+      const text = (body || '').trim();
+      if (!text) return '';
+      try {
+        return JSON.stringify(JSON.parse(text), null, 4);
+      } catch (error) {
+        return text;
+      }
+    }
+
     async function responseError(response) {
       let body = '';
       try { body = await response.text(); } catch (error) {}
@@ -903,7 +941,10 @@ body { overflow-x: clip; }
           : '';
       } catch (error) {}
       if (!detail) detail = body.trim().slice(0, 400);
-      return detail || response.statusText || '请求失败';
+      return {
+        detail: detail || response.statusText || '请求失败',
+        body: formatErrorBody(body)
+      };
     }
 
     async function loadModels() {
@@ -916,7 +957,7 @@ body { overflow-x: clip; }
       try {
         const response = await fetchWithAuth(modelsUrl.href, { cache: 'no-store' });
         if (!response.ok) {
-          throw new Error('HTTP ' + response.status + '：' + await responseError(response));
+          throw new Error('HTTP ' + response.status + '：' + (await responseError(response)).detail);
         }
         const data = await response.json();
         if (!data || !Array.isArray(data.data)) throw new Error('模型列表格式无效');
@@ -978,7 +1019,7 @@ body { overflow-x: clip; }
       return contentText(message.content);
     }
 
-    async function readCompletion(response, contentEl, reasoningItem) {
+    async function readCompletion(response, contentEl, reasoningItem, toolsItem) {
       if (!response.body || !response.body.getReader) {
         const raw = await response.text();
         try {
@@ -1030,6 +1071,15 @@ body { overflow-x: clip; }
         let payload;
         try { payload = JSON.parse(data); }
         catch (error) { throw new Error('<模型返回内容解析失败>'); }
+        if (payload && payload.type === 'agent_tool') {
+          updateStreamingTools(toolsItem, payload);
+          return;
+        }
+        if (payload && payload.type === 'agent_error') {
+          const error = new Error('<模型返回错误码: ' + payload.status + '>');
+          error.responseBody = formatErrorBody(payload.body);
+          throw error;
+        }
         if (payload && payload.error) extractResponseText(payload);
         if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
         const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
@@ -1089,7 +1139,7 @@ body { overflow-x: clip; }
       return { text: fullText, finishReason: finishReason, trace: trace };
     }
 
-    async function requestWithFallback(requestMessages, assistantContent, assistantMeta, reasoningItem, signal) {
+    async function requestWithFallback(requestMessages, assistantContent, assistantMeta, reasoningItem, toolsItem, signal) {
       const timeText = formatTime(new Date());
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
@@ -1117,22 +1167,26 @@ body { overflow-x: clip; }
         });
 
         if (response.status === 429 || response.status === 404) {
-          await responseError(response);
+          const info = await responseError(response);
           if (index + 1 < ordered.length) {
             const next = ordered[index + 1];
             const note = model.id + ' 返回 ' + response.status + '，切换 ' + next.id;
             addNoticeBubble(note, assistantContent.parentNode);
             continue;
           }
-          throw new Error('<模型返回错误码: ' + response.status + '>');
+          const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.responseBody = info.body;
+          throw error;
         }
 
         if (!response.ok) {
-          await responseError(response);
-          throw new Error('<模型返回错误码: ' + response.status + '>');
+          const info = await responseError(response);
+          const error = new Error('<模型返回错误码: ' + response.status + '>');
+          error.responseBody = info.body;
+          throw error;
         }
 
-        const result = await readCompletion(response, assistantContent, reasoningItem);
+        const result = await readCompletion(response, assistantContent, reasoningItem, toolsItem);
         return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [], timeText: timeText };
       }
       throw new Error('没有可用模型');
@@ -1149,15 +1203,19 @@ body { overflow-x: clip; }
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
       const reasoning = addReasoningBubble(assistant.content);
+      const tools = addToolCallsBubble(assistant.content);
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
       activeController = controller;
       try {
-        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta, reasoning.item, controller.signal);
+        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta, reasoning.item, tools, controller.signal);
         const answer = result.answer;
         const trace = Array.isArray(result.trace) ? result.trace : [];
-        if (trace.length) addToolCallsBubble(assistant.content, trace);
+        if (trace.length) {
+          renderToolCalls(tools, trace);
+          tools.details.open = false;
+        }
         messages.push({ role: 'assistant', content: answer });
         const record = {
           '用户输入': text,
@@ -1188,6 +1246,7 @@ body { overflow-x: clip; }
           assistant.item.hidden = true;
         }
         addErrorBubble(error && error.message ? error.message : '<请求失败>', assistant.meta.textContent);
+        if (error && error.responseBody) addErrorBubble(error.responseBody);
       } finally {
         if (activeController === controller) activeController = null;
         scrollToBottom();

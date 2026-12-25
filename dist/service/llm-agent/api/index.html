@@ -392,7 +392,7 @@ curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/co
   }'
 </code></pre>
 <p>响应在 OpenAI Chat Completions 格式的基础上，额外包含 <code>agent_trace</code> 字段，记录每轮工具调用的名称、参数和结果<br>
-流式响应时，<code>agent_trace</code> 放在第一个 SSE chunk 中返回</p>
+流式响应时，工具调用会实时推送 <code>agent_tool</code> 事件（执行前一次、执行完带 <code>result</code> 再一次），最终回复的第一个 SSE chunk 仍包含 <code>agent_trace</code>；工具执行后上游出错时推送 <code>agent_error</code> 事件</p>
 <pre><code class="language-json">{
   &quot;choices&quot;: [
     {
