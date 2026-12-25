@@ -575,14 +575,27 @@
       return { item: item, content: content };
     }
 
-    function addAssistantMeta(contentEl, startedAt) {
+    function updateAssistantMeta(meta, bodyStartedAt) {
+      if (!meta) return;
+      meta.textContent = formatTime(bodyStartedAt) + '  用时 ' + formatDuration(Date.now() - bodyStartedAt.getTime());
+      meta.title = meta.textContent;
+    }
+
+    function addAssistantMeta(contentEl, bodyStartedAt) {
       const meta = document.createElement('div');
       meta.className = 'message-meta';
-      meta.textContent = formatTime(startedAt) + '  用时 ' + formatDuration(Date.now() - startedAt.getTime());
+      meta.textContent = formatTime(bodyStartedAt);
       meta.title = meta.textContent;
       contentEl.parentNode.insertBefore(meta, contentEl);
       scrollToBottom();
       return meta;
+    }
+
+    function ensureAssistantMeta(replyView) {
+      if (replyView.meta) return replyView.meta;
+      replyView.bodyStartedAt = new Date();
+      replyView.meta = addAssistantMeta(replyView.content, replyView.bodyStartedAt);
+      return replyView.meta;
     }
 
     function addReasoningBubble(assistantContent) {
@@ -862,7 +875,7 @@
       return contentText(message.content);
     }
 
-    async function readCompletion(response, contentEl, reasoningItem, toolsItem) {
+    async function readCompletion(response, contentEl, reasoningItem, toolsItem, replyView) {
       let folded = false;
       function foldProcess() {
         if (folded) return;
@@ -914,6 +927,7 @@
         if (!part) return;
         foldProcess();
         fullText += part;
+        ensureAssistantMeta(replyView);
         contentEl.textContent = fullText;
         scrollToBottom();
       }
@@ -987,13 +1001,14 @@
           fullText = rawBody.trim();
         }
         foldProcess();
+        if (fullText) ensureAssistantMeta(replyView);
         contentEl.textContent = fullText;
         scrollToBottom();
       }
       return { text: fullText, finishReason: finishReason, trace: trace };
     }
 
-    function finalizeReplyAttempt(replyView, beforeEl) {
+    function finalizeReplyAttempt(replyView, beforeEl, hasNext) {
       const wrapper = document.createElement('article');
       wrapper.className = 'message assistant message-process';
       [replyView.reasoning, replyView.tools].forEach(function (block) {
@@ -1005,9 +1020,12 @@
           block.details.parentNode.removeChild(block.details);
         }
       });
+      if (hasNext && replyView.meta) wrapper.appendChild(replyView.meta);
       if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
       replyView.reasoning = null;
       replyView.tools = null;
+      replyView.meta = null;
+      replyView.bodyStartedAt = null;
     }
 
     function beginReplyAttempt(replyView) {
@@ -1059,7 +1077,7 @@
             failureReason = '返回 ' + response.status;
           } else {
             try {
-              const result = await readCompletion(response, replyView.content, replyView.reasoning.item, replyView.tools);
+              const result = await readCompletion(response, replyView.content, replyView.reasoning.item, replyView.tools, replyView);
               return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
             } catch (error) {
               if (error && error.name === 'AbortError') throw error;
@@ -1069,7 +1087,7 @@
           }
         }
 
-        finalizeReplyAttempt(replyView, assistantItem);
+        finalizeReplyAttempt(replyView, assistantItem, !!next);
         if (!next) {
           if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
           throw failure || new Error('<请求失败>');
@@ -1083,7 +1101,6 @@
 
     async function sendMessage(text) {
       const messageSession = sessionId;
-      const startedAt = new Date();
       if (viewEl.querySelector('.welcome')) {
         viewEl.textContent = '';
         welcomeInfoEl = null;
@@ -1092,7 +1109,7 @@
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null, tools: null };
+      const replyView = { content: assistant.content, reasoning: null, tools: null, meta: null, bodyStartedAt: null };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
@@ -1113,8 +1130,9 @@
         }
         if (replyView.tools) replyView.tools.details.open = false;
         if (answer) {
+          ensureAssistantMeta(replyView);
           renderMarkdown(assistant.content, answer);
-          addAssistantMeta(assistant.content, startedAt);
+          updateAssistantMeta(replyView.meta, replyView.bodyStartedAt);
         } else {
           if (trace.length) {
             assistant.content.hidden = true;
