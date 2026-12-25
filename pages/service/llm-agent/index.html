@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Agent</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/default.min.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { color: #1f2328; line-height: 1.6; background: #fafafa; }
+    h1 { font-size: 20px; color: #1f2328; margin: 0; line-height: 1.3; }
+    button, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+
+    .page-heading {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .docs-link { display: inline-flex; align-items: center; justify-content: center; color: #0969da; white-space: nowrap; text-decoration: none; }
+    .docs-link:hover { color: #2a5298; text-decoration: none; }
+
+    .chat-panel {
+      display: flex; flex-direction: column;
+      height: calc(100vh - var(--nav-h, 54px) - 160px);
+      padding: 16px 18px 12px; background: #fff;
+      border: 1px solid #e6e9ef; border-radius: 20px;
+      box-shadow: 0 6px 20px rgba(31, 35, 40, .035);
+    }
+    .chat-toolbar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 0 0 auto;
+      padding: 4px 0 10px;
+    }
+    .model-label { color: #59636e; font-size: 13px; font-weight: 600; }
+    .model-select {
+      flex: 1; min-width: 0; padding: 7px 12px;
+      color: #1f2328; background: #fff; border: 1px solid #e1e5ea; border-radius: 18px;
+      outline: none;
+    }
+    .model-select:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
+    .toolbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; }
+    .plain-button {
+      padding: 6px 10px; color: #68717d; background: transparent;
+      border: 1px solid #e1e5ea; border-radius: 16px;
+    }
+    .plain-button:hover:not(:disabled) { color: #1f2328; background: #f3f4f6; }
+    .toolbar-actions .docs-link { color: #0969da; text-decoration: none; }
+    .toolbar-actions .docs-link:hover:not(:disabled) { color: #2a5298; text-decoration: none; }
+    .pending-queue {
+      display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 840px;
+      flex: 0 0 auto; margin: 0;
+    }
+    .pending-queue:empty { display: none; }
+    .pending-item {
+      display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 10px;
+      color: #59636e; background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 10px;
+    }
+    .pending-text {
+      flex: 1; min-width: 0; overflow: hidden; color: #59636e; font-size: 13px;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+    .pending-cancel {
+      display: flex; flex: 0 0 auto; align-items: center; justify-content: center;
+      width: 24px; height: 24px; padding: 0; color: #7a828d;
+      background: transparent; border: 0; border-radius: 50%; font-size: 19px; line-height: 1;
+    }
+    .pending-cancel:hover { color: #1f2328; background: #e9edf2; }
+    .conversation {
+      position: relative; flex: 1 1 auto; min-height: 0;
+      overflow-y: auto; padding: 20px 8px; margin-bottom: 10px; background: transparent;
+    }
+    .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; color: #8c959f; text-align: center; user-select: text; }
+    .welcome strong { display: block; margin-bottom: 7px; color: #30343b; font-size: 26px; font-weight: 600; }
+    .welcome strong[hidden] { display: none; }
+    .welcome-info { display: block; color: #7a828d; font-size: 13px; }
+    .message {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+      width: 100%; max-width: 840px; margin: 0 auto 24px;
+    }
+    .message.user { align-items: flex-end; }
+    .message[hidden] { display: none; }
+    .message-content {
+      width: fit-content; max-width: 100%; padding: 11px 15px; color: #1f2328;
+      background: #fcfcfd; border: 1px solid #eef0f3; border-radius: 16px;
+      white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .message.user .message-content {
+      color: #30343b; background: #f7f8fa; border: 0; border-radius: 18px;
+    }
+    .message.message-error .message-content {
+      color: #b3261e; background: #fff5f4; border: 1px solid #f1c5c1; border-radius: 12px;
+    }
+    .message.message-notice .message-content {
+      color: #7a828d; background: #f7f8fa; border: 1px dashed #e1e5ea; border-radius: 12px; font-size: 13px;
+    }
+    .message-meta {
+      display: block; max-width: 100%; margin-bottom: 1px; padding: 0;
+      color: #8c959f; font-size: 12px; line-height: 1.4;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .message-meta:empty, .message.user .message-meta { display: none; }
+
+    .reasoning-message { margin-bottom: 12px; }
+    .reasoning-details {
+      width: fit-content; max-width: 100%;
+      background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 12px;
+    }
+    .reasoning-toggle {
+      display: block; padding: 4px 10px; color: #7a828d; font-size: 12px;
+      cursor: pointer; list-style: none; text-decoration: none; user-select: none;
+    }
+    .reasoning-toggle::-webkit-details-marker { display: none; }
+    .reasoning-toggle::before { content: '▾ '; }
+    .reasoning-details:not([open]) .reasoning-toggle::before { content: '▸ '; }
+    .reasoning-content {
+      max-width: 100%; padding: 0 10px 10px; color: #7a828d; font-size: 13px;
+      white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+
+    .tool-details {
+      width: 100%; max-width: 100%; margin-bottom: 8px;
+      background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 12px;
+    }
+    .tool-toggle {
+      display: block; padding: 5px 10px; color: #68717d; font-size: 12px;
+      cursor: pointer; list-style: none; text-decoration: none; user-select: none;
+    }
+    .tool-toggle::-webkit-details-marker { display: none; }
+    .tool-toggle::before { content: '▾ '; }
+    .tool-details:not([open]) .tool-toggle::before { content: '▸ '; }
+    .tool-list { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px; }
+    .tool-call { padding: 8px 10px; background: #fff; border: 1px solid #e8ebf0; border-radius: 8px; }
+    .tool-call-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .tool-name {
+      color: #1f2328; font-size: 13px; font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      font-variant-ligatures: none;
+    }
+    .tool-status { padding: 1px 6px; border-radius: 10px; font-size: 12px; line-height: 1.5; }
+    .tool-status.ok { color: #1a7f37; background: #dafbe1; }
+    .tool-status.fail { color: #b3261e; background: #ffebe9; }
+    .tool-label { margin: 6px 0 2px; color: #8c959f; font-size: 12px; }
+    .tool-block {
+      max-height: 180px; margin: 0; padding: 6px 8px; overflow: auto;
+      color: #59636e; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+      background: #f7f8fa; border: 1px solid #eef0f3; border-radius: 6px;
+    }
+
+    .message-content.rendered { white-space: normal; }
+    .message-content.rendered > :first-child { margin-top: 0; }
+    .message-content.rendered > :last-child { margin-bottom: 0; }
+    .message-content.rendered p,
+    .message-content.rendered ul,
+    .message-content.rendered ol,
+    .message-content.rendered blockquote,
+    .message-content.rendered pre,
+    .message-content.rendered table { margin: 0 0 12px; }
+    .message-content.rendered h1,
+    .message-content.rendered h2,
+    .message-content.rendered h3,
+    .message-content.rendered h4,
+    .message-content.rendered h5,
+    .message-content.rendered h6 { margin: 16px 0 8px; line-height: 1.3; }
+    .message-content.rendered h1 { font-size: 20px; }
+    .message-content.rendered h2 { font-size: 18px; }
+    .message-content.rendered h3 { font-size: 16px; }
+    .message-content.rendered h4,
+    .message-content.rendered h5,
+    .message-content.rendered h6 { font-size: 14px; }
+    .message-content.rendered ul,
+    .message-content.rendered ol { padding-left: 22px; }
+    .message-content.rendered li { margin: 2px 0; }
+    .message-content.rendered blockquote { padding: 2px 0 2px 12px; color: #59636e; border-left: 3px solid #d8dee4; }
+    .message-content.rendered a { color: #0969da; }
+    .message-content.rendered code { padding: 2px 4px; border-radius: 4px; background: rgba(175, 184, 193, .2); font-size: 13px; }
+    .message-content.rendered pre { padding: 12px; overflow: auto; border: 1px solid #d8dee4; border-radius: 8px; background: #f6f8fa; }
+    .message-content.rendered pre code { display: block; padding: 0; background: transparent; border-radius: 0; font-size: 13px; }
+    .message-content.rendered table { display: block; width: max-content; max-width: 100%; overflow: auto; border-collapse: collapse; }
+    .message-content.rendered th,
+    .message-content.rendered td { padding: 6px 10px; border: 1px solid #d1d9e0; }
+    .message-content.rendered th { background: #f6f8fa; font-weight: 600; }
+    .message-content.rendered tr:nth-child(2n) { background: #f6f8fa; }
+    .message-content.rendered img { max-width: 100%; }
+    .message-content.rendered hr { border: 0; border-top: 1px solid #d8dee4; margin: 16px 0; }
+    .code-block { position: relative; margin: 0 0 12px; }
+    .code-block > pre { margin: 0; }
+    .copy-code-btn {
+      position: absolute; top: 8px; right: 8px; z-index: 1;
+      padding: 4px 8px; font-size: 12px; line-height: 18px;
+      color: #59636e; background: #fff; border: 1px solid #d1d9e0; border-radius: 6px;
+      cursor: pointer; opacity: 0; pointer-events: none;
+      transition: opacity .15s, color .15s, border-color .15s;
+    }
+    .code-block:hover .copy-code-btn,
+    .copy-code-btn:focus-visible,
+    .copy-code-btn.copied,
+    .copy-code-btn.failed { opacity: 1; pointer-events: auto; }
+    @media (hover: none) { .copy-code-btn { opacity: 1; pointer-events: auto; } }
+    .copy-code-btn:hover { color: #0969da; border-color: #0969da; }
+    .copy-code-btn.copied { color: #1a7f37; border-color: #1a7f37; }
+    .copy-code-btn.failed { color: #b3261e; border-color: #b3261e; }
+
+    .composer {
+      position: relative; flex: 0 0 auto; margin: 0 0 8px; padding: 0;
+      background: #fff; border: 1px solid #e1e5ea; border-radius: 22px;
+      box-shadow: 0 8px 28px rgba(31, 35, 40, .08);
+    }
+    .composer-row { position: relative; }
+    .composer textarea {
+      display: block; width: 100%; min-height: 110px; max-height: 50vh; resize: vertical;
+      padding: 10px 62px 42px 14px; color: #1f2328; line-height: 1.55; background: transparent;
+      border: 0; border-radius: 22px; outline: none;
+    }
+    .composer textarea:focus { border: 0; box-shadow: none; }
+    .composer textarea::placeholder { color: #9aa1aa; }
+    .composer-hint { display: block; margin: 0 0 4px; color: #8c959f; font-size: 12px; text-align: center; }
+    .send-button {
+      position: absolute; right: 20px; bottom: 12px; display: flex;
+      align-items: center; justify-content: center; width: 38px; height: 38px;
+      min-width: 38px; padding: 0; color: #fff;
+      background: linear-gradient(135deg, #6ba0ea, #9b6fe0); border: 0; border-radius: 50%;
+      transition: transform .15s, opacity .15s;
+    }
+    .send-button svg { width: 18px; height: 18px; }
+    .send-button:hover:not(:disabled) { transform: translateY(-1px); }
+    .send-button:disabled { opacity: 1; color: #fff; background: #d8dde5; cursor: not-allowed; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+
+    .auth-overlay {
+      position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+      padding: 20px; background: rgba(31, 35, 40, .38);
+    }
+    .auth-overlay[hidden] { display: none; }
+    .auth-dialog {
+      width: 100%; max-width: 360px; padding: 22px 22px 20px; background: #fff;
+      border: 1px solid #e6e9ef; border-radius: 18px; box-shadow: 0 18px 48px rgba(31, 35, 40, .18);
+    }
+    .auth-title { margin: 0 0 6px; color: #1f2328; font-size: 20px; line-height: 1.3; }
+    .auth-message { margin: 0 0 14px; color: #68717d; font-size: 14px; }
+    .auth-input {
+      display: block; width: 100%; padding: 10px 14px; color: #1f2328; background: #fff;
+      border: 1px solid #e1e5ea; border-radius: 12px; outline: none; font-size: 16px;
+    }
+    .auth-input:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
+    .auth-error { min-height: 20px; margin: 8px 0 10px; color: #b3261e; font-size: 13px; }
+    .auth-submit {
+      display: block; width: 100%; padding: 10px 16px; color: #fff; font-size: 16px; font-weight: 600;
+      background: linear-gradient(135deg, #6ba0ea, #9b6fe0); border: 0; border-radius: 12px; cursor: pointer;
+    }
+    .auth-submit:hover:not(:disabled) { opacity: .92; }
+    .auth-submit:disabled { opacity: .6; cursor: not-allowed; }
+
+    @media (max-width: 600px) {
+      .page-heading { margin-bottom: 16px; }
+
+      .chat-panel { height: calc(100vh - var(--nav-h, 54px) - 145px); padding: 12px; border-radius: 16px; }
+      .chat-toolbar { gap: 8px; padding: 2px 0 8px; }
+      .model-select { flex: 1; min-width: 120px; }
+      .toolbar-actions { margin-left: auto; }
+      .plain-button { margin-left: 0; padding: 5px 8px; }
+      .conversation { padding: 12px 2px; }
+      .welcome { padding: 20px 12px; }
+      .welcome strong { font-size: 22px; }
+      .message { margin-bottom: 20px; }
+      .composer { border-radius: 20px; }
+      .composer textarea { min-height: 100px; max-height: 50vh; padding: 8px 58px 38px 12px; border-radius: 20px; }
+      .send-button { right: 18px; bottom: 10px; width: 36px; height: 36px; min-width: 36px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="page-heading">
+      <h1>LLM Agent</h1>
+    </div>
+
+    <section class="chat-panel" id="chatPanel" aria-label="LLM Agent 服务">
+      <div class="chat-toolbar">
+        <label class="model-label" for="modelSelect">模型</label>
+        <select class="model-select" id="modelSelect" disabled>
+          <option value="">正在加载…</option>
+        </select>
+        <div class="toolbar-actions">
+          <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
+          <button class="plain-button" id="copyChat" type="button">复制对话</button>
+          <button class="plain-button" id="clearChat" type="button">清空对话</button>
+          <a class="plain-button docs-link" href="api/index.html">API 文档</a>
+        </div>
+      </div>
+
+      <div class="conversation" id="conversationView" role="log" aria-live="polite" aria-relevant="additions text"></div>
+
+      <div class="pending-queue" id="pendingQueue" role="list" aria-label="等待发送的消息" aria-live="polite"></div>
+      <form class="composer" id="chatForm">
+        <label class="sr-only" for="messageInput">输入消息</label>
+        <div class="composer-row">
+          <textarea id="messageInput" rows="2" placeholder="输入消息，例如：创建并运行 hello.sh…" autocomplete="off"></textarea>
+          <button class="send-button" id="sendButton" type="submit" aria-label="发送" title="发送" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>
+          </button>
+        </div>
+        <p class="composer-hint">Enter 发送，Shift + Enter 换行</p>
+      </form>
+    </section>
+  </main>
+
+  <div class="auth-overlay" id="authOverlay" hidden>
+    <form class="auth-dialog" id="authForm" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <h2 class="auth-title" id="authTitle">访问验证</h2>
+      <p class="auth-message" id="authMessage">请输入访问密码</p>
+      <input class="auth-input" id="authPassword" type="password" placeholder="请输入密码" autocomplete="off" aria-label="访问密码">
+      <p class="auth-error" id="authError" role="alert"></p>
+      <button class="auth-submit" id="authSubmit" type="submit">验证</button>
+    </form>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/markdown-it/14.1.0/markdown-it.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    const apiBase = new URL('https://www.moonlord.cc/service/llm-agent/api/index.php');
+    const modelsUrl = new URL(apiBase.href + '/v1/models');
+    const completionsUrl = new URL(apiBase.href + '/v1/chat/completions');
+    const verifyUrl = new URL(apiBase.href + '/v1/auth/verify');
+    const $ = function (id) { return document.getElementById(id); };
+    const markdownEngine = window.markdownit && window.DOMPurify
+      ? window.markdownit({ html: true, linkify: true, breaks: true })
+      : null;
+
+    function legacyCopy(text) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.left = '-9999px';
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (error) {}
+      area.remove();
+      return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+      }
+      return legacyCopy(text);
+    }
+
+    function attachCodeCopy(pre) {
+      if (pre.dataset.copyCodeReady) return;
+      const target = pre.querySelector('code') || pre;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'code-block';
+      pre.parentNode.insertBefore(wrapper, pre);
+      wrapper.appendChild(pre);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'copy-code-btn';
+      button.textContent = '复制';
+      button.title = '复制代码到剪贴板';
+      button.setAttribute('aria-label', '复制代码到剪贴板');
+      let timer;
+      button.addEventListener('click', function () {
+        copyText(target.textContent).then(function () {
+          button.textContent = '已复制';
+          button.className = 'copy-code-btn copied';
+        }, function () {
+          button.textContent = '复制失败';
+          button.className = 'copy-code-btn failed';
+        }).then(function () {
+          clearTimeout(timer);
+          timer = window.setTimeout(function () {
+            button.textContent = '复制';
+            button.className = 'copy-code-btn';
+          }, 1600);
+        });
+      });
+      wrapper.appendChild(button);
+      pre.dataset.copyCodeReady = '1';
+    }
+
+    function renderMarkdown(element, text) {
+      if (!markdownEngine) {
+        element.textContent = text;
+        return;
+      }
+      element.innerHTML = window.DOMPurify.sanitize(markdownEngine.render(text));
+      element.classList.add('rendered');
+      if (window.hljs) {
+        element.querySelectorAll('pre code').forEach(function (block) {
+          window.hljs.highlightElement(block);
+        });
+      }
+      element.querySelectorAll('pre').forEach(function (block) {
+        attachCodeCopy(block);
+      });
+    }
+
+    const panelEl = $('chatPanel');
+    const modelEl = $('modelSelect');
+    const reloadEl = $('reloadModels');
+    const copyEl = $('copyChat');
+    const clearEl = $('clearChat');
+    const viewEl = $('conversationView');
+    const pendingQueueEl = $('pendingQueue');
+    const formEl = $('chatForm');
+    const inputEl = $('messageInput');
+    const sendEl = $('sendButton');
+    const authOverlayEl = $('authOverlay');
+    const authFormEl = $('authForm');
+    const authInputEl = $('authPassword');
+    const authSubmitEl = $('authSubmit');
+    const authMessageEl = $('authMessage');
+    const authErrorEl = $('authError');
+
+    copyEl.style.minWidth = copyEl.offsetWidth + 'px';
+
+    let models = [];
+    let welcomeTitleEl = null;
+    let modelLoadFailed = false;
+    let welcomeInfoEl = null;
+    let messages = [];
+    let conversationRecords = [];
+    let pendingMessages = [];
+    let loadingModels = false;
+    let sending = false;
+    let activeController = null;
+    let sessionId = 0;
+    let authSessionId = '';
+    let authPromise = null;
+    let authResolve = null;
+    let authVerifying = false;
+
+    function updateControls() {
+      sendEl.disabled = loadingModels || models.length === 0 || !inputEl.value.trim();
+      modelEl.disabled = loadingModels || sending || models.length === 0;
+      reloadEl.disabled = loadingModels || sending;
+
+      panelEl.setAttribute('aria-busy', sending ? 'true' : 'false');
+    }
+
+    function updateAuthControls() {
+      authInputEl.disabled = authVerifying;
+      authSubmitEl.disabled = authVerifying;
+      authSubmitEl.textContent = authVerifying ? '验证中…' : '验证';
+    }
+
+    function promptAuth(message) {
+      if (!authPromise) {
+        authMessageEl.textContent = message;
+        authErrorEl.textContent = '';
+        authInputEl.value = '';
+        authOverlayEl.hidden = false;
+        updateAuthControls();
+        window.setTimeout(function () { authInputEl.focus(); }, 0);
+        authPromise = new Promise(function (resolve) { authResolve = resolve; });
+      } else if (message) {
+        authMessageEl.textContent = message;
+      }
+      return authPromise;
+    }
+
+    async function verifyPassword(password) {
+      const response = await fetch(verifyUrl.href, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: password })
+      });
+      let data = null;
+      try { data = await response.json(); } catch (error) {}
+      if (!response.ok || !data || typeof data.session_id !== 'string' || !data.session_id) {
+        const detail = data && data.error ? (data.error.message || data.error.code || '') : '';
+        if (response.status === 401 && detail === 'password incorrect') {
+          throw new Error('密码错误，请重新输入');
+        }
+        throw new Error(detail || ('HTTP ' + response.status));
+      }
+      return data.session_id;
+    }
+
+    function fetchWithSession(url, options) {
+      const nextOptions = Object.assign({}, options || {});
+      const headers = Object.assign({}, options && options.headers ? options.headers : {});
+      if (authSessionId) headers['X-Session-Id'] = authSessionId;
+      nextOptions.headers = headers;
+      return fetch(url, nextOptions);
+    }
+
+    async function fetchWithAuth(url, options) {
+      let response = await fetchWithSession(url, options);
+      if (response.status !== 401) return response;
+      const hadSession = authSessionId !== '';
+      authSessionId = '';
+      await promptAuth(hadSession ? '验证已过期，请重新输入密码' : '请输入访问密码');
+      return fetchWithSession(url, options);
+    }
+
+    function modelLabel(model) {
+      return model.name && model.name !== model.id
+        ? model.id + '（' + model.name + '）'
+        : model.id;
+    }
+
+    function renderWelcome() {
+      viewEl.textContent = '';
+      const welcome = document.createElement('div');
+      welcome.className = 'welcome';
+      const title = document.createElement('strong');
+      title.textContent = '可以开始对话';
+      title.hidden = !models.length || loadingModels;
+      welcomeTitleEl = title;
+      const hint = document.createElement('span');
+      hint.className = 'welcome-info';
+      hint.textContent = loadingModels
+        ? '正在加载模型…'
+        : (models.length
+          ? '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用'
+          : (modelLoadFailed ? '模型加载失败，请刷新模型重试。' : '正在加载模型…'));
+      welcomeInfoEl = hint;
+      welcome.appendChild(title);
+      welcome.appendChild(hint);
+      viewEl.appendChild(welcome);
+    }
+
+    function scrollToBottom() {
+      viewEl.scrollTop = viewEl.scrollHeight;
+    }
+
+    function addMessage(role, text) {
+      const item = document.createElement('article');
+      item.className = 'message ' + role;
+      item.setAttribute('aria-label', role === 'user' ? '用户消息' : '助手回复');
+      const content = document.createElement('div');
+      content.className = 'message-content';
+      content.textContent = text || '';
+      const meta = document.createElement('div');
+      meta.className = 'message-meta';
+      if (role === 'assistant') item.appendChild(meta);
+      item.appendChild(content);
+      viewEl.appendChild(item);
+      scrollToBottom();
+      return { item: item, content: content, meta: meta };
+    }
+
+    function addReasoningBubble(assistantContent) {
+      const details = document.createElement('details');
+      details.className = 'reasoning-details';
+      details.setAttribute('aria-label', '模型推理过程');
+      details.open = true;
+      details.hidden = true;
+      const toggle = document.createElement('summary');
+      toggle.className = 'reasoning-toggle';
+      toggle.textContent = '推理过程';
+      const content = document.createElement('div');
+      content.className = 'reasoning-content';
+      details.appendChild(toggle);
+      details.appendChild(content);
+      assistantContent.parentNode.insertBefore(details, assistantContent);
+      scrollToBottom();
+      return { item: details, details: details, content: content };
+    }
+
+    function toolBlock(labelText, value) {
+      const label = document.createElement('div');
+      label.className = 'tool-label';
+      label.textContent = labelText;
+      const pre = document.createElement('pre');
+      pre.className = 'tool-block';
+      let text = '';
+      try { text = JSON.stringify(value, null, 2); } catch (error) { text = String(value); }
+      pre.textContent = text;
+      const fragment = document.createDocumentFragment();
+      fragment.appendChild(label);
+      fragment.appendChild(pre);
+      return fragment;
+    }
+
+    function addToolCallsBubble(assistantContent, trace) {
+      const details = document.createElement('details');
+      details.className = 'tool-details';
+      details.setAttribute('aria-label', '工具调用记录');
+      details.open = true;
+      const toggle = document.createElement('summary');
+      toggle.className = 'tool-toggle';
+      toggle.textContent = '工具调用（' + trace.length + ' 次）';
+      details.appendChild(toggle);
+      const list = document.createElement('div');
+      list.className = 'tool-list';
+      trace.forEach(function (step) {
+        const result = step && step.result ? step.result : {};
+        const item = document.createElement('div');
+        item.className = 'tool-call';
+        const head = document.createElement('div');
+        head.className = 'tool-call-head';
+        const name = document.createElement('span');
+        name.className = 'tool-name';
+        name.textContent = step && step.name ? step.name : '未知工具';
+        const status = document.createElement('span');
+        status.className = 'tool-status ' + (result.ok ? 'ok' : 'fail');
+        status.textContent = result.ok ? '成功' : '失败';
+        head.appendChild(name);
+        head.appendChild(status);
+        item.appendChild(head);
+        item.appendChild(toolBlock('参数', step && step.arguments !== undefined ? step.arguments : {}));
+        item.appendChild(toolBlock('结果', result));
+        list.appendChild(item);
+      });
+      details.appendChild(list);
+      assistantContent.parentNode.insertBefore(details, assistantContent);
+      scrollToBottom();
+      return details;
+    }
+
+    function addErrorBubble(text, metaText) {
+      const item = document.createElement('article');
+      item.className = 'message assistant message-error';
+      item.setAttribute('aria-label', '错误信息');
+      if (metaText) {
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        meta.textContent = metaText;
+        meta.title = metaText;
+        item.appendChild(meta);
+      }
+      const content = document.createElement('div');
+      content.className = 'message-content';
+      content.textContent = text;
+      item.appendChild(content);
+      viewEl.appendChild(item);
+      scrollToBottom();
+      return item;
+    }
+
+    function addNoticeBubble(text, beforeEl) {
+      const item = document.createElement('article');
+      item.className = 'message assistant message-notice';
+      item.setAttribute('aria-label', '切换提示');
+      const content = document.createElement('div');
+      content.className = 'message-content';
+      content.textContent = text;
+      item.appendChild(content);
+      beforeEl.parentNode.insertBefore(item, beforeEl);
+      scrollToBottom();
+    }
+
+    function resizeInput() {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(inputEl.scrollHeight, window.innerHeight * 0.5) + 'px';
+    }
+
+    function renderPendingMessages() {
+      pendingQueueEl.textContent = '';
+      pendingMessages.forEach(function (entry) {
+        const row = document.createElement('div');
+        row.className = 'pending-item';
+        row.setAttribute('role', 'listitem');
+
+        const text = document.createElement('span');
+        text.className = 'pending-text';
+        text.textContent = entry.text;
+        text.title = entry.text;
+
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'pending-cancel';
+        cancel.textContent = '×';
+        cancel.title = '移回输入框';
+        cancel.setAttribute('aria-label', '将等待消息移回输入框');
+        cancel.addEventListener('click', function () {
+          const index = pendingMessages.indexOf(entry);
+          if (index < 0) return;
+          const restored = pendingMessages.splice(index, 1)[0];
+          inputEl.value = restored.text + '\n' + inputEl.value;
+          resizeInput();
+          updateControls();
+          renderPendingMessages();
+          inputEl.focus();
+        });
+
+        row.appendChild(text);
+        row.appendChild(cancel);
+        pendingQueueEl.appendChild(row);
+      });
+    }
+    async function responseError(response) {
+      let body = '';
+      try { body = await response.text(); } catch (error) {}
+      let detail = '';
+      try {
+        const data = JSON.parse(body);
+        detail = data && data.error
+          ? (data.error.message || data.error.type || data.error.code || '')
+          : '';
+      } catch (error) {}
+      if (!detail) detail = body.trim().slice(0, 400);
+      return detail || response.statusText || '请求失败';
+    }
+
+    async function loadModels() {
+      if (loadingModels || sending) return;
+      loadingModels = true;
+      modelLoadFailed = false;
+      if (welcomeTitleEl) welcomeTitleEl.hidden = true;
+      if (welcomeInfoEl) welcomeInfoEl.textContent = '正在加载模型…';
+      updateControls();
+      try {
+        const response = await fetchWithAuth(modelsUrl.href, { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status + '：' + await responseError(response));
+        }
+        const data = await response.json();
+        if (!data || !Array.isArray(data.data)) throw new Error('模型列表格式无效');
+        const seen = new Set();
+        const loaded = [];
+        data.data.forEach(function (model) {
+          if (!model || typeof model.id !== 'string' || !model.id || seen.has(model.id)) return;
+          seen.add(model.id);
+          loaded.push({
+            id: model.id,
+            name: typeof model.owned_by === 'string' ? model.owned_by : ''
+          });
+        });
+        if (!loaded.length) throw new Error('接口没有返回可用模型');
+
+        const previous = modelEl.value;
+        modelLoadFailed = false;
+        models = loaded;
+        modelEl.replaceChildren();
+        models.forEach(function (model) {
+          modelEl.add(new Option(modelLabel(model), model.id));
+        });
+        modelEl.value = models.some(function (model) { return model.id === previous; })
+          ? previous
+          : models[0].id;
+        if (welcomeTitleEl) welcomeTitleEl.hidden = false;
+        if (welcomeInfoEl) {
+          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用';
+        }
+      } catch (error) {
+        models = [];
+        modelLoadFailed = true;
+        if (welcomeTitleEl) welcomeTitleEl.hidden = true;
+        if (welcomeInfoEl) welcomeInfoEl.textContent = '模型加载失败，请刷新模型重试。';
+        modelEl.replaceChildren(new Option('无法加载模型', ''));
+      } finally {
+        loadingModels = false;
+        updateControls();
+      }
+    }
+    function contentText(value) {
+      if (typeof value === 'string') return value;
+      if (Array.isArray(value)) {
+        return value.map(function (part) {
+          return part && typeof part.text === 'string' ? part.text : '';
+        }).join('');
+      }
+      return '';
+    }
+
+    function extractResponseText(payload) {
+      if (payload && payload.error) {
+        const error = payload.error;
+        throw new Error(error.message || error.type || error.code || '模型返回错误');
+      }
+      const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
+      if (!choice) return '';
+      const message = choice.message || choice.delta || {};
+      return contentText(message.content);
+    }
+
+    async function readCompletion(response, contentEl, reasoningItem) {
+      if (!response.body || !response.body.getReader) {
+        const raw = await response.text();
+        try {
+          const payload = JSON.parse(raw);
+          const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
+          return {
+            text: extractResponseText(payload),
+            finishReason: choice && choice.finish_reason ? choice.finish_reason : '',
+            trace: payload && Array.isArray(payload.agent_trace) ? payload.agent_trace : []
+          };
+        } catch (error) {
+          if (error instanceof SyntaxError) return { text: raw.trim(), finishReason: '', trace: [] };
+          throw error;
+        }
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const reasoningEl = reasoningItem && reasoningItem.querySelector('.reasoning-content');
+      let buffer = '';
+      let rawBody = '';
+      let dataLines = [];
+      let sawData = false;
+      let fullText = '';
+      let reasoningText = '';
+      let finishReason = '';
+      let trace = [];
+
+      function appendReasoning(value) {
+        if (!reasoningEl) return;
+        const part = contentText(value);
+        if (!part) return;
+        reasoningText += part;
+        reasoningItem.hidden = false;
+        reasoningEl.textContent = reasoningText;
+        scrollToBottom();
+      }
+
+      function appendText(value) {
+        const part = contentText(value);
+        if (!part) return;
+        fullText += part;
+        contentEl.textContent = fullText;
+        scrollToBottom();
+      }
+
+      function handleEvent(data) {
+        if (!data || data === '[DONE]') return;
+        let payload;
+        try { payload = JSON.parse(data); }
+        catch (error) { throw new Error('<模型返回内容解析失败>'); }
+        if (payload && payload.error) extractResponseText(payload);
+        if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
+        const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
+        if (!choice) return;
+        if (choice.finish_reason) finishReason = choice.finish_reason;
+        const update = choice.delta || choice.message || {};
+        appendReasoning(update.reasoning_content != null ? update.reasoning_content : update.reasoning);
+        appendText(update.content);
+      }
+
+      function processLine(line) {
+        if (line === '') {
+          if (dataLines.length) {
+            handleEvent(dataLines.join('\n'));
+            dataLines = [];
+          }
+          return;
+        }
+        if (line.indexOf('data:') === 0) {
+          sawData = true;
+          dataLines.push(line.slice(5).replace(/^ /, ''));
+        }
+      }
+
+      while (true) {
+        const result = await reader.read();
+        if (result.done) break;
+        const chunk = decoder.decode(result.value, { stream: true });
+        rawBody += chunk;
+        buffer += chunk;
+        buffer = buffer.replace(/\r\n/g, '\n');
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        lines.forEach(processLine);
+      }
+      const last = decoder.decode();
+      rawBody += last;
+      buffer += last;
+      buffer = buffer.replace(/\r\n/g, '\n');
+      if (buffer) processLine(buffer);
+      if (dataLines.length) handleEvent(dataLines.join('\n'));
+
+      if (!sawData) {
+        try {
+          const payload = JSON.parse(rawBody);
+          const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
+          fullText = extractResponseText(payload);
+          if (choice && choice.finish_reason) finishReason = choice.finish_reason;
+          if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          fullText = rawBody.trim();
+        }
+        contentEl.textContent = fullText;
+        scrollToBottom();
+      }
+      return { text: fullText, finishReason: finishReason, trace: trace };
+    }
+
+    async function requestWithFallback(requestMessages, assistantContent, assistantMeta, reasoningItem, signal) {
+      const selectedIndex = Math.max(0, models.findIndex(function (model) {
+        return model.id === modelEl.value;
+      }));
+      const ordered = [];
+      for (let offset = 0; offset < models.length; offset++) {
+        ordered.push(models[(selectedIndex + offset) % models.length]);
+      }
+
+      for (let index = 0; index < ordered.length; index++) {
+        const model = ordered[index];
+        const modelText = '模型：' + modelLabel(model);
+        assistantMeta.textContent = modelText;
+        assistantMeta.title = modelText;
+        assistantContent.textContent = '正在思考中…';
+        const response = await fetchWithAuth(completionsUrl.href, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+          body: JSON.stringify({
+            model: model.id,
+            messages: requestMessages,
+            stream: true
+          }),
+          signal: signal
+        });
+
+        if (response.status === 429 || response.status === 404) {
+          await responseError(response);
+          if (index + 1 < ordered.length) {
+            const next = ordered[index + 1];
+            const note = model.id + ' 返回 ' + response.status + '，切换 ' + next.id;
+            addNoticeBubble(note, assistantContent.parentNode);
+            continue;
+          }
+          throw new Error('<模型返回错误码: ' + response.status + '>');
+        }
+
+        if (!response.ok) {
+          await responseError(response);
+          throw new Error('<模型返回错误码: ' + response.status + '>');
+        }
+
+        const result = await readCompletion(response, assistantContent, reasoningItem);
+        return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
+      }
+      throw new Error('没有可用模型');
+    }
+
+    async function sendMessage(text) {
+      const messageSession = sessionId;
+      if (viewEl.querySelector('.welcome')) {
+        viewEl.textContent = '';
+        welcomeInfoEl = null;
+        welcomeTitleEl = null;
+      }
+      messages.push({ role: 'user', content: text });
+      addMessage('user', text);
+      const assistant = addMessage('assistant', '正在思考中…');
+      const reasoning = addReasoningBubble(assistant.content);
+      const requestMessages = messages.slice();
+
+      const controller = new AbortController();
+      activeController = controller;
+      try {
+        const result = await requestWithFallback(requestMessages, assistant.content, assistant.meta, reasoning.item, controller.signal);
+        const answer = result.answer;
+        const trace = Array.isArray(result.trace) ? result.trace : [];
+        if (trace.length) addToolCallsBubble(assistant.content, trace);
+        messages.push({ role: 'assistant', content: answer });
+        const record = {
+          '用户输入': text,
+          '模型名称': modelLabel(result.model),
+          '模型回复': answer
+        };
+        if (trace.length) record['工具调用'] = trace;
+        conversationRecords.push(record);
+        if (answer) {
+          renderMarkdown(assistant.content, answer);
+          reasoning.details.open = false;
+        } else {
+          if (trace.length) {
+            assistant.content.hidden = true;
+          } else {
+            assistant.item.hidden = true;
+          }
+          addErrorBubble('<模型未生成正文>', assistant.meta.textContent);
+        }
+        assistant.meta.textContent = '模型：' + modelLabel(result.model);
+        assistant.meta.title = assistant.meta.textContent;
+        modelEl.value = result.model.id;
+      } catch (error) {
+        if (messageSession !== sessionId) return;
+        if (error && error.name === 'AbortError') return;
+        if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
+        if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
+          assistant.item.hidden = true;
+        }
+        addErrorBubble(error && error.message ? error.message : '<请求失败>', assistant.meta.textContent);
+      } finally {
+        if (activeController === controller) activeController = null;
+        scrollToBottom();
+      }
+    }
+
+    async function processMessageQueue(firstText) {
+      const currentSession = sessionId;
+      let currentText = firstText;
+      sending = true;
+      updateControls();
+      try {
+        while (currentText && currentSession === sessionId) {
+          await sendMessage(currentText);
+          if (currentSession !== sessionId) break;
+          const next = pendingMessages.shift();
+          renderPendingMessages();
+          currentText = next ? next.text : '';
+        }
+      } finally {
+        if (currentSession === sessionId) {
+          sending = false;
+          updateControls();
+          inputEl.focus();
+        }
+      }
+    }
+
+    function submitMessage(event) {
+      event.preventDefault();
+      if (loadingModels || !models.length) return;
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      inputEl.value = '';
+      inputEl.style.height = '';
+      inputEl.focus();
+
+      if (sending) {
+        pendingMessages.push({ text: text });
+        renderPendingMessages();
+        updateControls();
+        return;
+      }
+      processMessageQueue(text);
+    }
+    reloadEl.addEventListener('click', loadModels);
+
+    authFormEl.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (authVerifying) return;
+      const password = authInputEl.value;
+      if (!password) {
+        authErrorEl.textContent = '请输入密码';
+        authInputEl.focus();
+        return;
+      }
+      authVerifying = true;
+      authErrorEl.textContent = '';
+      updateAuthControls();
+      try {
+        authSessionId = await verifyPassword(password);
+        authVerifying = false;
+        authOverlayEl.hidden = true;
+        authInputEl.value = '';
+        updateAuthControls();
+        const resolve = authResolve;
+        authResolve = null;
+        authPromise = null;
+        if (resolve) resolve(true);
+      } catch (error) {
+        authVerifying = false;
+        updateAuthControls();
+        authErrorEl.textContent = error && error.message ? error.message : '验证失败';
+        authInputEl.select();
+        authInputEl.focus();
+      }
+    });
+    authInputEl.addEventListener('input', function () {
+      if (authErrorEl.textContent) authErrorEl.textContent = '';
+    });
+
+    async function copyConversation() {
+      const text = JSON.stringify(conversationRecords, null, 2);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch (error) {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { copied = document.execCommand('copy'); } catch (e) {}
+        area.remove();
+      }
+      if (copied) {
+        copyEl.textContent = '已复制';
+        window.setTimeout(function () { copyEl.textContent = '复制对话'; }, 1500);
+      }
+    }
+    copyEl.addEventListener('click', copyConversation);
+
+    clearEl.addEventListener('click', function () {
+      sessionId++;
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+      messages = [];
+      conversationRecords = [];
+      pendingMessages = [];
+      sending = false;
+      renderPendingMessages();
+      renderWelcome();
+      updateControls();
+      inputEl.focus();
+    });
+    inputEl.addEventListener('input', function () {
+      resizeInput();
+      updateControls();
+    });
+    inputEl.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        formEl.requestSubmit();
+      }
+    });
+    formEl.addEventListener('submit', submitMessage);
+
+    renderWelcome();
+    loadModels();
+  })();
+  </script>
+</body>
+</html>
