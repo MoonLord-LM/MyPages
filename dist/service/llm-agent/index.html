@@ -81,6 +81,7 @@
     }
     .message.user { align-items: flex-end; }
     .message[hidden] { display: none; }
+    .message.message-error + .message.message-error { margin-top: -16px; }
     .message-content {
       width: fit-content; max-width: 100%; padding: 11px 15px; color: #1f2328;
       background: #fcfcfd; border: 1px solid #eef0f3; border-radius: 16px;
@@ -732,7 +733,7 @@ body { overflow-x: clip; }
       hint.textContent = loadingModels
         ? '正在加载模型…'
         : (models.length
-          ? '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用'
+          ? '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用，模型报错时会自动切换'
           : (modelLoadFailed ? '模型加载失败，请刷新模型重试。' : '正在加载模型…'));
       welcomeInfoEl = hint;
       welcome.appendChild(title);
@@ -999,7 +1000,7 @@ body { overflow-x: clip; }
           : models[0].id;
         if (welcomeTitleEl) welcomeTitleEl.hidden = false;
         if (welcomeInfoEl) {
-          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用';
+          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，支持 read_file、write_file、run_file 工具调用，模型报错时会自动切换';
         }
       } catch (error) {
         models = [];
@@ -1091,6 +1092,7 @@ body { overflow-x: clip; }
         }
         if (payload && payload.type === 'agent_error') {
           const error = new Error('<模型返回错误码: ' + payload.status + '>');
+          error.status = payload.status;
           error.responseBody = formatErrorBody(payload.body);
           throw error;
         }
@@ -1153,6 +1155,21 @@ body { overflow-x: clip; }
       return { text: fullText, finishReason: finishReason, trace: trace };
     }
 
+    function resetReplyView(assistantContent, reasoningItem, toolsItem) {
+      assistantContent.textContent = '正在思考中…';
+      if (reasoningItem) {
+        reasoningItem.hidden = true;
+        const reasoningEl = reasoningItem.querySelector('.reasoning-content');
+        if (reasoningEl) reasoningEl.textContent = '';
+      }
+      if (toolsItem) {
+        toolsItem.steps = [];
+        toolsItem.list.textContent = '';
+        toolsItem.item.hidden = true;
+        toolsItem.toggle.textContent = '工具调用（0 次）';
+      }
+    }
+
     async function requestWithFallback(requestMessages, assistantContent, reasoningItem, toolsItem, signal) {
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
@@ -1164,17 +1181,26 @@ body { overflow-x: clip; }
 
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
-        assistantContent.textContent = '正在思考中…';
-        const response = await fetchWithAuth(completionsUrl.href, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-          body: JSON.stringify({
-            model: model.id,
-            messages: requestMessages,
-            stream: true
-          }),
-          signal: signal
-        });
+        resetReplyView(assistantContent, reasoningItem, toolsItem);
+        let response;
+        try {
+          response = await fetchWithAuth(completionsUrl.href, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+            body: JSON.stringify({
+              model: model.id,
+              messages: requestMessages,
+              stream: true
+            }),
+            signal: signal
+          });
+        } catch (error) {
+          if (error && error.name === 'AbortError') throw error;
+          const next = ordered[index + 1];
+          if (!next) throw error;
+          addNoticeBubble(model.id + ' 请求失败，切换 ' + next.id, assistantContent.parentNode);
+          continue;
+        }
 
         if (response.status === 429 || response.status === 404) {
           const info = await responseError(response);
@@ -1196,8 +1222,17 @@ body { overflow-x: clip; }
           throw error;
         }
 
-        const result = await readCompletion(response, assistantContent, reasoningItem, toolsItem);
-        return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
+        try {
+          const result = await readCompletion(response, assistantContent, reasoningItem, toolsItem);
+          return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
+        } catch (error) {
+          if (error && error.name === 'AbortError') throw error;
+          const next = ordered[index + 1];
+          if (!next) throw error;
+          const reason = error && error.status ? '返回 ' + error.status : '响应异常';
+          addNoticeBubble(model.id + ' ' + reason + '，切换 ' + next.id, assistantContent.parentNode);
+          continue;
+        }
       }
       throw new Error('没有可用模型');
     }
