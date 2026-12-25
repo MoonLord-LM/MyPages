@@ -129,6 +129,18 @@ function clear_proxy_log() {
     echo 'clear ok';
 }
 
+function start_sse_stream() {
+    if (headers_sent()) {
+        return;
+    }
+    while (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+    header('Content-Type: text/event-stream; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('X-Accel-Buffering: no');
+}
+
 function proxy_request($config) {
     $input = file_get_contents('php://input');
     $request = json_decode($input, true);
@@ -139,7 +151,7 @@ function proxy_request($config) {
 
     $model = find_model_by_id($config, isset($request['model']) ? $request['model'] : '');
     if ($model === null) {
-        append_proxy_log($request, 400, 'model not found');
+        append_proxy_log($request, 404, 'model not found');
         output_error(404, 'model not found');
     }
 
@@ -170,9 +182,6 @@ function proxy_request($config) {
     ]);
 
     if (isset($request['stream']) && $request['stream'] === true) {
-        while (ob_get_level() > 0) {
-            ob_end_flush();
-        }
         $stream_chunks = [];
         $headers_sent = false;
         curl_setopt($curl_request, CURLOPT_RETURNTRANSFER, false);
@@ -183,9 +192,7 @@ function proxy_request($config) {
                     http_response_code($status_code);
                     header('Content-Type: application/json; charset=utf-8');
                 } else {
-                    header('Content-Type: text/event-stream; charset=utf-8');
-                    header('Cache-Control: no-store, no-cache, must-revalidate');
-                    header('X-Accel-Buffering: no');
+                    start_sse_stream();
                 }
                 $headers_sent = true;
             }
@@ -206,9 +213,7 @@ function proxy_request($config) {
                 append_proxy_log($request, $status_code, 'upstream error');
                 output_error($status_code, 'upstream error');
             }
-            header('Content-Type: text/event-stream; charset=utf-8');
-            header('Cache-Control: no-store, no-cache, must-revalidate');
-            header('X-Accel-Buffering: no');
+            start_sse_stream();
         }
         append_proxy_log($request, $status_code, $stream_chunks);
         return;

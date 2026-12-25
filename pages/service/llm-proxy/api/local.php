@@ -30,7 +30,7 @@ ini_set('default_charset', 'UTF-8');
 function output_json($status_code, $data) {
     http_response_code($status_code);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+    echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
     exit;
 }
 
@@ -89,11 +89,15 @@ function append_proxy_log($request, $status_code, $response) {
     if (@filesize(PROXY_LOG) > PROXY_LOG_MAX_BYTES) {
         @file_put_contents(PROXY_LOG, '', LOCK_EX);
     }
+    $decoded = is_array($response) ? $response : json_decode($response, true);
+    if (!is_array($decoded)) {
+        $decoded = $response;
+    }
     $record = [
         'timestamp' => date('Y-m-d H:i:s'),
         'request' => $request,
         'code' => $status_code,
-        'response' => $response,
+        'response' => $decoded,
     ];
     $line = json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     @file_put_contents(PROXY_LOG, $line . "\n", FILE_APPEND | LOCK_EX);
@@ -194,18 +198,29 @@ function normalize_chat_completion_response($response) {
     return $response;
 }
 
+function start_sse_stream() {
+    if (headers_sent()) {
+        return;
+    }
+    while (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+    header('Content-Type: text/event-stream; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('X-Accel-Buffering: no');
+}
+
 function output_chat_completion_chunk($chunk, $choices, $usage = null) {
     $chunk['choices'] = $choices;
     if ($usage !== null) {
         $chunk['usage'] = $usage;
     }
     echo 'data: ' . json_encode($chunk, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
+    flush();
 }
 
 function output_chat_completion_stream($response) {
-    header('Content-Type: text/event-stream; charset=utf-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate');
-    header('X-Accel-Buffering: no');
+    start_sse_stream();
 
     $chunk = [
         'id' => $response['id'],
