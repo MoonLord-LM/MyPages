@@ -471,7 +471,7 @@
       return { item: details, details: details, content: content };
     }
 
-    function addErrorBubble(text, metaText) {
+    function addErrorBubble(text, metaText, beforeEl) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
       item.setAttribute('aria-label', '错误信息');
@@ -486,9 +486,18 @@
       content.className = 'message-content';
       content.textContent = text;
       item.appendChild(content);
-      viewEl.appendChild(item);
+      if (beforeEl && beforeEl.parentNode) {
+        beforeEl.parentNode.insertBefore(item, beforeEl);
+      } else {
+        viewEl.appendChild(item);
+      }
       scrollToBottom();
       return item;
+    }
+
+    function addAttemptError(error, model, beforeEl) {
+      addErrorBubble(error && error.message ? error.message : '<请求失败>', '模型：' + modelLabel(model), beforeEl);
+      if (error && error.responseBody) addErrorBubble(error.responseBody, '', beforeEl);
     }
 
     function addNoticeBubble(text, beforeEl) {
@@ -757,7 +766,29 @@
       return { text: fullText, finishReason: finishReason };
     }
 
-    async function requestWithFallback(requestMessages, assistantContent, reasoningItem, signal) {
+    function finalizeReplyAttempt(replyView, beforeEl) {
+      const block = replyView.reasoning;
+      if (block && block.details) {
+        if (!block.details.hidden) {
+          const wrapper = document.createElement('article');
+          wrapper.className = 'message assistant message-process';
+          wrapper.setAttribute('aria-label', '模型过程');
+          block.details.open = false;
+          wrapper.appendChild(block.details);
+          beforeEl.parentNode.insertBefore(wrapper, beforeEl);
+        } else if (block.details.parentNode) {
+          block.details.parentNode.removeChild(block.details);
+        }
+      }
+      replyView.reasoning = null;
+    }
+
+    function beginReplyAttempt(replyView) {
+      replyView.content.textContent = '正在思考中…';
+      replyView.reasoning = addReasoningBubble(replyView.content);
+    }
+
+    async function requestWithFallback(requestMessages, replyView, signal) {
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -768,8 +799,12 @@
 
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
-        assistantContent.textContent = '正在思考中…';
-        let response;
+        const next = ordered[index + 1] || null;
+        const assistantItem = replyView.content.parentNode;
+        beginReplyAttempt(replyView);
+        let response = null;
+        let failure = null;
+        let failureReason = '';
         try {
           response = await fetch(completionsUrl.href, {
             method: 'POST',
@@ -782,40 +817,38 @@
             signal: signal
           });
         } catch (error) {
-          if (error && typeof error === 'object' && error.name !== 'AbortError') error.modelLabel = modelLabel(model);
-          throw error;
+          if (error && error.name === 'AbortError') throw error;
+          failure = error;
+          failureReason = '请求失败';
         }
 
-        if (response.status === 429 || response.status === 404) {
-          const info = await responseError(response);
-          if (index + 1 < ordered.length) {
-            const next = ordered[index + 1];
-            const note = model.id + ' 返回 ' + response.status + '，切换 ' + next.id;
-            addNoticeBubble(note, assistantContent.parentNode);
-            continue;
+        if (!failure) {
+          if (!response.ok) {
+            const info = await responseError(response);
+            failure = new Error('<模型返回错误码: ' + response.status + '>');
+            failure.status = response.status;
+            failure.responseBody = info.body;
+            failureReason = '返回 ' + response.status;
+          } else {
+            try {
+              const result = await readCompletion(response, replyView.content, replyView.reasoning.item);
+              return { model: model, answer: result.text, finishReason: result.finishReason };
+            } catch (error) {
+              if (error && error.name === 'AbortError') throw error;
+              failure = error;
+              failureReason = error && error.status ? '返回 ' + error.status : '响应异常';
+            }
           }
-          const error = new Error('<模型返回错误码: ' + response.status + '>');
-          error.modelLabel = modelLabel(model);
-          error.responseBody = info.body;
-          throw error;
         }
 
-        if (!response.ok) {
-          const info = await responseError(response);
-          const error = new Error('<模型返回错误码: ' + response.status + '>');
-          error.modelLabel = modelLabel(model);
-          error.responseBody = info.body;
-          throw error;
+        finalizeReplyAttempt(replyView, assistantItem);
+        if (!next) {
+          if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
+          throw failure || new Error('<请求失败>');
         }
-
-        let result;
-        try {
-          result = await readCompletion(response, assistantContent, reasoningItem);
-        } catch (error) {
-          if (error && typeof error === 'object' && error.name !== 'AbortError') error.modelLabel = modelLabel(model);
-          throw error;
-        }
-        return { model: model, answer: result.text, finishReason: result.finishReason };
+        addAttemptError(failure, model, assistantItem);
+        addNoticeBubble(model.id + ' ' + failureReason + '，切换 ' + next.id, assistantItem);
+        continue;
       }
       throw new Error('没有可用模型');
     }
@@ -831,13 +864,13 @@
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const reasoning = addReasoningBubble(assistant.content);
+      const replyView = { content: assistant.content, reasoning: null };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
       activeController = controller;
       try {
-        const result = await requestWithFallback(requestMessages, assistant.content, reasoning.item, controller.signal);
+        const result = await requestWithFallback(requestMessages, replyView, controller.signal);
         const answer = result.answer;
         messages.push({ role: 'assistant', content: answer });
         conversationRecords.push({
@@ -845,7 +878,7 @@
           '模型名称': modelLabel(result.model),
           '模型回复': answer
         });
-        reasoning.details.open = false;
+        if (replyView.reasoning) replyView.reasoning.details.open = false;
         if (answer) {
           renderMarkdown(assistant.content, answer);
           addAssistantMeta(assistant.content, startedAt);
