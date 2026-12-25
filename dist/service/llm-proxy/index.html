@@ -961,7 +961,6 @@ body { overflow-x: clip; }
         if (!block.details.hidden) {
           const wrapper = document.createElement('article');
           wrapper.className = 'message assistant message-process';
-          wrapper.setAttribute('aria-label', '模型过程');
           block.details.open = false;
           wrapper.appendChild(block.details);
           beforeEl.parentNode.insertBefore(wrapper, beforeEl);
