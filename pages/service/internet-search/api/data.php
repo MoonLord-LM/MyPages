@@ -120,10 +120,9 @@ try {
 
     output_json(200, ['message' => 'start checking'], false);
 
-    while (ob_get_level() > 0) {
-        ob_end_flush();
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
     }
-    flush();
 
     ignore_user_abort(true);
     set_time_limit(0);
