@@ -22,7 +22,7 @@
 
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
-| read_file | `path` 必填，`start_line`、`end_line`、`max_chars` 可选 | 读取工作目录内文本文件，支持按行范围和最大字符数截断 |
+| read_file | `path` 必填，`start_line`、`end_line` 可选 | 读取工作目录内文本文件，支持按行范围读取 |
 | write_file | `path`、`content` 必填 | 写入工作目录内文本文件，不存在则创建，已存在则覆盖 |
 | run_command | `command` 必填，`timeout` 可选 | 在工作目录内执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；`timeout` 默认 60 秒，`0` 表示不限制超时 |
 
@@ -34,7 +34,7 @@
 
 ### 调用示例
 
-请求格式与 OpenAI Chat Completions 一致（`tools` 由服务端固定提供，无需传入）；流式响应会推送 `agent_tool` / `agent_error` 事件，最终回复逐段输出，结束 chunk 含 `agent_trace`  
+请求格式与 OpenAI Chat Completions 一致（`tools` 由服务端固定提供，无需传入）；流式响应会推送 `agent_tool` / `agent_error` 事件，思考过程（`reasoning_content`）与最终回复均逐段流式输出，结束 chunk 含 `agent_trace`  
 
 ```bash
 # 1. 验证密码，获取 session_id

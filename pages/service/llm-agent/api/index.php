@@ -19,8 +19,6 @@ const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f
 const AGENT_PASSWORD_ITERATIONS = 10000000;
 const AGENT_WORKSPACE = '/var/www/agent';
 const MAX_TOOL_ROUNDS = 10;
-const MAX_TOOL_OUTPUT_CHARS = 8000;
-const MAX_FILE_READ_CHARS = 50000;
 const RUN_TIMEOUT_SECONDS = 60;
 
 date_default_timezone_set('Asia/Shanghai');
@@ -299,13 +297,6 @@ function tool_read_file($arguments, $workspace) {
     if ($end_line > 0 && $end_line < $start_line) {
         return ['ok' => false, 'path' => $path, 'error' => 'end_line 不能小于 start_line'];
     }
-    $max_chars = isset($arguments['max_chars']) && is_numeric($arguments['max_chars']) ? (int)$arguments['max_chars'] : MAX_TOOL_OUTPUT_CHARS;
-    if ($max_chars < 1) {
-        $max_chars = MAX_TOOL_OUTPUT_CHARS;
-    }
-    if ($max_chars > MAX_FILE_READ_CHARS) {
-        $max_chars = MAX_FILE_READ_CHARS;
-    }
 
     $content = @file_get_contents($path);
     if ($content === false) {
@@ -334,11 +325,6 @@ function tool_read_file($arguments, $workspace) {
     $last_line = $end_line > 0 ? min($end_line, $total_lines) : $total_lines;
     $selected = $start_line <= $last_line ? array_slice($lines, $start_line - 1, $last_line - $start_line + 1) : [];
     $returned = implode("\n", $selected);
-    $truncated = false;
-    if (mb_strlen($returned, 'UTF-8') > $max_chars) {
-        $returned = mb_substr($returned, 0, $max_chars, 'UTF-8');
-        $truncated = true;
-    }
     $returned_lines = count($selected);
     $actual_end_line = $returned_lines > 0 ? $start_line + $returned_lines - 1 : 0;
 
@@ -351,7 +337,6 @@ function tool_read_file($arguments, $workspace) {
         'start_line' => $start_line,
         'end_line' => $actual_end_line,
         'returned_lines' => $returned_lines,
-        'truncated' => $truncated,
         'content' => $returned,
     ];
 }
@@ -421,9 +406,6 @@ function tool_run_command($arguments, $workspace) {
 
     $stdout = '';
     $stderr = '';
-    $stdout_truncated = false;
-    $stderr_truncated = false;
-    $max_bytes = MAX_TOOL_OUTPUT_CHARS * 4;
     $exit_code = null;
     $running = true;
     $deadline = $timeout > 0 ? $started + $timeout + 10 : null;
@@ -445,17 +427,9 @@ function tool_run_command($arguments, $workspace) {
                     continue;
                 }
                 if ($stream === $pipes[1]) {
-                    if (strlen($stdout) < $max_bytes) {
-                        $stdout .= $chunk;
-                    } else {
-                        $stdout_truncated = true;
-                    }
+                    $stdout .= $chunk;
                 } else {
-                    if (strlen($stderr) < $max_bytes) {
-                        $stderr .= $chunk;
-                    } else {
-                        $stderr_truncated = true;
-                    }
+                    $stderr .= $chunk;
                 }
             }
         } else {
@@ -484,14 +458,6 @@ function tool_run_command($arguments, $workspace) {
 
     $stdout = utf8_text($stdout);
     $stderr = utf8_text($stderr);
-    if (mb_strlen($stdout, 'UTF-8') > MAX_TOOL_OUTPUT_CHARS) {
-        $stdout = mb_substr($stdout, 0, MAX_TOOL_OUTPUT_CHARS, 'UTF-8');
-        $stdout_truncated = true;
-    }
-    if (mb_strlen($stderr, 'UTF-8') > MAX_TOOL_OUTPUT_CHARS) {
-        $stderr = mb_substr($stderr, 0, MAX_TOOL_OUTPUT_CHARS, 'UTF-8');
-        $stderr_truncated = true;
-    }
     $timed_out = ($timeout > 0 && ($exit_code === 124 || $exit_code === 137 || $exit_code === -1));
     $result = [
         'ok' => $exit_code === 0 && !$timed_out,
@@ -500,8 +466,6 @@ function tool_run_command($arguments, $workspace) {
         'timed_out' => $timed_out,
         'stdout' => $stdout,
         'stderr' => $stderr,
-        'stdout_truncated' => $stdout_truncated,
-        'stderr_truncated' => $stderr_truncated,
         'duration_ms' => $duration_ms,
         'working_directory' => $workspace,
     ];
@@ -530,14 +494,13 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'read_file',
-                'description' => '读取工作目录内的文本文件，支持按行范围（行号从 1 开始）和最大字符数截断，返回文件大小、修改时间、总行数和内容。',
+                'description' => '读取工作目录内的文本文件，支持按行范围（行号从 1 开始），返回文件大小、修改时间、总行数和内容。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         'path' => ['type' => 'string', 'description' => '文件路径（相对工作目录，或工作目录内的绝对路径）'],
                         'start_line' => ['type' => 'integer', 'description' => '起始行号（从 1 开始），默认 1'],
                         'end_line' => ['type' => 'integer', 'description' => '结束行号（包含），默认读到文件末尾'],
-                        'max_chars' => ['type' => 'integer', 'description' => '返回内容的最大字符数，默认 ' . MAX_TOOL_OUTPUT_CHARS . '，最大 ' . MAX_FILE_READ_CHARS],
                     ],
                     'required' => ['path'],
                 ],
@@ -992,11 +955,9 @@ function agent_request($config) {
     ];
     $round_has_tool_calls = false;
     $round_forwarded = false;
-    $pending_reasoning = [];
-    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, &$pending_reasoning, $stream_chunk) {
+    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, $stream_chunk) {
         if (isset($delta['tool_calls']) && is_array($delta['tool_calls']) && count($delta['tool_calls']) > 0) {
             $round_has_tool_calls = true;
-            $pending_reasoning = [];
             return;
         }
         if ($round_has_tool_calls) {
@@ -1005,23 +966,14 @@ function agent_request($config) {
         $reasoning = isset($delta['reasoning_content']) ? $delta['reasoning_content'] : (isset($delta['reasoning']) ? $delta['reasoning'] : null);
         $has_reasoning = is_string($reasoning) && $reasoning !== '';
         $has_content = isset($delta['content']) && $delta['content'] !== null && $delta['content'] !== '';
-        if (!$round_forwarded) {
-            if (!$has_content) {
-                if ($has_reasoning) {
-                    $pending_reasoning[] = $delta;
-                }
-                return;
-            }
-            if (!$stream_started) {
-                start_sse_stream();
-                $stream_started = true;
-            }
-            foreach ($pending_reasoning as $pending) {
-                output_agent_stream_delta($stream_chunk, $pending);
-            }
-            $pending_reasoning = [];
-            $round_forwarded = true;
+        if (!$has_reasoning && !$has_content) {
+            return;
         }
+        if (!$stream_started) {
+            start_sse_stream();
+            $stream_started = true;
+        }
+        $round_forwarded = true;
         output_agent_stream_delta($stream_chunk, $delta);
     };
 
@@ -1035,7 +987,6 @@ function agent_request($config) {
         unset($payload['stream_options']);
         $round_has_tool_calls = false;
         $round_forwarded = false;
-        $pending_reasoning = [];
 
         if ($original_stream) {
             $result = call_model_stream($model, $payload, $emit_delta);
