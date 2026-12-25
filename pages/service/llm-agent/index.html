@@ -612,8 +612,8 @@
       return { item: item, content: content };
     }
 
-    function timeMetaText(replyView, finished) {
-      const timeText = formatTime(replyView.bodyStartedAt);
+    function timeMetaText(startedAt, finished, replyView) {
+      const timeText = formatTime(startedAt);
       return finished ? timeText + '  总耗时 ' + formatDuration(Date.now() - replyView.requestStartedAt.getTime()) : timeText;
     }
 
@@ -664,25 +664,21 @@
       replyView.modelMeta.title = replyView.modelMeta.textContent;
     }
 
-    function updateAssistantMeta(replyView, finished) {
-      if (!replyView.bodyStartedAt) return;
-      if (!replyView.meta) {
-        replyView.meta = document.createElement('div');
-        replyView.meta.className = 'message-meta';
+    function finishAssistantMeta(replyView) {
+      let lastContent = null;
+      replyView.steps.forEach(function (step) {
+        if (step.content && step.content.el) lastContent = step.content;
+      });
+      if (!lastContent) return;
+      if (!lastContent.meta) {
+        lastContent.meta = document.createElement('div');
+        lastContent.meta.className = 'message-meta';
+        if (lastContent.el.parentNode === replyView.item) {
+          replyView.item.insertBefore(lastContent.meta, lastContent.el);
+        }
       }
-      replyView.meta.textContent = timeMetaText(replyView, finished);
-      replyView.meta.title = replyView.meta.textContent;
-      const anchor = replyView.currentStep && replyView.currentStep.content ? replyView.currentStep.content.el : null;
-      if (anchor && anchor.parentNode === replyView.item) {
-        if (replyView.meta.nextSibling !== anchor) replyView.item.insertBefore(replyView.meta, anchor);
-      } else if (replyView.meta.parentNode !== replyView.item) {
-        replyView.item.appendChild(replyView.meta);
-      }
-    }
-
-    function ensureAssistantMeta(replyView) {
-      if (!replyView.bodyStartedAt) replyView.bodyStartedAt = new Date();
-      updateAssistantMeta(replyView, false);
+      lastContent.meta.textContent = timeMetaText(lastContent.startedAt, true, replyView);
+      lastContent.meta.title = lastContent.meta.textContent;
     }
 
     function createReasoningBubble() {
@@ -724,21 +720,27 @@
       if (!part) return;
       const step = ensureOpenStep(replyView);
       if (!step.content) {
-        step.content = { el: null, text: '' };
+        step.content = { el: null, text: '', startedAt: 0, meta: null };
       }
       step.content.text += part;
       const visibleText = trimBlankLines(step.content.text);
       if (!visibleText) return;
       if (!step.content.el) {
+        step.content.startedAt = new Date();
         const el = document.createElement('div');
         el.className = 'message-content';
         step.content.el = el;
         appendAttemptBlock(replyView, el);
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        meta.textContent = timeMetaText(step.content.startedAt, false, replyView);
+        meta.title = meta.textContent;
+        step.content.meta = meta;
+        replyView.item.insertBefore(meta, el);
       }
       if (step.reasoning && step.reasoning.details.open) {
         step.reasoning.details.open = false;
       }
-      ensureAssistantMeta(replyView);
       step.content.el.textContent = visibleText;
       scrollToBottom();
     }
@@ -1305,8 +1307,6 @@
       replyView.toolBlocks = new Map();
       replyView.currentToolBlock = null;
       replyView.modelMeta = null;
-      replyView.meta = null;
-      replyView.bodyStartedAt = null;
     }
 
     function beginReplyAttempt(replyView) {
@@ -1317,8 +1317,6 @@
       replyView.toolBlocks = new Map();
       replyView.currentToolBlock = null;
       replyView.modelMeta = null;
-      replyView.meta = null;
-      replyView.bodyStartedAt = null;
       const placeholder = document.createElement('div');
       placeholder.className = 'message-content';
       placeholder.textContent = '正在思考中…';
@@ -1410,9 +1408,7 @@
         currentStep: null,
         toolBlocks: new Map(),
         currentToolBlock: null,
-        meta: null,
         modelMeta: null,
-        bodyStartedAt: null,
         requestStartedAt: new Date(),
         modelLabel: ''
       };
@@ -1433,9 +1429,8 @@
         reconcileTrace(replyView, trace);
         removePlaceholder(replyView);
         if (answer) {
-          ensureAssistantMeta(replyView);
           renderContentBlocks(replyView);
-          updateAssistantMeta(replyView, true);
+          finishAssistantMeta(replyView);
         } else {
           if (!trace.length) assistant.item.hidden = true;
           addErrorBubble('<模型未生成正文>', '模型：' + modelLabel(result.model));
@@ -1449,7 +1444,7 @@
         removePlaceholder(replyView);
         if (!assistant.item.hidden) {
           const hasBlocks = Array.from(assistant.item.children).some(function (el) {
-            return el !== replyView.modelMeta && el !== replyView.meta;
+            return el !== replyView.modelMeta;
           });
           if (!hasBlocks) assistant.item.hidden = true;
         }
