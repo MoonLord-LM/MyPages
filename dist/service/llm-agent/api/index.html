@@ -293,7 +293,7 @@ body { overflow-x: clip; }
 <div class="wrap">
 <article class="markdown-body">
 <h1>LLM Agent</h1>
-<h2>简单的 LLM Agent 服务</h2>
+<h2>LLM Agent 服务</h2>
 <p>在 LLM 代理服务的基础上，加入系统提示词和工具调用支持<br>
 可用工具：读取文件 <code>read_file</code>、写入文件 <code>write_file</code>、执行命令 <code>run_command</code>、询问用户 <code>ask_user</code><br>
 查看源代码：<a href="https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-agent/api/index.php" target="_blank" rel="noopener">index.php </a></p>
@@ -405,47 +405,20 @@ body { overflow-x: clip; }
 </table>
 <h3>3. 提示词清单</h3>
 <h4>3.1 系统提示词</h4>
-<ul>
-<li>
-<p>你是一个 LLM Agent 智能助手，可以调用工具完成任务。</p>
-</li>
-<li>
-<p>可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）、ask_user（向用户提问并等待回答）。</p>
-</li>
-<li>
-<p>需要用户确认或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。</p>
-</li>
-<li>
-<p>最终回答使用和用户提问相同的语言。</p>
-</li>
-<li>
-<p>当前时间：<code>{time}</code></p>
-</li>
-<li>
-<p>操作系统：<code>{system}</code></p>
-</li>
-<li>
-<p>工作目录：<code>{workspace}</code></p>
-</li>
-<li>
-<p>需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：</p>
-</li>
-<li>
-<ol>
-<li>只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件</li>
-</ol>
-</li>
-<li>
-<ol start="2">
-<li>禁止执行关机、重启操作，禁止关停重要的应用程序或系统服务</li>
-</ol>
-</li>
-<li>
-<ol start="3">
-<li>禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令</li>
-</ol>
-</li>
-</ul>
+<pre><code>你是一个 LLM Agent 智能助手，可以调用工具完成任务。
+可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）、ask_user（向用户提问并等待回答）。
+需要用户确认或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。
+最终回答使用和用户提问相同的语言。
+
+当前时间：`{time}`
+操作系统：`{system}`
+工作目录：`{workspace}`
+
+需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：
+1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件
+2. 禁止执行关机、重启操作，禁止关停重要的应用程序或系统服务
+3. 禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令
+</code></pre>
 <h4>3.2 工具描述（发送给模型）</h4>
 <table>
 <thead>
@@ -502,13 +475,16 @@ body { overflow-x: clip; }
 </tbody>
 </table>
 <h4>3.3 工具执行错误（返回给模型）</h4>
-<ul>
-<li>通用：<code>工具参数不是合法的 JSON 对象</code>、<code>未知工具: {name}</code>、<code>缺少必填参数: {param}</code></li>
-<li><code>read_file</code>：<code>路径无效或超出工作目录</code>、<code>目标是目录，不是文件</code>、<code>文件不存在</code>、<code>文件读取失败</code>、<code>目标是二进制文件，不支持按文本读取</code></li>
-<li><code>write_file</code>：<code>路径无效或超出工作目录</code>、<code>目标是目录，不能写入文件</code>、<code>创建目录失败</code>、<code>文件写入失败</code></li>
-<li><code>run_command</code>：<code>timeout 必须是 1-3600 的整数</code>、<code>timeout 必须在 1-3600 之间</code>、<code>启动进程失败</code>、<code>执行超时（{timeout} 秒），进程已终止</code></li>
-<li><code>ask_user</code>：<code>options 必须是字符串数组</code>、<code>当前非流式请求，不支持向用户提问，请自行决定并说明</code>、<code>提问保存失败</code>、<code>用户已断开连接</code>、<code>等待用户回答超时</code></li>
-</ul>
+<p><strong>通用</strong>：<br>
+<code>工具参数不是合法的 JSON 对象</code>、<code>未知工具: {name}</code>、<code>缺少必填参数: {param}</code></p>
+<p><strong><code>read_file</code></strong>：<br>
+<code>路径无效</code>、<code>目标是目录，不是文件</code>、<code>文件不存在</code>、<code>文件读取失败</code>、<code>目标是二进制文件，不支持按文本读取</code></p>
+<p><strong><code>write_file</code></strong>：<br>
+<code>路径无效</code>、<code>目标是目录，不能写入文件</code>、<code>创建目录失败</code>、<code>文件写入失败</code></p>
+<p><strong><code>run_command</code></strong>：<br>
+<code>timeout 必须是 1-3600 的整数</code>、<code>timeout 必须在 1-3600 之间</code>、<code>启动进程失败</code>、<code>执行超时（{timeout} 秒），进程已终止</code></p>
+<p><strong><code>ask_user</code></strong>：<br>
+<code>options 必须是字符串数组</code>、<code>当前非流式请求，不支持向用户提问，请自行决定并说明</code>、<code>提问保存失败</code>、<code>用户已断开连接</code>、<code>等待用户回答超时</code></p>
 
 </article>
 </div>

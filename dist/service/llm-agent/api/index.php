@@ -22,12 +22,13 @@ const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
 const AGENT_PASSWORD_ITERATIONS = 10000000;
 const AGENT_WORKSPACE = '/var/www/agent';
-const MAX_TOOL_ROUNDS = 10;
 const RUN_TIMEOUT_SECONDS = 60;
 
 date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
 ini_set('default_charset', 'UTF-8');
+
+set_time_limit(0);
 
 function output_json($status_code, $data) {
     http_response_code($status_code);
@@ -268,7 +269,6 @@ function verify_password($password) {
 }
 
 function verify_auth() {
-    @set_time_limit(120);
     $input = file_get_contents('php://input');
     $request = json_decode($input, true);
     $password = is_array($request) && isset($request['password']) && is_string($request['password']) ? $request['password'] : '';
@@ -312,39 +312,7 @@ function resolve_workspace_path($path, $workspace) {
     if ($path === '') {
         return null;
     }
-    $target = substr($path, 0, 1) === '/' ? $path : $workspace . '/' . $path;
-    $parts = [];
-    foreach (explode('/', $target) as $part) {
-        if ($part === '' || $part === '.') {
-            continue;
-        }
-        if ($part === '..') {
-            array_pop($parts);
-            continue;
-        }
-        $parts[] = $part;
-    }
-    $resolved = '/' . implode('/', $parts);
-    if ($resolved === $workspace) {
-        return $resolved;
-    }
-    if (strpos($resolved, $workspace . '/') !== 0) {
-        return null;
-    }
-    $real = realpath($resolved);
-    if ($real !== false) {
-        return strpos($real, $workspace . '/') === 0 ? $resolved : null;
-    }
-    // 新文件：最近的已存在父目录必须在工作目录内，避免通过软链接跳出
-    $parent = dirname($resolved);
-    while ($parent !== $workspace && strpos($parent, $workspace . '/') === 0 && !file_exists($parent)) {
-        $parent = dirname($parent);
-    }
-    $real_parent = realpath($parent);
-    if ($real_parent === false || ($real_parent !== $workspace && strpos($real_parent, $workspace . '/') !== 0)) {
-        return null;
-    }
-    return $resolved;
+    return substr($path, 0, 1) === '/' ? $path : $workspace . '/' . $path;
 }
 
 function tool_read_file($arguments, $workspace) {
@@ -354,7 +322,7 @@ function tool_read_file($arguments, $workspace) {
     }
     $path = resolve_workspace_path($path_argument, $workspace);
     if ($path === null) {
-        return ['ok' => false, 'error' => '路径无效或超出工作目录'];
+        return ['ok' => false, 'error' => '路径无效'];
     }
     if (is_dir($path)) {
         return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不是文件'];
@@ -397,7 +365,7 @@ function tool_write_file($arguments, $workspace) {
     }
     $path = resolve_workspace_path($path_argument, $workspace);
     if ($path === null) {
-        return ['ok' => false, 'error' => '路径无效或超出工作目录'];
+        return ['ok' => false, 'error' => '路径无效'];
     }
     if (is_dir($path)) {
         return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不能写入文件'];
@@ -552,7 +520,6 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
     if ($ask === null) {
         return ['ok' => false, 'error' => '提问保存失败'];
     }
-    @set_time_limit(AGENT_ASK_USER_WAIT_SECONDS + 60);
     $on_ask_user($ask);
     $deadline = time() + AGENT_ASK_USER_WAIT_SECONDS;
     while (time() < $deadline) {
@@ -1079,7 +1046,6 @@ function agent_request($config) {
     $tools = agent_tool_definitions();
     $trace = [];
     $response = null;
-    $finished = false;
     $content_streamed = false;
     $stream_started = false;
     $stream_chunk = [
@@ -1122,7 +1088,9 @@ function agent_request($config) {
         };
     }
 
-    for ($round = 1; $round <= MAX_TOOL_ROUNDS; $round++) {
+    $round = 0;
+    while (true) {
+        $round++;
         $payload = $request;
         $payload['model'] = $model['id'];
         $payload['messages'] = $messages;
@@ -1155,7 +1123,6 @@ function agent_request($config) {
         $message = $response['choices'][0]['message'];
         $tool_calls = isset($message['tool_calls']) && is_array($message['tool_calls']) ? $message['tool_calls'] : [];
         if (count($tool_calls) === 0) {
-            $finished = true;
             $content_streamed = $round_forwarded;
             break;
         }
@@ -1222,14 +1189,6 @@ function agent_request($config) {
                 'result' => $tool_result,
             ];
         }
-    }
-
-    if (!$finished) {
-        append_agent_log($request, 500, 'max tool rounds exceeded');
-        if ($stream_started) {
-            output_agent_error_event(500, 'max tool rounds exceeded');
-        }
-        output_error(500, 'max tool rounds exceeded');
     }
 
     $response = normalize_chat_completion_response($response, $model['id']);
