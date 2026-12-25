@@ -957,19 +957,20 @@ body { overflow-x: clip; }
     }
 
     function finalizeReplyAttempt(replyView, beforeEl) {
-      const block = replyView.reasoning;
-      if (block && block.details) {
+      const wrapper = document.createElement('article');
+      wrapper.className = 'message assistant message-process';
+      [replyView.reasoning, replyView.tools].forEach(function (block) {
+        if (!block || !block.details) return;
         if (!block.details.hidden) {
-          const wrapper = document.createElement('article');
-          wrapper.className = 'message assistant message-process';
           block.details.open = false;
           wrapper.appendChild(block.details);
-          beforeEl.parentNode.insertBefore(wrapper, beforeEl);
         } else if (block.details.parentNode) {
           block.details.parentNode.removeChild(block.details);
         }
-      }
+      });
+      if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
       replyView.reasoning = null;
+      replyView.tools = null;
     }
 
     function beginReplyAttempt(replyView) {
