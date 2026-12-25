@@ -348,7 +348,11 @@ function resolve_workspace_path($path, $workspace) {
 }
 
 function tool_read_file($arguments, $workspace) {
-    $path = resolve_workspace_path(isset($arguments['path']) ? $arguments['path'] : '', $workspace);
+    $path_argument = isset($arguments['path']) ? $arguments['path'] : '';
+    if (!is_string($path_argument) || trim($path_argument) === '') {
+        return ['ok' => false, 'error' => '缺少必填参数: path'];
+    }
+    $path = resolve_workspace_path($path_argument, $workspace);
     if ($path === null) {
         return ['ok' => false, 'error' => '路径无效或超出工作目录'];
     }
@@ -387,7 +391,11 @@ function tool_read_file($arguments, $workspace) {
 }
 
 function tool_write_file($arguments, $workspace) {
-    $path = resolve_workspace_path(isset($arguments['path']) ? $arguments['path'] : '', $workspace);
+    $path_argument = isset($arguments['path']) ? $arguments['path'] : '';
+    if (!is_string($path_argument) || trim($path_argument) === '') {
+        return ['ok' => false, 'error' => '缺少必填参数: path'];
+    }
+    $path = resolve_workspace_path($path_argument, $workspace);
     if ($path === null) {
         return ['ok' => false, 'error' => '路径无效或超出工作目录'];
     }
@@ -395,7 +403,7 @@ function tool_write_file($arguments, $workspace) {
         return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不能写入文件'];
     }
     if (!array_key_exists('content', $arguments) || !is_string($arguments['content'])) {
-        return ['ok' => false, 'path' => $path, 'error' => '缺少必填参数 content'];
+        return ['ok' => false, 'path' => $path, 'error' => '缺少必填参数: content'];
     }
     $content = str_replace(["\r\n", "\r"], "\n", utf8_text($arguments['content']));
     $existed = is_file($path);
@@ -421,7 +429,7 @@ function tool_write_file($arguments, $workspace) {
 function tool_run_command($arguments, $workspace) {
     $command = isset($arguments['command']) ? $arguments['command'] : '';
     if (!is_string($command) || trim($command) === '') {
-        return ['ok' => false, 'error' => '缺少必填参数 command'];
+        return ['ok' => false, 'error' => '缺少必填参数: command'];
     }
     $timeout = RUN_TIMEOUT_SECONDS;
     if (isset($arguments['timeout']) && $arguments['timeout'] !== '') {
@@ -520,7 +528,7 @@ function tool_run_command($arguments, $workspace) {
 function tool_ask_user($arguments, $workspace, $on_ask_user) {
     $question = isset($arguments['question']) ? $arguments['question'] : '';
     if (!is_string($question) || trim($question) === '') {
-        return ['ok' => false, 'error' => '缺少必填参数 question'];
+        return ['ok' => false, 'error' => '缺少必填参数: question'];
     }
     $options = [];
     if (array_key_exists('options', $arguments) && $arguments['options'] !== null) {
@@ -538,7 +546,7 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
         }
     }
     if ($on_ask_user === null) {
-        return ['ok' => false, 'error' => '当前请求不支持向用户提问，请自行决定并说明假设'];
+        return ['ok' => false, 'error' => '当前非流式请求，不支持向用户提问，请自行决定并说明'];
     }
     $ask = create_ask_user(trim($question), $options);
     if ($ask === null) {
@@ -590,11 +598,11 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'read_file',
-                'description' => '读取工作目录内的文本文件，返回文件大小、修改时间和内容。',
+                'description' => '读取文本文件，返回文件内容、文件大小、修改时间。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'path' => ['type' => 'string', 'description' => '文件路径（相对工作目录，或工作目录内的绝对路径）'],
+                        'path' => ['type' => 'string', 'description' => '读取文件路径（相对工作目录，或绝对路径）'],
                     ],
                     'required' => ['path'],
                 ],
@@ -604,12 +612,12 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'write_file',
-                'description' => '写入工作目录内的文本文件，文件不存在则创建，已存在则覆盖全部内容。',
+                'description' => '写入文本文件，文件不存在则创建，已存在则覆盖全部内容。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'path' => ['type' => 'string', 'description' => '文件路径（相对工作目录，或工作目录内的绝对路径）'],
-                        'content' => ['type' => 'string', 'description' => '要写入的文本内容'],
+                        'path' => ['type' => 'string', 'description' => '写入文件路径（相对工作目录，或绝对路径）'],
+                        'content' => ['type' => 'string', 'description' => '要写入的文本内容（UTF-8 编码，\n 换行符）'],
                     ],
                     'required' => ['path', 'content'],
                 ],
@@ -619,12 +627,12 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'run_command',
-                'description' => '在工作目录内执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
+                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'command' => ['type' => 'string', 'description' => '要执行的 shell 命令'],
-                        'timeout' => ['type' => 'integer', 'description' => '执行超时时间（整数，单位秒，范围 1-3600，默认 ' . RUN_TIMEOUT_SECONDS . ' 秒）', 'minimum' => 1, 'maximum' => 3600],
+                        'command' => ['type' => 'string', 'description' => '要执行的 shell 命令（在工作目录内执行）'],
+                        'timeout' => ['type' => 'integer', 'description' => '执行超时时间（单位秒，范围 1-3600，默认 60 秒）', 'minimum' => 1, 'maximum' => 3600],
                     ],
                     'required' => ['command'],
                 ],
@@ -634,12 +642,12 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'ask_user',
-                'description' => '向用户提问并等待回答，用户可以选择选项或手动输入文本。',
+                'description' => '向用户提问并等待回答，用户可以选择给出的选项或手动输入文本。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         'question' => ['type' => 'string', 'description' => '要向用户提出的问题'],
-                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '可选项列表（字符串数组），可为空；用户也可以直接输入文本'],
+                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '回复选项列表（文本数组），用户也可以手动输入文本回复'],
                     ],
                     'required' => ['question'],
                 ],
@@ -650,13 +658,19 @@ function agent_tool_definitions() {
 
 function agent_system_prompt($workspace) {
     return implode("\n", [
-        '你是一个可以使用工具的助手，通过调用工具完成任务，不要猜测文件内容或执行结果。',
-        '工作目录：' . $workspace,
+        '你是一个 LLM Agent 智能助手，可以调用工具完成任务。',
         '可用工具：read_file（读取文件）、write_file（创建或覆盖文件）、run_command（执行 shell 命令）、ask_user（向用户提问并等待回答）。',
-        '需要用户确认或补充信息时使用 ask_user 提问，不要替用户做选择。',
-        'read_file、write_file 的路径基于工作目录，只能访问工作目录内的文件；命令在工作目录内执行；修改已有文件前先用 read_file 读取。',
-        '除非用户明确要求，不要执行关机、重启、删除系统文件等危险操作。',
-        '最终回答使用用户的语言，简洁说明完成的操作和结果。',
+        '需要用户确认或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。',
+        '最终回答使用和用户提问相同的语言。',
+        '',
+        '当前时间：' . date('Y-m-d H:i:s'),
+        '操作系统：' . php_uname('s') . ' ' . php_uname('r'),
+        '工作目录：' . $workspace,
+        '',
+        '需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：',
+        '1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件',
+        '2. 禁止执行关机、重启操作，禁止关停重要的应用程序或系统服务',
+        '3. 禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令',
     ]);
 }
 
