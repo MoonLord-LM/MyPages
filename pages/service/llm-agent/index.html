@@ -149,6 +149,26 @@
       background: #f7f8fa; border: 1px solid #eef0f3; border-radius: 6px;
     }
 
+    .ask-card {
+      width: 100%; max-width: 100%; margin-bottom: 8px; padding: 10px 12px;
+      background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 12px;
+    }
+    .ask-question { margin-bottom: 8px; color: #1f2328; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ask-options { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .ask-option, .ask-submit {
+      padding: 4px 10px; color: #1f2328; font-size: 13px; background: #fff;
+      border: 1px solid #d1d9e0; border-radius: 8px; cursor: pointer;
+    }
+    .ask-option:hover, .ask-submit:hover { background: #f3f5f8; }
+    .ask-option.selected { color: #0969da; border-color: #0969da; background: #ddf4ff; }
+    .ask-option:disabled, .ask-submit:disabled, .ask-input:disabled { opacity: .6; cursor: default; }
+    .ask-form { display: flex; gap: 6px; }
+    .ask-input {
+      flex: 1; min-width: 0; padding: 5px 8px; color: #1f2328; font-size: 13px;
+      background: #fff; border: 1px solid #d1d9e0; border-radius: 8px;
+    }
+    .ask-status { margin-top: 6px; color: #8c959f; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
     .message-content.rendered { white-space: normal; }
     .message-content.rendered > :first-child { margin-top: 0; }
     .message-content.rendered > :last-child { margin-bottom: 0; }
@@ -333,6 +353,7 @@
     const modelsUrl = new URL(apiBase.href + '/v1/models');
     const completionsUrl = new URL(apiBase.href + '/v1/chat/completions');
     const verifyUrl = new URL(apiBase.href + '/v1/auth/verify');
+    const askAnswerUrl = new URL(apiBase.href + '/v1/ask_user/answer');
     const $ = function (id) { return document.getElementById(id); };
     const markdownEngine = window.markdownit && window.DOMPurify
       ? window.markdownit({ html: true, linkify: true, breaks: true })
@@ -694,6 +715,100 @@
       renderToolCalls(tools, tools.steps);
     }
 
+    function addAskUserCard(replyView, payload) {
+      const card = document.createElement('div');
+      card.className = 'ask-card';
+      card.setAttribute('aria-label', '向用户提问');
+      const question = document.createElement('div');
+      question.className = 'ask-question';
+      question.textContent = payload.question || '';
+      card.appendChild(question);
+      const status = document.createElement('div');
+      status.className = 'ask-status';
+      status.textContent = '等待你的回答…';
+      const controls = [];
+      let submitting = false;
+      function setDisabled(disabled) {
+        controls.forEach(function (control) { control.disabled = disabled; });
+      }
+      async function submitAnswer(answer, source, chosen) {
+        if (submitting) return;
+        if (!answer) {
+          status.textContent = '请输入内容';
+          return;
+        }
+        submitting = true;
+        setDisabled(true);
+        if (chosen) chosen.classList.add('selected');
+        status.textContent = '提交中…';
+        try {
+          const response = await fetchWithAuth(askAnswerUrl.href, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: payload.id, answer: answer, source: source })
+          });
+          if (!response.ok) {
+            let detail = 'HTTP ' + response.status;
+            try {
+              const data = await response.json();
+              if (data && data.error) detail = data.error.message || data.error.code || detail;
+            } catch (error) {}
+            throw new Error(detail);
+          }
+          status.textContent = '已提交：' + answer;
+        } catch (error) {
+          submitting = false;
+          setDisabled(false);
+          if (chosen) chosen.classList.remove('selected');
+          status.textContent = '提交失败：' + (error && error.message ? error.message : '未知错误');
+        }
+      }
+      const options = Array.isArray(payload.options) ? payload.options : [];
+      if (options.length > 0) {
+        const optionList = document.createElement('div');
+        optionList.className = 'ask-options';
+        options.forEach(function (option) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'ask-option';
+          button.textContent = String(option);
+          button.addEventListener('click', function () {
+            submitAnswer(String(option), 'option', button);
+          });
+          controls.push(button);
+          optionList.appendChild(button);
+        });
+        card.appendChild(optionList);
+      }
+      const form = document.createElement('form');
+      form.className = 'ask-form';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'ask-input';
+      input.placeholder = '或输入文本…';
+      const submit = document.createElement('button');
+      submit.type = 'submit';
+      submit.className = 'ask-submit';
+      submit.textContent = '提交';
+      controls.push(input);
+      controls.push(submit);
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const value = input.value.trim();
+        if (!value) {
+          status.textContent = '请输入内容';
+          return;
+        }
+        submitAnswer(value, 'text', null);
+      });
+      form.appendChild(input);
+      form.appendChild(submit);
+      card.appendChild(form);
+      card.appendChild(status);
+      replyView.content.parentNode.insertBefore(card, replyView.content);
+      scrollToBottom();
+    }
+
     function addErrorBubble(text, metaText, beforeEl) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
@@ -939,6 +1054,10 @@
         catch (error) { throw new Error('<模型返回内容解析失败>'); }
         if (payload && payload.type === 'agent_tool') {
           updateStreamingTools(toolsItem, payload);
+          return;
+        }
+        if (payload && payload.type === 'agent_ask_user') {
+          addAskUserCard(replyView, payload);
           return;
         }
         if (payload && payload.type === 'agent_error') {
