@@ -780,10 +780,7 @@ function agent_request($config) {
                 output_agent_error_event($result['status'], $error_body);
             }
             if ($result['data'] !== null) {
-                http_response_code($result['status']);
-                header('Content-Type: application/json; charset=utf-8');
-                echo json_encode($result['data'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
-                exit;
+                output_json($result['status'], $result['data']);
             }
             output_error($result['status'], $result['error']);
         }

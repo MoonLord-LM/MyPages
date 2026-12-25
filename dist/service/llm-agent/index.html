@@ -103,7 +103,6 @@
     }
     .message-meta:empty { display: none; }
 
-    .reasoning-message { margin-bottom: 12px; }
     .reasoning-details {
       width: fit-content; max-width: 100%;
       background: #f7f8fa; border: 1px solid #e8ebf0; border-radius: 12px;
@@ -951,6 +950,7 @@ body { overflow-x: clip; }
         pendingQueueEl.appendChild(row);
       });
     }
+
     function formatErrorBody(body) {
       const text = (body || '').trim();
       if (!text) return '';
@@ -1029,6 +1029,7 @@ body { overflow-x: clip; }
         updateControls();
       }
     }
+
     function contentText(value) {
       if (typeof value === 'string') return value;
       if (Array.isArray(value)) {
@@ -1368,6 +1369,7 @@ body { overflow-x: clip; }
       }
       processMessageQueue(text);
     }
+
     reloadEl.addEventListener('click', loadModels);
 
     authFormEl.addEventListener('submit', async function (event) {
@@ -1408,19 +1410,9 @@ body { overflow-x: clip; }
       const text = JSON.stringify(conversationRecords, null, 2);
       let copied = false;
       try {
-        await navigator.clipboard.writeText(text);
+        await copyText(text);
         copied = true;
-      } catch (error) {
-        const area = document.createElement('textarea');
-        area.value = text;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        document.body.appendChild(area);
-        area.select();
-        try { copied = document.execCommand('copy'); } catch (e) {}
-        area.remove();
-      }
+      } catch (error) {}
       if (copied) {
         copyEl.textContent = '已复制';
         window.setTimeout(function () { copyEl.textContent = '复制对话'; }, 1500);
