@@ -17,18 +17,18 @@
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view) | 查看调用日志 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear) | 清空调用日志 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify) | POST 验证密码 |
-| [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer) | POST 提交回复（`{"id":"...","action":"cancel"}` 表示关闭并放弃回答） |
+| [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer) | POST 提交回复 |
 
 ### 2. 工具清单
 
 | 工具 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
-| `read_file`   | `path`     | 文本 | 是 | 读取文件路径（相对工作目录，或绝对路径） |
+| `read_file`   | `path`     | 文本 | 是 | 读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB） |
 | `write_file`  | `path`     | 文本 | 是 | 写入文件路径（相对工作目录，或绝对路径） |
 |               | `content`  | 文本 | 是 | 要写入的文本内容（UTF-8 编码，\n 换行符） |
 | `run_command` | `command`  | 文本 | 是 | 要执行的 shell 命令（在工作目录内执行） |
 |               | `timeout`  | 整数 | 否 | 执行超时时间（单位秒，范围 1-3600，默认 60 秒） |
-| `ask_user`    | `question` | 文本 | 是 | 要向用户提出的问题 |
+| `ask_user`    | `question` | 文本 | 是 | 要向用户提出的问题（等待最长 300 秒） |
 |               | `options`  | 数组 | 否 | 回复选项列表（文本数组），用户也可以手动输入文本回复 |
 
 ### 3. 提示词清单
@@ -55,7 +55,7 @@
 
 | 工具 | 说明 | 参数 | 参数说明 |
 | --- | --- | --- | --- |
-| `read_file`   | 读取文本文件，返回文件内容、文件大小、修改时间。                 | `path`     | 读取文件路径（相对工作目录，或绝对路径） |
+| `read_file`   | 读取文本文件，返回文件内容、文件大小、修改时间。                 | `path`     | 读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB） |
 | `write_file`  | 写入文本文件，文件不存在则创建，已存在则覆盖全部内容。            | `path`     | 写入文件路径（相对工作目录，或绝对路径） |
 |                                                                            | | `content`  | 要写入的文本内容（UTF-8 编码，\n 换行符） |
 | `run_command` | 执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。    | `command`  | 要执行的 shell 命令（在工作目录内执行） |
@@ -69,7 +69,7 @@
 `工具参数不是合法的 JSON 对象`、`未知工具: {name}`、`缺少必填参数: {param}`  
 
 **`read_file`**：  
-`路径无效`、`目标是目录，不是文件`、`文件不存在`、`文件读取失败`、`目标是二进制文件，不支持按文本读取`  
+`路径无效`、`目标是目录，不是文件`、`文件不存在`、`文件过大（仅支持读取小于 512KB 的文件）`、`文件读取失败`、`目标是二进制文件，不支持按文本读取`  
 
 **`write_file`**：  
 `路径无效`、`目标是目录，不能写入文件`、`备份失败，未写入文件`、`创建目录失败`、`文件写入失败`  
@@ -78,4 +78,4 @@
 `timeout 必须是 1-3600 的整数`、`timeout 必须在 1-3600 之间`、`启动进程失败`、`执行超时（{timeout} 秒），进程已终止`  
 
 **`ask_user`**：  
-`options 必须是字符串数组`、`当前非流式请求，不支持向用户提问，请自行决定并说明`、`提问保存失败`、`用户已断开连接`、`等待用户回答超时`  
+`options 必须是字符串数组`、`当前非流式请求，不支持向用户提问，请自行决定并说明`、`提问保存失败`、`用户已断开连接`、`用户已取消回答`、`等待用户回答超时`  

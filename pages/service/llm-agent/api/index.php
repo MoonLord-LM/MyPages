@@ -24,6 +24,7 @@ const AGENT_PASSWORD_ITERATIONS = 10000000;
 const AGENT_WORKSPACE = '/var/www/agent';
 const AGENT_BACKUP_DIR = '/var/tmp/my-llm-agent-backups';
 const RUN_TIMEOUT_SECONDS = 60;
+const READ_FILE_MAX_BYTES = 512 * 1024;
 
 date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
@@ -347,12 +348,29 @@ function tool_read_file($arguments, $workspace) {
     if (!is_file($path)) {
         return ['ok' => false, 'path' => $path, 'error' => '文件不存在'];
     }
+    clearstatcache(true, $path);
+    $size_bytes = (int)@filesize($path);
+    if ($size_bytes >= READ_FILE_MAX_BYTES) {
+        return [
+            'ok' => false,
+            'path' => $path,
+            'size_bytes' => $size_bytes,
+            'error' => '文件过大（' . $size_bytes . ' 字节），仅支持读取小于 512KB 的文件',
+        ];
+    }
 
-    $content = @file_get_contents($path);
+    $content = @file_get_contents($path, false, null, 0, READ_FILE_MAX_BYTES);
     if ($content === false) {
         return ['ok' => false, 'path' => $path, 'error' => '文件读取失败'];
     }
-    $size_bytes = (int)@filesize($path);
+    if (strlen($content) >= READ_FILE_MAX_BYTES) {
+        return [
+            'ok' => false,
+            'path' => $path,
+            'size_bytes' => strlen($content),
+            'error' => '文件过大，仅支持读取小于 512KB 的文件',
+        ];
+    }
     $modified_time = date('Y-m-d H:i:s', (int)@filemtime($path));
     if (strpos(substr($content, 0, 8192), "\0") !== false) {
         return [
@@ -602,7 +620,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'read_file',
-                'description' => '读取文本文件，返回文件内容、文件大小、修改时间。',
+                'description' => '读取文本文件（仅支持小于 512KB 的文件），返回文件内容、文件大小、修改时间。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -646,7 +664,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'ask_user',
-                'description' => '向用户提问并等待回答，用户可以选择提供的选项或者手动输入文本。',
+                'description' => '向用户提问并等待回答（最多 300 秒），用户可以选择提供的选项、手动输入文本，或关闭卡片放弃回答。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
