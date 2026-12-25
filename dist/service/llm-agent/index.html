@@ -1184,7 +1184,6 @@ body { overflow-x: clip; }
     function finalizeReplyAttempt(replyView, beforeEl) {
       const wrapper = document.createElement('article');
       wrapper.className = 'message assistant message-process';
-      wrapper.setAttribute('aria-label', '模型过程');
       [replyView.reasoning, replyView.tools].forEach(function (block) {
         if (!block || !block.details) return;
         if (!block.details.hidden) {
