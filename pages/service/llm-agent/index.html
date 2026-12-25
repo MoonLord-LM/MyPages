@@ -846,7 +846,15 @@
     }
 
     async function readCompletion(response, contentEl, reasoningItem, toolsItem) {
+      let folded = false;
+      function foldProcess() {
+        if (folded) return;
+        folded = true;
+        if (reasoningItem) reasoningItem.open = false;
+        if (toolsItem && toolsItem.details) toolsItem.details.open = false;
+      }
       if (!response.body || !response.body.getReader) {
+        foldProcess();
         const raw = await response.text();
         try {
           const payload = JSON.parse(raw);
@@ -887,6 +895,7 @@
       function appendText(value) {
         const part = contentText(value);
         if (!part) return;
+        foldProcess();
         fullText += part;
         contentEl.textContent = fullText;
         scrollToBottom();
@@ -960,6 +969,7 @@
           if (!(error instanceof SyntaxError)) throw error;
           fullText = rawBody.trim();
         }
+        foldProcess();
         contentEl.textContent = fullText;
         scrollToBottom();
       }
@@ -1071,8 +1081,9 @@
         const trace = Array.isArray(result.trace) ? result.trace : [];
         if (trace.length) {
           renderToolCalls(tools, trace);
-          tools.details.open = false;
         }
+        tools.details.open = false;
+        reasoning.details.open = false;
         messages.push({ role: 'assistant', content: answer });
         const record = {
           '用户输入': text,
@@ -1083,7 +1094,6 @@
         conversationRecords.push(record);
         if (answer) {
           renderMarkdown(assistant.content, answer);
-          reasoning.details.open = false;
           addAssistantMeta(assistant.content, startedAt);
         } else {
           if (trace.length) {
