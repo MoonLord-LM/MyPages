@@ -348,8 +348,8 @@ body { overflow-x: clip; }
 <tbody>
 <tr>
 <td>read_file</td>
-<td><code>path</code> 必填，<code>start_line</code>、<code>end_line</code>、<code>max_chars</code> 可选</td>
-<td>读取工作目录内文本文件，支持按行范围和最大字符数截断</td>
+<td><code>path</code> 必填，<code>start_line</code>、<code>end_line</code> 可选</td>
+<td>读取工作目录内文本文件，支持按行范围读取</td>
 </tr>
 <tr>
 <td>write_file</td>
@@ -368,7 +368,7 @@ body { overflow-x: clip; }
 模型配置共用 <code>/var/www/config/models.json</code>；工作目录 <code>/var/www/agent</code>（需 <code>www-data</code> 可写）；调用日志 <code>/var/www/config/agent.log</code>；最大工具调用轮数 10<br>
 注意：<code>run_command</code> 以 PHP 进程用户身份执行命令，请注意访问密码和会话保护</p>
 <h3>调用示例</h3>
-<p>请求格式与 OpenAI Chat Completions 一致（<code>tools</code> 由服务端固定提供，无需传入）；流式响应会推送 <code>agent_tool</code> / <code>agent_error</code> 事件，最终回复逐段输出，结束 chunk 含 <code>agent_trace</code></p>
+<p>请求格式与 OpenAI Chat Completions 一致（<code>tools</code> 由服务端固定提供，无需传入）；流式响应会推送 <code>agent_tool</code> / <code>agent_error</code> 事件，思考过程（<code>reasoning_content</code>）与最终回复均逐段流式输出，结束 chunk 含 <code>agent_trace</code></p>
 <pre><code class="language-bash"># 1. 验证密码，获取 session_id
 curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify' \
   -H 'Content-Type: application/json' \
