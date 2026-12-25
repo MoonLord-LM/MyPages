@@ -7,7 +7,7 @@
 # 需要配置文件：
 # /var/www/config/models.json
 # 配置文件格式：
-# { "models": [ { "id", "name", "vendor", "url", "apiKey", "desc" } ] }
+# { "models": [ { "id", "name", "vendor", "url", "apiKey", "desc", "supportsToolCall" } ] }
 
 const MODELS_FILE = '/var/www/config/models.json';
 const AGENT_LOG = '/var/www/config/agent.log';
@@ -52,6 +52,13 @@ function read_model_config() {
     }
     $models = [];
     foreach ($config['models'] as $model) {
+        if (!is_array($model)) {
+            continue;
+        }
+        // supportsToolCall 为 false 的模型，不支持工具调用
+        if (isset($model['supportsToolCall']) && $model['supportsToolCall'] === false) {
+            continue;
+        }
         if (isset($model['id'], $model['url'], $model['apiKey'])) {
             if (is_string($model['id']) && is_string($model['url']) && is_string($model['apiKey'])) {
                 $models[] = $model;
