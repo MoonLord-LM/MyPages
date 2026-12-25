@@ -1,4 +1,4 @@
-2026-12-22 10:25:41 +08:00  
+2026-12-25 07:43:11 +08:00  
 https://github.com/MoonLord-LM/MyBatch  
 
 ---
@@ -182,6 +182,7 @@ A collection of commonly used Windows Batch scripts
 | 脚本 / 文件 | 说明 |
 | --- | --- |
 | [MyBatchTask 任务管理.ps1](https://github.com/MoonLord-LM/MyBatch/blob/master/gui/MyBatchTask%20任务管理.ps1) | 图形化界面的任务批量管理工具 |
+| [MyLLMAgent.ps1](https://github.com/MoonLord-LM/MyBatch/blob/master/gui/MyLLMAgent.ps1) | LLM Agent 工具 |
 | [精简 ps1 代码.bat](https://github.com/MoonLord-LM/MyBatch/blob/master/gui/精简%20ps1%20代码.bat) | 精简 ps1 脚本文件，移除多余的注释和空行 |
 
 ## [工程结构]
