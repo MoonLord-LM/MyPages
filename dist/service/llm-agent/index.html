@@ -806,11 +806,52 @@ body { overflow-x: clip; }
       return finished ? timeText + '  总耗时 ' + formatDuration(Date.now() - replyView.requestStartedAt.getTime()) : timeText;
     }
 
+    function foldFinishedProcess(replyView) {
+      replyView.steps.forEach(function (step) {
+        if (step.reasoning) step.reasoning.details.open = false;
+      });
+      replyView.toolBlocks.forEach(function (tools) {
+        tools.details.open = false;
+      });
+      if (replyView.currentToolBlock) replyView.currentToolBlock.details.open = false;
+    }
+
+    function ensureOpenStep(replyView) {
+      if (replyView.currentStep && !replyView.currentStep.closed) return replyView.currentStep;
+      if (replyView.steps.length > 0) foldFinishedProcess(replyView);
+      const step = { reasoning: null, content: null, closed: false };
+      replyView.steps.push(step);
+      replyView.currentStep = step;
+      replyView.currentToolBlock = null;
+      return step;
+    }
+
+    function closeCurrentStep(replyView) {
+      if (replyView.currentStep) replyView.currentStep.closed = true;
+    }
+
+    function removePlaceholder(replyView) {
+      if (replyView.placeholder && replyView.placeholder.parentNode) {
+        replyView.placeholder.parentNode.removeChild(replyView.placeholder);
+      }
+      replyView.placeholder = null;
+    }
+
+    function appendAttemptBlock(replyView, el) {
+      removePlaceholder(replyView);
+      if (replyView.meta && replyView.meta.parentNode === replyView.item) {
+        replyView.item.insertBefore(el, replyView.meta);
+      } else {
+        replyView.item.appendChild(el);
+      }
+      scrollToBottom();
+    }
+
     function ensureModelMeta(replyView) {
       if (!replyView.modelMeta) {
         replyView.modelMeta = document.createElement('div');
         replyView.modelMeta.className = 'message-meta';
-        replyView.content.parentNode.insertBefore(replyView.modelMeta, replyView.content.parentNode.firstChild);
+        replyView.item.insertBefore(replyView.modelMeta, replyView.item.firstChild);
       }
       replyView.modelMeta.textContent = '模型：' + replyView.modelLabel;
       replyView.modelMeta.title = replyView.modelMeta.textContent;
@@ -824,7 +865,9 @@ body { overflow-x: clip; }
       }
       replyView.meta.textContent = timeMetaText(replyView, finished);
       replyView.meta.title = replyView.meta.textContent;
-      replyView.content.parentNode.insertBefore(replyView.meta, replyView.content);
+      if (replyView.meta.parentNode !== replyView.item || replyView.meta !== replyView.item.lastChild) {
+        replyView.item.appendChild(replyView.meta);
+      }
     }
 
     function ensureAssistantMeta(replyView) {
@@ -833,12 +876,11 @@ body { overflow-x: clip; }
       updateAssistantMeta(replyView, false);
     }
 
-    function addReasoningBubble(assistantContent) {
+    function createReasoningBubble() {
       const details = document.createElement('details');
       details.className = 'reasoning-details';
       details.setAttribute('aria-label', '模型推理过程');
       details.open = true;
-      details.hidden = true;
       const toggle = document.createElement('summary');
       toggle.className = 'reasoning-toggle';
       toggle.textContent = '推理过程';
@@ -846,9 +888,50 @@ body { overflow-x: clip; }
       content.className = 'reasoning-content';
       details.appendChild(toggle);
       details.appendChild(content);
-      assistantContent.parentNode.insertBefore(details, assistantContent);
+      return { item: details, details: details, toggle: toggle, content: content, text: '', firstAt: 0, lastAt: 0 };
+    }
+
+    function appendReasoning(replyView, value) {
+      const part = contentText(value);
+      if (!part) return;
+      const step = ensureOpenStep(replyView);
+      if (!step.reasoning) {
+        const block = createReasoningBubble();
+        step.reasoning = block;
+        appendAttemptBlock(replyView, block.item);
+      }
+      const block = step.reasoning;
+      const now = Date.now();
+      if (!block.firstAt) block.firstAt = now;
+      block.lastAt = now;
+      block.text += part;
+      block.content.textContent = block.text;
+      block.toggle.textContent = '推理过程（' + formatDuration(block.lastAt - block.firstAt) + '）';
       scrollToBottom();
-      return { item: details, details: details, toggle: toggle, content: content };
+    }
+
+    function appendContent(replyView, value) {
+      const part = contentText(value);
+      if (!part) return;
+      const step = ensureOpenStep(replyView);
+      if (!step.content) {
+        step.content = { el: null, text: '' };
+      }
+      step.content.text += part;
+      const visibleText = trimBlankLines(step.content.text);
+      if (!visibleText) return;
+      if (!step.content.el) {
+        const el = document.createElement('div');
+        el.className = 'message-content';
+        step.content.el = el;
+        appendAttemptBlock(replyView, el);
+      }
+      if (step.reasoning && step.reasoning.details.open) {
+        step.reasoning.details.open = false;
+      }
+      ensureAssistantMeta(replyView);
+      step.content.el.textContent = visibleText;
+      scrollToBottom();
     }
 
     function toolBlock(labelText, value) {
@@ -866,12 +949,11 @@ body { overflow-x: clip; }
       return fragment;
     }
 
-    function addToolCallsBubble(assistantContent) {
+    function createToolBubble() {
       const details = document.createElement('details');
       details.className = 'tool-details';
       details.setAttribute('aria-label', '工具调用记录');
       details.open = true;
-      details.hidden = true;
       const toggle = document.createElement('summary');
       toggle.className = 'tool-toggle';
       toggle.textContent = '工具调用（0 次）';
@@ -879,12 +961,13 @@ body { overflow-x: clip; }
       const list = document.createElement('div');
       list.className = 'tool-list';
       details.appendChild(list);
-      assistantContent.parentNode.insertBefore(details, assistantContent);
-      return { item: details, details: details, toggle: toggle, list: list, steps: [] };
+      return { item: details, details: details, toggle: toggle, list: list, stepMap: {}, steps: [] };
     }
 
-    function renderToolCalls(tools, steps) {
-      const visibleSteps = steps.filter(Boolean);
+    function renderToolCalls(tools) {
+      const visibleSteps = Object.keys(tools.stepMap).map(Number).sort(function (a, b) { return a - b; }).map(function (index) {
+        return tools.stepMap[index];
+      }).filter(Boolean);
       tools.steps = visibleSteps;
       tools.toggle.textContent = '工具调用（' + visibleSteps.length + ' 次）';
       tools.list.textContent = '';
@@ -915,18 +998,27 @@ body { overflow-x: clip; }
       }
     }
 
-    function updateStreamingTools(tools, payload) {
-      if (!tools) return;
-      const index = typeof payload.index === 'number' && payload.index >= 0 ? payload.index : tools.steps.length;
-      const previous = tools.steps[index] || {};
-      tools.steps[index] = {
+    function updateStreamingTools(replyView, payload) {
+      closeCurrentStep(replyView);
+      const roundNumber = typeof payload.round === 'number' && payload.round > 0 ? payload.round : null;
+      let tools = roundNumber !== null ? replyView.toolBlocks.get(roundNumber) : replyView.currentToolBlock;
+      if (!tools) {
+        tools = createToolBubble();
+        tools.round = roundNumber;
+        appendAttemptBlock(replyView, tools.item);
+        if (roundNumber !== null) replyView.toolBlocks.set(roundNumber, tools);
+      }
+      replyView.currentToolBlock = tools;
+      const index = typeof payload.index === 'number' && payload.index >= 0 ? payload.index : Object.keys(tools.stepMap).length;
+      const previous = tools.stepMap[index] || {};
+      tools.stepMap[index] = {
         round: payload.round,
         name: payload.name || previous.name || '',
         arguments: payload.arguments !== undefined ? payload.arguments : previous.arguments,
         result: payload.result !== undefined ? payload.result : previous.result,
         running: payload.result === undefined
       };
-      renderToolCalls(tools, tools.steps);
+      renderToolCalls(tools);
     }
 
     function addAskUserCard(payload) {
@@ -1211,73 +1303,100 @@ body { overflow-x: clip; }
       return contentText(message.content);
     }
 
-    async function readCompletion(response, contentEl, reasoningItem, toolsItem, replyView) {
-      let folded = false;
-      function foldProcess() {
-        if (folded) return;
-        folded = true;
-        if (reasoningItem) reasoningItem.open = false;
-        if (toolsItem && toolsItem.details) toolsItem.details.open = false;
+    function collectAnswerText(replyView) {
+      const parts = [];
+      replyView.steps.forEach(function (step) {
+        if (!step.content) return;
+        const text = trimBlankLines(step.content.text);
+        if (text) parts.push(text);
+      });
+      return parts.join('\n\n');
+    }
+
+    function renderContentBlocks(replyView) {
+      replyView.steps.forEach(function (step) {
+        if (!step.content || !step.content.el) return;
+        const text = trimBlankLines(step.content.text);
+        if (text) renderMarkdown(step.content.el, text);
+      });
+    }
+
+    function closeProcessBlocks(replyView) {
+      replyView.steps.forEach(function (step) {
+        if (step.reasoning) step.reasoning.details.open = false;
+      });
+      replyView.toolBlocks.forEach(function (tools) {
+        tools.details.open = false;
+      });
+      if (replyView.currentToolBlock) replyView.currentToolBlock.details.open = false;
+    }
+
+    function reconcileTrace(replyView, trace) {
+      if (!Array.isArray(trace) || !trace.length) return;
+      const groups = new Map();
+      trace.forEach(function (step) {
+        const roundNumber = step && typeof step.round === 'number' && step.round > 0 ? step.round : 1;
+        if (!groups.has(roundNumber)) groups.set(roundNumber, []);
+        groups.get(roundNumber).push({
+          round: roundNumber,
+          name: step ? step.name : '',
+          arguments: step ? step.arguments : undefined,
+          result: step ? step.result : undefined,
+          running: false
+        });
+      });
+      groups.forEach(function (items, roundNumber) {
+        let tools = replyView.toolBlocks.get(roundNumber);
+        if (!tools) {
+          tools = createToolBubble();
+          tools.round = roundNumber;
+          appendAttemptBlock(replyView, tools.item);
+          replyView.toolBlocks.set(roundNumber, tools);
+        }
+        const stepMap = {};
+        items.forEach(function (step, index) { stepMap[index] = step; });
+        tools.stepMap = stepMap;
+        renderToolCalls(tools);
+      });
+    }
+
+    async function readCompletion(response, replyView) {
+      function appendMessageDelta(update) {
+        const reasoning = update.reasoning_content != null ? update.reasoning_content : update.reasoning;
+        if (reasoning) appendReasoning(replyView, reasoning);
+        if (update.content != null) appendContent(replyView, update.content);
       }
+
       if (!response.body || !response.body.getReader) {
-        foldProcess();
         const raw = await response.text();
         try {
           const payload = JSON.parse(raw);
+          if (payload && payload.error) extractResponseText(payload);
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
+          const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
+          appendMessageDelta(message);
           return {
-            text: extractResponseText(payload),
+            text: collectAnswerText(replyView),
             finishReason: choice && choice.finish_reason ? choice.finish_reason : '',
             trace: payload && Array.isArray(payload.agent_trace) ? payload.agent_trace : []
           };
         } catch (error) {
-          if (error instanceof SyntaxError) return { text: raw.trim(), finishReason: '', trace: [] };
+          if (error instanceof SyntaxError) {
+            appendContent(replyView, raw.trim());
+            return { text: collectAnswerText(replyView), finishReason: '', trace: [] };
+          }
           throw error;
         }
       }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      const reasoningEl = reasoningItem && reasoningItem.querySelector('.reasoning-content');
-      const reasoningToggle = reasoningItem && reasoningItem.querySelector('.reasoning-toggle');
       let buffer = '';
       let rawBody = '';
       let dataLines = [];
       let sawData = false;
-      let fullText = '';
-      let reasoningText = '';
-      let reasoningFirstAt = 0;
-      let reasoningLastAt = 0;
       let finishReason = '';
       let trace = [];
-
-      function appendReasoning(value) {
-        if (!reasoningEl) return;
-        const part = contentText(value);
-        if (!part) return;
-        const now = Date.now();
-        if (!reasoningFirstAt) reasoningFirstAt = now;
-        reasoningLastAt = now;
-        reasoningText += part;
-        reasoningItem.hidden = false;
-        reasoningEl.textContent = reasoningText;
-        if (reasoningToggle) {
-          reasoningToggle.textContent = '推理过程（' + formatDuration(reasoningLastAt - reasoningFirstAt) + '）';
-        }
-        scrollToBottom();
-      }
-
-      function appendText(value) {
-        const part = contentText(value);
-        if (!part) return;
-        fullText += part;
-        const visibleText = trimBlankLines(fullText);
-        if (!visibleText) return;
-        foldProcess();
-        ensureAssistantMeta(replyView);
-        contentEl.textContent = visibleText;
-        scrollToBottom();
-      }
 
       function handleEvent(data) {
         if (!data || data === '[DONE]') return;
@@ -1285,7 +1404,7 @@ body { overflow-x: clip; }
         try { payload = JSON.parse(data); }
         catch (error) { throw new Error('<模型返回内容解析失败>'); }
         if (payload && payload.type === 'agent_tool') {
-          updateStreamingTools(toolsItem, payload);
+          updateStreamingTools(replyView, payload);
           return;
         }
         if (payload && payload.type === 'agent_ask_user') {
@@ -1304,8 +1423,7 @@ body { overflow-x: clip; }
         if (!choice) return;
         if (choice.finish_reason) finishReason = choice.finish_reason;
         const update = choice.delta || choice.message || {};
-        appendReasoning(update.reasoning_content != null ? update.reasoning_content : update.reasoning);
-        appendText(update.content);
+        appendMessageDelta(update);
       }
 
       function processLine(line) {
@@ -1343,51 +1461,63 @@ body { overflow-x: clip; }
       if (!sawData) {
         try {
           const payload = JSON.parse(rawBody);
+          if (payload && payload.error) extractResponseText(payload);
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
-          fullText = extractResponseText(payload);
+          const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
+          appendMessageDelta(message);
           if (choice && choice.finish_reason) finishReason = choice.finish_reason;
           if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
         } catch (error) {
           if (!(error instanceof SyntaxError)) throw error;
-          fullText = rawBody.trim();
+          appendContent(replyView, rawBody.trim());
         }
-        foldProcess();
-        const visibleText = trimBlankLines(fullText);
-        if (visibleText) ensureAssistantMeta(replyView);
-        contentEl.textContent = visibleText;
-        scrollToBottom();
       }
-      return { text: fullText, finishReason: finishReason, trace: trace };
+      return { text: collectAnswerText(replyView), finishReason: finishReason, trace: trace };
     }
 
-    function finalizeReplyAttempt(replyView, beforeEl, hasNext) {
-      const wrapper = document.createElement('article');
-      wrapper.className = 'message assistant message-process';
-      [replyView.reasoning, replyView.tools].forEach(function (block) {
-        if (!block || !block.details) return;
-        if (!block.details.hidden) {
-          block.details.open = false;
-          wrapper.appendChild(block.details);
-        } else if (block.details.parentNode) {
-          block.details.parentNode.removeChild(block.details);
-        }
+    function finalizeReplyAttempt(replyView, beforeEl) {
+      removePlaceholder(replyView);
+      const blocks = Array.from(replyView.item.children).filter(function (el) {
+        return el !== replyView.modelMeta && el !== replyView.meta;
       });
-      if (hasNext && replyView.meta && replyView.bodyStartedAt) {
+      if (blocks.length || replyView.meta) {
+        const wrapper = document.createElement('article');
+        wrapper.className = 'message assistant message-process';
         if (replyView.modelMeta) wrapper.appendChild(replyView.modelMeta);
-        wrapper.appendChild(replyView.meta);
-        replyView.modelMeta = null;
-        replyView.meta = null;
+        blocks.forEach(function (el) {
+          if (el.tagName === 'DETAILS') el.open = false;
+          wrapper.appendChild(el);
+        });
+        if (replyView.meta) wrapper.appendChild(replyView.meta);
+        if (beforeEl.parentNode) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
+      } else if (replyView.modelMeta && replyView.modelMeta.parentNode) {
+        replyView.modelMeta.parentNode.removeChild(replyView.modelMeta);
       }
-      if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
-      replyView.reasoning = null;
-      replyView.tools = null;
+      replyView.item.hidden = true;
+      replyView.steps = [];
+      replyView.currentStep = null;
+      replyView.toolBlocks = new Map();
+      replyView.currentToolBlock = null;
+      replyView.modelMeta = null;
+      replyView.meta = null;
       replyView.bodyStartedAt = null;
     }
 
     function beginReplyAttempt(replyView) {
-      replyView.content.textContent = '正在思考中…';
-      replyView.reasoning = addReasoningBubble(replyView.content);
-      replyView.tools = addToolCallsBubble(replyView.content);
+      removePlaceholder(replyView);
+      replyView.item.hidden = false;
+      replyView.steps = [];
+      replyView.currentStep = null;
+      replyView.toolBlocks = new Map();
+      replyView.currentToolBlock = null;
+      replyView.modelMeta = null;
+      replyView.meta = null;
+      replyView.bodyStartedAt = null;
+      const placeholder = document.createElement('div');
+      placeholder.className = 'message-content';
+      placeholder.textContent = '正在思考中…';
+      replyView.item.appendChild(placeholder);
+      replyView.placeholder = placeholder;
     }
 
     async function requestWithFallback(requestMessages, replyView, signal) {
@@ -1402,7 +1532,7 @@ body { overflow-x: clip; }
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
         const next = ordered[index + 1] || null;
-        const assistantItem = replyView.content.parentNode;
+        const assistantItem = replyView.item;
         replyView.modelLabel = modelLabel(model);
         beginReplyAttempt(replyView);
         ensureModelMeta(replyView);
@@ -1435,7 +1565,7 @@ body { overflow-x: clip; }
             failureReason = '返回 ' + response.status;
           } else {
             try {
-              const result = await readCompletion(response, replyView.content, replyView.reasoning.item, replyView.tools, replyView);
+              const result = await readCompletion(response, replyView);
               return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
             } catch (error) {
               if (error && error.name === 'AbortError') throw error;
@@ -1445,7 +1575,7 @@ body { overflow-x: clip; }
           }
         }
 
-        finalizeReplyAttempt(replyView, assistantItem, !!next);
+        finalizeReplyAttempt(replyView, assistantItem);
         if (!next) {
           if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
           throw failure || new Error('<请求失败>');
@@ -1467,7 +1597,19 @@ body { overflow-x: clip; }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null, tools: null, meta: null, modelMeta: null, bodyStartedAt: null, requestStartedAt: new Date(), modelLabel: '' };
+      const replyView = {
+        item: assistant.item,
+        placeholder: assistant.content,
+        steps: [],
+        currentStep: null,
+        toolBlocks: new Map(),
+        currentToolBlock: null,
+        meta: null,
+        modelMeta: null,
+        bodyStartedAt: null,
+        requestStartedAt: new Date(),
+        modelLabel: ''
+      };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
@@ -1481,31 +1623,29 @@ body { overflow-x: clip; }
           '模型名称': modelLabel(result.model),
           '模型回复': answer
         });
-        if (replyView.reasoning) replyView.reasoning.details.open = false;
         const trace = Array.isArray(result.trace) ? result.trace : [];
-        if (trace.length && replyView.tools) {
-          renderToolCalls(replyView.tools, trace);
-        }
-        if (replyView.tools) replyView.tools.details.open = false;
+        reconcileTrace(replyView, trace);
+        removePlaceholder(replyView);
         if (answer) {
           ensureAssistantMeta(replyView);
-          renderMarkdown(assistant.content, answer);
+          renderContentBlocks(replyView);
           updateAssistantMeta(replyView, true);
         } else {
-          if (trace.length) {
-            assistant.content.hidden = true;
-          } else {
-            assistant.item.hidden = true;
-          }
+          if (!trace.length) assistant.item.hidden = true;
           addErrorBubble('<模型未生成正文>', '模型：' + modelLabel(result.model));
         }
+        closeProcessBlocks(replyView);
         modelEl.value = result.model.id;
       } catch (error) {
         if (messageSession !== sessionId) return;
         if (error && error.name === 'AbortError') return;
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
-        if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
-          assistant.item.hidden = true;
+        removePlaceholder(replyView);
+        if (!assistant.item.hidden) {
+          const hasBlocks = Array.from(assistant.item.children).some(function (el) {
+            return el !== replyView.modelMeta && el !== replyView.meta;
+          });
+          if (!hasBlocks) assistant.item.hidden = true;
         }
         const modelText = error && error.modelLabel ? '模型：' + error.modelLabel : '';
         addErrorBubble(error && error.message ? error.message : '<请求失败>', modelText);
