@@ -161,7 +161,7 @@ function create_session() {
     $session_id = bin2hex(random_bytes(32));
     $expires_at = time() + AGENT_SESSION_TTL;
     $sessions[$session_id] = $expires_at;
-    if (@file_put_contents(AGENT_SESSIONS_FILE, json_encode($sessions), LOCK_EX) === false) {
+    if (@file_put_contents(AGENT_SESSIONS_FILE, json_encode($sessions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX) === false) {
         return null;
     }
     return ['session_id' => $session_id, 'expires_at' => $expires_at];
@@ -180,18 +180,14 @@ function verify_password($password) {
     if (!function_exists('openssl_pbkdf2')) {
         return null;
     }
-    $salt = hex2bin(AGENT_PASSWORD_SALT);
-    if ($salt === false) {
-        return null;
-    }
-    $key = openssl_pbkdf2($password, $salt, 32, AGENT_PASSWORD_ITERATIONS, 'sha512');
+    $key = openssl_pbkdf2($password, hex2bin(AGENT_PASSWORD_SALT), 32, AGENT_PASSWORD_ITERATIONS, 'sha512');
     if ($key === false) {
         return null;
     }
     return hash_equals(AGENT_PASSWORD_HASH, bin2hex($key));
 }
 
-function auth_verify() {
+function verify_auth() {
     @set_time_limit(120);
     $input = file_get_contents('php://input');
     $request = json_decode($input, true);
@@ -259,7 +255,7 @@ function resolve_workspace_path($path, $workspace) {
     if ($real !== false) {
         return strpos($real, $workspace . '/') === 0 ? $resolved : null;
     }
-    # 新文件：最近的已存在父目录必须在工作目录内，避免通过软链接跳出
+    // 新文件：最近的已存在父目录必须在工作目录内，避免通过软链接跳出
     $parent = dirname($resolved);
     while ($parent !== $workspace && strpos($parent, $workspace . '/') === 0 && !file_exists($parent)) {
         $parent = dirname($parent);
@@ -406,7 +402,7 @@ function tool_run_file($arguments, $workspace) {
         return ['ok' => false, 'path' => $path, 'error' => 'timeout 不能小于 0'];
     }
 
-    # 数组形式直接执行，不经过 shell 拼接
+    // 数组形式直接执行，不经过 shell 拼接
     $process_command = $timeout > 0
         ? ['timeout', '-k', '5', (string)$timeout, 'sh', $path]
         : ['sh', $path];
@@ -631,6 +627,21 @@ function call_model($model, $payload) {
     return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
 }
 
+function normalize_chat_completion_response($response, $model_id) {
+    $response['choices'] = array_values($response['choices']);
+    $response['id'] = isset($response['id']) && is_string($response['id']) && $response['id'] !== '' ? $response['id'] : 'chatcmpl-' . bin2hex(random_bytes(16));
+    $response['object'] = 'chat.completion';
+    $response['created'] = isset($response['created']) && is_numeric($response['created']) ? (int)$response['created'] : time();
+    $response['model'] = isset($response['model']) && is_string($response['model']) && $response['model'] !== '' ? $response['model'] : $model_id;
+
+    foreach ($response['choices'] as $index => &$choice) {
+        $choice['index'] = isset($choice['index']) && is_int($choice['index']) ? $choice['index'] : $index;
+        $choice['finish_reason'] = isset($choice['finish_reason']) && is_string($choice['finish_reason']) ? $choice['finish_reason'] : 'stop';
+    }
+    unset($choice);
+    return $response;
+}
+
 function output_chat_completion_chunk($chunk, $choices, $usage = null) {
     $chunk['choices'] = $choices;
     if ($usage !== null) {
@@ -645,10 +656,10 @@ function output_chat_completion_stream($response) {
     header('X-Accel-Buffering: no');
 
     $chunk = [
-        'id' => isset($response['id']) ? $response['id'] : 'chatcmpl-' . bin2hex(random_bytes(16)),
+        'id' => $response['id'],
         'object' => 'chat.completion.chunk',
-        'created' => isset($response['created']) ? $response['created'] : time(),
-        'model' => isset($response['model']) ? $response['model'] : '',
+        'created' => $response['created'],
+        'model' => $response['model'],
     ];
     if (isset($response['system_fingerprint'])) {
         $chunk['system_fingerprint'] = $response['system_fingerprint'];
@@ -656,27 +667,23 @@ function output_chat_completion_stream($response) {
 
     $choice = $response['choices'][0];
     $message = $choice['message'];
-    $index = isset($choice['index']) ? $choice['index'] : 0;
-    $delta = [
-        'role' => 'assistant',
-        'content' => isset($message['content']) ? $message['content'] : '',
-    ];
+    $delta = ['role' => 'assistant', 'content' => isset($message['content']) ? $message['content'] : ''];
     if (isset($message['reasoning_content']) && is_string($message['reasoning_content'])) {
         $delta['reasoning_content'] = $message['reasoning_content'];
     }
 
     $first_chunk = $chunk;
-    $first_chunk['agent_trace'] = isset($response['agent_trace']) ? $response['agent_trace'] : [];
+    $first_chunk['agent_trace'] = $response['agent_trace'];
     output_chat_completion_chunk($first_chunk, [[
-        'index' => $index,
+        'index' => $choice['index'],
         'delta' => $delta,
         'finish_reason' => null,
     ]]);
 
     output_chat_completion_chunk($chunk, [[
-        'index' => $index,
+        'index' => $choice['index'],
         'delta' => new stdClass(),
-        'finish_reason' => isset($choice['finish_reason']) ? $choice['finish_reason'] : 'stop',
+        'finish_reason' => $choice['finish_reason'],
     ]]);
 
     if (isset($response['usage'])) {
@@ -803,6 +810,7 @@ function agent_request($config) {
         output_error(500, 'max tool rounds exceeded');
     }
 
+    $response = normalize_chat_completion_response($response, $model['id']);
     $response['agent_trace'] = $trace;
     append_agent_log($request, 200, $response);
     if ($original_stream) {
@@ -815,7 +823,7 @@ $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '';
 $path = isset($_SERVER['PATH_INFO']) ? $_SERVER['PATH_INFO'] : '';
 
 if ($method === 'POST' && $path === '/v1/auth/verify') {
-    auth_verify();
+    verify_auth();
 }
 if (!check_session()) {
     output_error(401, 'session invalid');

@@ -297,6 +297,45 @@ body { overflow-x: clip; }
 <p>在 LLM 代理的基础上加入简单的 tools 调用功能，自动执行模型返回的 tool_calls，再把工具结果交还给模型继续对话，直到模型给出最终回复<br>
 可用工具：<code>read_file</code>、<code>write_file</code>、<code>run_file</code>，对应 MyLLMAgent 的基础工具（暂未实现 sub_agent）<br>
 查看源代码：<a href="https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-agent/api/index.php" target="_blank" rel="noopener">index.php </a></p>
+<h3>API 清单</h3>
+<table>
+<thead>
+<tr>
+<th>URL</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1</a></td>
+<td>配置地址</td>
+</tr>
+<tr>
+<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models</a></td>
+<td>查看模型列表</td>
+</tr>
+<tr>
+<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models/glm-4.7-flash" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models/glm-4.7-flash</a></td>
+<td>查看模型信息</td>
+</tr>
+<tr>
+<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions</a></td>
+<td>POST 调用 Agent</td>
+</tr>
+<tr>
+<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view</a></td>
+<td>查看调用日志</td>
+</tr>
+<tr>
+<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear</a></td>
+<td>清空调用日志</td>
+</tr>
+<tr>
+<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify</a></td>
+<td>POST 验证密码，返回 session_id 和 expires_at（无需 X-Session-Id）</td>
+</tr>
+</tbody>
+</table>
 <h3>工具清单</h3>
 <table>
 <thead>
@@ -334,45 +373,6 @@ body { overflow-x: clip; }
 默认工作目录：<code>/var/www/agent</code>，需要授权：<code>mkdir -p '/var/www/agent' &amp;&amp; chown -R 'www-data:www-data' '/var/www/agent'</code><br>
 最大工具调用轮数：10（<code>MAX_TOOL_ROUNDS</code>），调用日志：<code>/var/www/config/agent.log</code><br>
 注意：<code>run_file</code> 会以 PHP 进程用户身份在服务器上执行脚本，请注意访问密码和会话的保护</p>
-<h3>API 清单</h3>
-<table>
-<thead>
-<tr>
-<th>URL</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify</a></td>
-<td>POST 验证密码，返回 <code>session_id</code> 和 <code>expires_at</code>（无需 <code>X-Session-Id</code>）</td>
-</tr>
-<tr>
-<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1</a></td>
-<td>配置地址</td>
-</tr>
-<tr>
-<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models</a></td>
-<td>查看模型列表</td>
-</tr>
-<tr>
-<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models/glm-4.7-flash" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/models/glm-4.7-flash</a></td>
-<td>查看模型信息</td>
-</tr>
-<tr>
-<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions</a></td>
-<td>POST 调用 Agent</td>
-</tr>
-<tr>
-<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view</a></td>
-<td>查看调用日志</td>
-</tr>
-<tr>
-<td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear</a></td>
-<td>清空调用日志</td>
-</tr>
-</tbody>
-</table>
 <h3>调用示例</h3>
 <p>请求格式与 OpenAI Chat Completions 接口一致，<code>messages</code> 必填，<code>model</code> 为模型 ID，<code>stream</code> 可选<br>
 <code>tools</code> 和 <code>tool_choice</code> 由服务端固定提供，无需在请求中传入</p>
