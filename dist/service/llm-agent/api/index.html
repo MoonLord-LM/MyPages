@@ -293,9 +293,9 @@ body { overflow-x: clip; }
 <div class="wrap">
 <article class="markdown-body">
 <h1>LLM Agent</h1>
-<h2>1. 简单的 LLM Agent 服务</h2>
-<p>在 LLM 代理的基础上加入 tools 调用：自动执行模型返回的 tool_calls，将结果交还模型继续对话，直到给出最终回复<br>
-可用工具：<code>read_file</code>、<code>write_file</code>、<code>run_command</code>（对应 MyLLMAgent 基础工具，暂未实现 sub_agent）<br>
+<h2>简单的 LLM Agent 服务</h2>
+<p>在 LLM 代理服务的基础上，加入系统提示词和工具调用支持<br>
+可用工具：<code>read_file</code>、<code>write_file</code>、<code>run_command</code><br>
 查看源代码：<a href="https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-agent/api/index.php" target="_blank" rel="noopener">index.php </a></p>
 <h3>API 清单</h3>
 <table>
@@ -320,7 +320,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions</a></td>
-<td>POST 调用 Agent</td>
+<td>POST 调用模型</td>
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view</a></td>
@@ -332,7 +332,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><a href="https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify" target="_blank" rel="noopener">https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify</a></td>
-<td>POST 验证密码，返回 session_id 和 expires_at</td>
+<td>POST 验证密码</td>
 </tr>
 </tbody>
 </table>
@@ -342,45 +342,43 @@ body { overflow-x: clip; }
 <tr>
 <th>工具</th>
 <th>参数</th>
+<th>必填</th>
 <th>说明</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>read_file</td>
-<td><code>path</code> 必填，<code>start_line</code>、<code>end_line</code> 可选</td>
-<td>读取工作目录内文本文件，支持按行范围读取</td>
+<td><code>path</code></td>
+<td>是</td>
+<td>读取文件路径（相对工作目录，或绝对路径）</td>
 </tr>
 <tr>
 <td>write_file</td>
-<td><code>path</code>、<code>content</code> 必填</td>
-<td>写入工作目录内文本文件，不存在则创建，已存在则覆盖</td>
+<td><code>path</code></td>
+<td>是</td>
+<td>写入文件路径（相对工作目录，或绝对路径）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>content</code></td>
+<td>是</td>
+<td>文本内容（UTF-8 编码，\n 换行符）</td>
 </tr>
 <tr>
 <td>run_command</td>
-<td><code>command</code> 必填，<code>timeout</code> 可选</td>
-<td>在工作目录内执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；<code>timeout</code> 默认 60 秒，<code>0</code> 表示不限制超时</td>
+<td><code>command</code></td>
+<td>是</td>
+<td>要执行的 shell 命令（在工作目录内执行）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>timeout</code></td>
+<td>否</td>
+<td>执行超时时间（整数，单位秒，范围 1-3600，默认 60 秒）</td>
 </tr>
 </tbody>
 </table>
-<h3>说明</h3>
-<p>除 <code>/v1/auth/verify</code> 外，所有接口都需要请求头携带有效的 <code>X-Session-Id</code>；<code>session_id</code> 有效期 24 小时，密码使用 PBKDF2-SHA512（10000000 次迭代）校验<br>
-模型配置共用 <code>/var/www/config/models.json</code>；工作目录 <code>/var/www/agent</code>（需 <code>www-data</code> 可写）；调用日志 <code>/var/www/config/agent.log</code>；最大工具调用轮数 10<br>
-注意：<code>run_command</code> 以 PHP 进程用户身份执行命令，请注意访问密码和会话保护</p>
-<h3>调用示例</h3>
-<p>请求格式与 OpenAI Chat Completions 一致（<code>tools</code> 由服务端固定提供，无需传入）；流式响应会推送 <code>agent_tool</code> / <code>agent_error</code> 事件，思考过程（<code>reasoning_content</code>）与最终回复均逐段流式输出，结束 chunk 含 <code>agent_trace</code></p>
-<pre><code class="language-bash"># 1. 验证密码，获取 session_id
-curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify' \
-  -H 'Content-Type: application/json' \
-  -d '{ &quot;password&quot;: &quot;你的密码&quot; }'
-
-# 2. 携带 X-Session-Id 调用 Agent
-curl -X POST 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/chat/completions' \
-  -H 'Content-Type: application/json' \
-  -H 'X-Session-Id: &lt;session_id&gt;' \
-  -d '{ &quot;model&quot;: &quot;glm-4.7-flash&quot;, &quot;messages&quot;: [{ &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;在工作目录执行 echo hello&quot; }], &quot;stream&quot;: false }'
-</code></pre>
-<p>响应在 OpenAI Chat Completions 格式基础上额外包含 <code>agent_trace</code>，记录每轮工具调用的名称、参数和结果</p>
 
 </article>
 </div>
