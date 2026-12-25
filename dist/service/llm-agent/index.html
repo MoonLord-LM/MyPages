@@ -871,7 +871,7 @@ body { overflow-x: clip; }
       renderToolCalls(tools, tools.steps);
     }
 
-    function addErrorBubble(text, metaText) {
+    function addErrorBubble(text, metaText, beforeEl) {
       const item = document.createElement('article');
       item.className = 'message assistant message-error';
       item.setAttribute('aria-label', '错误信息');
@@ -886,9 +886,18 @@ body { overflow-x: clip; }
       content.className = 'message-content';
       content.textContent = text;
       item.appendChild(content);
-      viewEl.appendChild(item);
+      if (beforeEl && beforeEl.parentNode) {
+        beforeEl.parentNode.insertBefore(item, beforeEl);
+      } else {
+        viewEl.appendChild(item);
+      }
       scrollToBottom();
       return item;
+    }
+
+    function addAttemptError(error, model, beforeEl) {
+      addErrorBubble(error && error.message ? error.message : '<请求失败>', '模型：' + modelLabel(model), beforeEl);
+      if (error && error.responseBody) addErrorBubble(error.responseBody, '', beforeEl);
     }
 
     function addNoticeBubble(text, beforeEl) {
@@ -1172,22 +1181,31 @@ body { overflow-x: clip; }
       return { text: fullText, finishReason: finishReason, trace: trace };
     }
 
-    function resetReplyView(assistantContent, reasoningItem, toolsItem) {
-      assistantContent.textContent = '正在思考中…';
-      if (reasoningItem) {
-        reasoningItem.hidden = true;
-        const reasoningEl = reasoningItem.querySelector('.reasoning-content');
-        if (reasoningEl) reasoningEl.textContent = '';
-      }
-      if (toolsItem) {
-        toolsItem.steps = [];
-        toolsItem.list.textContent = '';
-        toolsItem.item.hidden = true;
-        toolsItem.toggle.textContent = '工具调用（0 次）';
-      }
+    function finalizeReplyAttempt(replyView, beforeEl) {
+      const wrapper = document.createElement('article');
+      wrapper.className = 'message assistant message-process';
+      wrapper.setAttribute('aria-label', '模型过程');
+      [replyView.reasoning, replyView.tools].forEach(function (block) {
+        if (!block || !block.details) return;
+        if (!block.details.hidden) {
+          block.details.open = false;
+          wrapper.appendChild(block.details);
+        } else if (block.details.parentNode) {
+          block.details.parentNode.removeChild(block.details);
+        }
+      });
+      if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
+      replyView.reasoning = null;
+      replyView.tools = null;
     }
 
-    async function requestWithFallback(requestMessages, assistantContent, reasoningItem, toolsItem, signal) {
+    function beginReplyAttempt(replyView) {
+      replyView.content.textContent = '正在思考中…';
+      replyView.reasoning = addReasoningBubble(replyView.content);
+      replyView.tools = addToolCallsBubble(replyView.content);
+    }
+
+    async function requestWithFallback(requestMessages, replyView, signal) {
       const selectedIndex = Math.max(0, models.findIndex(function (model) {
         return model.id === modelEl.value;
       }));
@@ -1198,8 +1216,12 @@ body { overflow-x: clip; }
 
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
-        resetReplyView(assistantContent, reasoningItem, toolsItem);
-        let response;
+        const next = ordered[index + 1] || null;
+        const assistantItem = replyView.content.parentNode;
+        beginReplyAttempt(replyView);
+        let response = null;
+        let failure = null;
+        let failureReason = '';
         try {
           response = await fetchWithAuth(completionsUrl.href, {
             method: 'POST',
@@ -1213,51 +1235,37 @@ body { overflow-x: clip; }
           });
         } catch (error) {
           if (error && error.name === 'AbortError') throw error;
-          const next = ordered[index + 1];
-          if (!next) {
-            if (error && typeof error === 'object') error.modelLabel = modelLabel(model);
-            throw error;
-          }
-          addNoticeBubble(model.id + ' 请求失败，切换 ' + next.id, assistantContent.parentNode);
-          continue;
+          failure = error;
+          failureReason = '请求失败';
         }
 
-        if (response.status === 429 || response.status === 404) {
-          const info = await responseError(response);
-          if (index + 1 < ordered.length) {
-            const next = ordered[index + 1];
-            const note = model.id + ' 返回 ' + response.status + '，切换 ' + next.id;
-            addNoticeBubble(note, assistantContent.parentNode);
-            continue;
+        if (!failure) {
+          if (!response.ok) {
+            const info = await responseError(response);
+            failure = new Error('<模型返回错误码: ' + response.status + '>');
+            failure.status = response.status;
+            failure.responseBody = info.body;
+            failureReason = '返回 ' + response.status;
+          } else {
+            try {
+              const result = await readCompletion(response, replyView.content, replyView.reasoning.item, replyView.tools);
+              return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
+            } catch (error) {
+              if (error && error.name === 'AbortError') throw error;
+              failure = error;
+              failureReason = error && error.status ? '返回 ' + error.status : '响应异常';
+            }
           }
-          const error = new Error('<模型返回错误码: ' + response.status + '>');
-          error.modelLabel = modelLabel(model);
-          error.responseBody = info.body;
-          throw error;
         }
 
-        if (!response.ok) {
-          const info = await responseError(response);
-          const error = new Error('<模型返回错误码: ' + response.status + '>');
-          error.modelLabel = modelLabel(model);
-          error.responseBody = info.body;
-          throw error;
+        finalizeReplyAttempt(replyView, assistantItem);
+        if (!next) {
+          if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
+          throw failure || new Error('<请求失败>');
         }
-
-        try {
-          const result = await readCompletion(response, assistantContent, reasoningItem, toolsItem);
-          return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
-        } catch (error) {
-          if (error && error.name === 'AbortError') throw error;
-          const next = ordered[index + 1];
-          if (!next) {
-            if (error && typeof error === 'object') error.modelLabel = modelLabel(model);
-            throw error;
-          }
-          const reason = error && error.status ? '返回 ' + error.status : '响应异常';
-          addNoticeBubble(model.id + ' ' + reason + '，切换 ' + next.id, assistantContent.parentNode);
-          continue;
-        }
+        addAttemptError(failure, model, assistantItem);
+        addNoticeBubble(model.id + ' ' + failureReason + '，切换 ' + next.id, assistantItem);
+        continue;
       }
       throw new Error('没有可用模型');
     }
@@ -1273,29 +1281,26 @@ body { overflow-x: clip; }
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const reasoning = addReasoningBubble(assistant.content);
-      const tools = addToolCallsBubble(assistant.content);
+      const replyView = { content: assistant.content, reasoning: null, tools: null };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
       activeController = controller;
       try {
-        const result = await requestWithFallback(requestMessages, assistant.content, reasoning.item, tools, controller.signal);
+        const result = await requestWithFallback(requestMessages, replyView, controller.signal);
         const answer = result.answer;
         const trace = Array.isArray(result.trace) ? result.trace : [];
-        if (trace.length) {
-          renderToolCalls(tools, trace);
+        if (trace.length && replyView.tools) {
+          renderToolCalls(replyView.tools, trace);
         }
-        tools.details.open = false;
-        reasoning.details.open = false;
+        if (replyView.tools) replyView.tools.details.open = false;
+        if (replyView.reasoning) replyView.reasoning.details.open = false;
         messages.push({ role: 'assistant', content: answer });
-        const record = {
+        conversationRecords.push({
           '用户输入': text,
           '模型名称': modelLabel(result.model),
           '模型回复': answer
-        };
-        if (trace.length) record['工具调用'] = trace;
-        conversationRecords.push(record);
+        });
         if (answer) {
           renderMarkdown(assistant.content, answer);
           addAssistantMeta(assistant.content, startedAt);
