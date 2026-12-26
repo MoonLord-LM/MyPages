@@ -217,11 +217,7 @@ function proxy_request($config) {
         }
         if ($result === false) {
             if ($status_code < 400) {
-                // 已经以 200 + SSE 开始输出，无法再改状态码：补发错误事件并结束流，前端按失败处理并切换模型
-                echo 'data: ' . json_encode(
-                    ['error' => ['message' => 'upstream stream interrupted', 'type' => 'upstream_error']],
-                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-                ) . "\n\n";
+                echo 'data: ' . json_encode(['error' => ['message' => 'upstream unavailable', 'type' => 'upstream_error']]) . "\n\n";
                 echo "data: [DONE]\n\n";
                 flush();
             }

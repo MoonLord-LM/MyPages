@@ -811,7 +811,6 @@ function call_model_stream($model, $payload, $on_delta) {
         'raw' => '',
         'buffer' => '',
         'saw_data' => false,
-        'saw_done' => false,
         'error' => null,
         'id' => '',
         'created' => 0,
@@ -826,11 +825,7 @@ function call_model_stream($model, $payload, $on_delta) {
     ];
     $handle_data = function ($data) use (&$state, $on_delta) {
         exit_if_client_aborted();
-        if ($data === '[DONE]') {
-            $state['saw_done'] = true;
-            return;
-        }
-        if ($data === '') {
+        if ($data === '' || $data === '[DONE]') {
             return;
         }
         $chunk = json_decode($data, true);
@@ -952,16 +947,12 @@ function call_model_stream($model, $payload, $on_delta) {
     ]);
     $result = curl_exec($curl_request);
     $status_code = (int)curl_getinfo($curl_request, CURLINFO_HTTP_CODE);
+    if ($result === false) {
+        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream unavailable'];
+    }
     if ($state['buffer'] !== '' && strpos($state['buffer'], 'data:') === 0) {
         $state['saw_data'] = true;
         $handle_data(trim(substr($state['buffer'], 5)));
-    }
-    if ($result === false) {
-        $stream_complete = $state['saw_data'] && ($state['saw_done'] || $state['finish_reason'] !== '');
-        if (!$stream_complete) {
-            return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream unavailable'];
-        }
-        // 已收到完整结束信号（[DONE] 或 finish_reason），忽略收尾阶段的连接错误
     }
     if ($state['error'] !== null) {
         return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream stream contains error'];
@@ -982,10 +973,6 @@ function call_model_stream($model, $payload, $on_delta) {
             return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream response invalid'];
         }
         return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
-    }
-    if (!$state['saw_done'] && $state['finish_reason'] === '') {
-        // 既没有 [DONE] 也没有 finish_reason，视为上游流被截断
-        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream stream interrupted'];
     }
     ksort($state['tool_calls']);
     $message = ['role' => $state['role'], 'content' => $state['content']];
