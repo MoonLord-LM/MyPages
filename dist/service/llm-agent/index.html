@@ -1578,7 +1578,6 @@ body { overflow-x: clip; }
           return;
         }
         if (payload && payload.type === 'agent_error') {
-          if (finishReason) return;
           const error = new Error('<模型返回错误码: ' + payload.status + '>');
           error.status = payload.status;
           error.responseBody = formatErrorBody(payload.body);
