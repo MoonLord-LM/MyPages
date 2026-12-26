@@ -155,7 +155,6 @@ function proxy_request($config) {
         output_error(404, 'model not found');
     }
 
-    $request['model'] = $model['id'];
     $request_json = json_encode($request, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
     if (!function_exists('curl_init')) {

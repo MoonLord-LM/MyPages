@@ -170,6 +170,12 @@ function normalize_chat_completion_response($response) {
                 if (!is_array($tool_call) || !isset($tool_call['function']) || !is_array($tool_call['function'])) {
                     output_error(400, 'response error: tool_call.function must be an object');
                 }
+                if (!isset($tool_call['id']) || !is_string($tool_call['id']) || $tool_call['id'] === '') {
+                    output_error(400, 'response error: tool_call.id must be a non-empty string');
+                }
+                if (!isset($tool_call['type']) || !is_string($tool_call['type']) || $tool_call['type'] !== 'function') {
+                    output_error(400, 'response error: tool_call.type must be function');
+                }
                 if (!isset($tool_call['function']['name']) || !is_string($tool_call['function']['name']) || $tool_call['function']['name'] === '') {
                     output_error(400, 'response error: tool_call.function.name must be a non-empty string');
                 }
@@ -246,8 +252,8 @@ function output_chat_completion_stream($response) {
         foreach ($message['tool_calls'] as $index => $tool_call) {
             $tool_deltas[] = [
                 'index' => $index,
-                'id' => isset($tool_call['id']) ? $tool_call['id'] : '',
-                'type' => isset($tool_call['type']) ? $tool_call['type'] : 'function',
+                'id' => $tool_call['id'],
+                'type' => $tool_call['type'],
                 'function' => [
                     'name' => $tool_call['function']['name'],
                     'arguments' => $tool_call['function']['arguments'],
