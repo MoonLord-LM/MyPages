@@ -966,8 +966,7 @@
             throw requestError;
           }
           stopCountdown();
-          status.textContent = answer ? '已提交：' + answer : '已提交';
-          window.setTimeout(removeCard, 1500);
+          removeCard();
         } catch (error) {
           submitting = false;
           if (error && error.status === 410) {
