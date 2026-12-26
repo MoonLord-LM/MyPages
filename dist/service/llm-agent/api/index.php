@@ -952,12 +952,16 @@ function call_model_stream($model, $payload, $on_delta) {
     ]);
     $result = curl_exec($curl_request);
     $status_code = (int)curl_getinfo($curl_request, CURLINFO_HTTP_CODE);
-    if ($result === false) {
-        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream unavailable'];
-    }
     if ($state['buffer'] !== '' && strpos($state['buffer'], 'data:') === 0) {
         $state['saw_data'] = true;
         $handle_data(trim(substr($state['buffer'], 5)));
+    }
+    if ($result === false) {
+        $stream_complete = $state['saw_data'] && ($state['saw_done'] || $state['finish_reason'] !== '');
+        if (!$stream_complete) {
+            return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream unavailable'];
+        }
+        // 已收到完整结束信号（[DONE] 或 finish_reason），忽略收尾阶段的连接错误
     }
     if ($state['error'] !== null) {
         return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream stream contains error'];
