@@ -177,7 +177,13 @@ var runOnce = async function () {
             console.log('doubao.com 输出: ' + text);
 
             try {
-                responseBody = JSON.parse(text.trim().replace(/^json/, '').trim());
+                var jsonText = text.trim();
+                var jsonStart = jsonText.indexOf('{');
+                var jsonEnd = jsonText.lastIndexOf('}');
+                if (jsonStart !== -1 && jsonEnd > jsonStart) {
+                    jsonText = jsonText.slice(jsonStart, jsonEnd + 1);
+                }
+                responseBody = JSON.parse(jsonText);
                 break;
             } catch (error) {
                 parseError = error;
