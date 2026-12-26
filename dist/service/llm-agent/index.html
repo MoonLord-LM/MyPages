@@ -1684,6 +1684,7 @@ body { overflow-x: clip; }
         const model = ordered[index];
         const next = ordered[index + 1] || null;
         const assistantItem = replyView.item;
+        modelEl.value = model.id;
         replyView.modelLabel = modelLabel(model);
         beginReplyAttempt(replyView);
         ensureModelMeta(replyView);
@@ -1786,7 +1787,6 @@ body { overflow-x: clip; }
           addErrorBubble('<模型未生成正文>', '模型：' + modelLabel(result.model));
         }
         closeProcessBlocks(replyView);
-        modelEl.value = result.model.id;
       } catch (error) {
         if (messageSession !== sessionId) return;
         if (error && error.name === 'AbortError') {
