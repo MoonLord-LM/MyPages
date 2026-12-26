@@ -830,7 +830,7 @@
         let payload;
         try { payload = JSON.parse(data); }
         catch (error) { throw new Error('<模型返回内容解析失败>'); }
-        if (payload && payload.error) extractResponseText(payload);
+        if (payload && payload.error && !finishReason) extractResponseText(payload);
         const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
         if (!choice) return;
         if (choice.finish_reason) finishReason = choice.finish_reason;
