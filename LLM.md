@@ -43,6 +43,12 @@
 自动上传脚本 [cloudflare-pages-deploy.bat](./tools/cloudflare/cloudflare-pages-deploy.bat)，将 dist 目录部署到 Cloudflare Pages  
 刷新清单脚本 [cloudflare-list-refresh.bat](./tools/cloudflare/cloudflare-list-refresh.bat)，扫描 dist/static 生成静态资源清单文件  
 
+## llm-agent 跨轮上下文问题
+
+目前每轮对话，只保留用户消息和最终 assistant 正文（含 reasoning_content），是设计取舍，暂不修改  
+坏处：下一轮对话时，模型看不到之前调用过哪些工具，拿到过什么结果  
+好处：精简上下文，节省 Token  
+
 
 
 # TODO
