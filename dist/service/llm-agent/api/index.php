@@ -581,7 +581,7 @@ function tool_run_command($arguments, $workspace) {
 
     $stdout = utf8_text($stdout);
     $stderr = utf8_text($stderr);
-    $timed_out = ($exit_code === 124 || $exit_code === 137 || $exit_code === -1);
+    $timed_out = in_array($exit_code, [124, 137, -1], true) && $duration_ms >= $timeout * 1000;
     $result = [
         'ok' => $exit_code === 0 && !$timed_out,
         'command' => $command,
