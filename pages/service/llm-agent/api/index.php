@@ -25,6 +25,7 @@ const AGENT_WORKSPACE = '/var/www/agent';
 const AGENT_BACKUP_DIR = '/var/tmp/my-llm-agent-backups';
 const RUN_TIMEOUT_SECONDS = 60;
 const READ_FILE_MAX_BYTES = 512 * 1024;
+const RUN_OUTPUT_MAX_BYTES = 512 * 1024;
 
 date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
@@ -453,6 +454,32 @@ function tool_write_file($arguments, $workspace) {
     ];
 }
 
+// 命令输出超过上限时写入临时文件，避免占满内存和撑爆上下文
+function append_command_output(&$buffer, &$spill, $chunk, $stream_name) {
+    if (is_array($spill)) {
+        fwrite($spill['handle'], $chunk);
+        return;
+    }
+    if ($spill === false) {
+        return;
+    }
+    if (strlen($buffer) + strlen($chunk) < RUN_OUTPUT_MAX_BYTES) {
+        $buffer .= $chunk;
+        return;
+    }
+    $path = rtrim(sys_get_temp_dir(), '/') . '/llm-agent-command-' . date('Ymd-His') . '-' . bin2hex(random_bytes(8)) . '.' . $stream_name . '.log';
+    $handle = @fopen($path, 'wb');
+    if ($handle === false) {
+        $spill = false;
+        return;
+    }
+    @chmod($path, 0600);
+    fwrite($handle, $buffer);
+    fwrite($handle, $chunk);
+    $buffer = '';
+    $spill = ['path' => $path, 'handle' => $handle];
+}
+
 function tool_run_command($arguments, $workspace) {
     $command = isset($arguments['command']) ? $arguments['command'] : '';
     if (!is_string($command) || trim($command) === '') {
@@ -483,6 +510,8 @@ function tool_run_command($arguments, $workspace) {
 
     $stdout = '';
     $stderr = '';
+    $stdout_spill = null;
+    $stderr_spill = null;
     $exit_code = null;
     $running = true;
     $deadline = $started + $timeout + 10;
@@ -504,9 +533,9 @@ function tool_run_command($arguments, $workspace) {
                     continue;
                 }
                 if ($stream === $pipes[1]) {
-                    $stdout .= $chunk;
+                    append_command_output($stdout, $stdout_spill, $chunk, 'stdout');
                 } else {
-                    $stderr .= $chunk;
+                    append_command_output($stderr, $stderr_spill, $chunk, 'stderr');
                 }
             }
         } else {
@@ -524,6 +553,12 @@ function tool_run_command($arguments, $workspace) {
             }
             break;
         }
+    }
+    if (is_array($stdout_spill)) {
+        fclose($stdout_spill['handle']);
+    }
+    if (is_array($stderr_spill)) {
+        fclose($stderr_spill['handle']);
     }
     fclose($pipes[1]);
     fclose($pipes[2]);
@@ -546,6 +581,12 @@ function tool_run_command($arguments, $workspace) {
         'duration_ms' => $duration_ms,
         'working_directory' => $workspace,
     ];
+    if (is_array($stdout_spill)) {
+        $result['stdout_file'] = $stdout_spill['path'];
+    }
+    if (is_array($stderr_spill)) {
+        $result['stderr_file'] = $stderr_spill['path'];
+    }
     if ($timed_out) {
         $result['error'] = '执行超时（' . $timeout . ' 秒），进程已终止';
     }
@@ -656,7 +697,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'run_command',
-                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
+                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；输出超过 512KB 时保存到临时文件，通过 stdout_file / stderr_file 返回路径。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -1220,18 +1261,21 @@ function agent_request($config) {
 
         foreach ($normalized_calls as $tool_call) {
             $call_name = $tool_call['function']['name'];
-            $arguments = json_decode($tool_call['function']['arguments'], true);
+            $raw_arguments = $tool_call['function']['arguments'];
+            $arguments = json_decode($raw_arguments, true);
             $arguments_valid = is_array($arguments);
             if (!$arguments_valid) {
                 $arguments = [];
             }
+            // 解析失败时展示原始的参数字符串，便于排查问题；执行仍然跳过
+            $display_arguments = $arguments_valid ? $arguments : $raw_arguments;
             // 流式请求：工具执行前和执行完各推送一次事件，便于前端实时展示
             if ($original_stream) {
                 if (!$stream_started) {
                     start_sse_stream();
                     $stream_started = true;
                 }
-                output_agent_tool_event(count($trace), $round, $call_name, $arguments);
+                output_agent_tool_event(count($trace), $round, $call_name, $display_arguments);
             }
             if (!$arguments_valid) {
                 $tool_result = ['ok' => false, 'error' => '工具参数不是合法的 JSON 对象'];
@@ -1239,7 +1283,7 @@ function agent_request($config) {
                 $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit);
             }
             if ($original_stream) {
-                output_agent_tool_event(count($trace), $round, $call_name, $arguments, $tool_result);
+                output_agent_tool_event(count($trace), $round, $call_name, $display_arguments, $tool_result);
             }
             $messages[] = [
                 'role' => 'tool',
@@ -1249,7 +1293,7 @@ function agent_request($config) {
             $trace[] = [
                 'round' => $round,
                 'name' => $call_name,
-                'arguments' => $arguments,
+                'arguments' => $display_arguments,
                 'result' => $tool_result,
             ];
         }
