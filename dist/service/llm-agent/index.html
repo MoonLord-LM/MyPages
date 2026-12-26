@@ -674,6 +674,7 @@ body { overflow-x: clip; }
     let sending = false;
     let activeController = null;
     let sessionId = 0;
+    let followBottom = true;
     let authSessionId = '';
     let authPromise = null;
     let authResolve = null;
@@ -767,6 +768,7 @@ body { overflow-x: clip; }
 
     function renderWelcome() {
       viewEl.textContent = '';
+      followBottom = true;
       const welcome = document.createElement('div');
       welcome.className = 'welcome';
       const title = document.createElement('strong');
@@ -786,11 +788,23 @@ body { overflow-x: clip; }
       viewEl.appendChild(welcome);
     }
 
+    function isNearBottom() {
+      return viewEl.scrollHeight - viewEl.scrollTop - viewEl.clientHeight <= 12;
+    }
+
     function scrollToBottom() {
+      if (!followBottom) return;
       viewEl.scrollTop = viewEl.scrollHeight;
     }
 
+    viewEl.addEventListener('scroll', function () {
+      followBottom = isNearBottom();
+    }, { passive: true });
+
     function addMessage(role, text) {
+      if (role === 'user') {
+        followBottom = true;
+      }
       const item = document.createElement('article');
       item.className = 'message ' + role;
       item.setAttribute('aria-label', role === 'user' ? '用户消息' : '助手回复');
@@ -1071,7 +1085,7 @@ body { overflow-x: clip; }
         expired = true;
         stopCountdown();
         setDisabled(true);
-        status.textContent = '已超时，问题已失效';
+        removeCard();
       }
       function removeCard() {
         stopCountdown();
@@ -1129,7 +1143,7 @@ body { overflow-x: clip; }
             expired = true;
             stopCountdown();
             setDisabled(true);
-            status.textContent = '已超时，问题已失效';
+            removeCard();
             return;
           }
           setDisabled(false);
