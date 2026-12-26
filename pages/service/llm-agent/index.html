@@ -1171,7 +1171,9 @@
     function extractResponseText(payload) {
       if (payload && payload.error) {
         const error = payload.error;
-        throw new Error(error.message || error.type || error.code || '模型返回错误');
+        const requestError = new Error(typeof error === 'string' ? error : (error.message || error.type || error.code || JSON.stringify(error)));
+        requestError.responseBody = typeof error === 'string' ? error : JSON.stringify(error, null, 4);
+        throw requestError;
       }
       const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
       if (!choice) return '';
