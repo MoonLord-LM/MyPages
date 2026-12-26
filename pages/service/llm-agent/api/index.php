@@ -23,6 +23,8 @@ const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f
 const AGENT_PASSWORD_ITERATIONS = 10000000;
 const AGENT_WORKSPACE = '/var/www/agent';
 const AGENT_BACKUP_DIR = '/var/tmp/my-llm-agent-backups';
+const AGENT_DOWNLOAD_DIR = '/var/tmp/my-llm-agent-downloads';
+const AGENT_DOWNLOAD_URL = 'https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files';
 const RUN_TIMEOUT_SECONDS = 60;
 const READ_FILE_MAX_BYTES = 512 * 1024;
 const RUN_OUTPUT_MAX_BYTES = 512 * 1024;
@@ -349,6 +351,74 @@ function resolve_workspace_path($path, $workspace) {
     return substr($path, 0, 1) === '/' ? $path : $workspace . '/' . $path;
 }
 
+function download_dir() {
+    if (!is_dir(AGENT_DOWNLOAD_DIR)) {
+        @mkdir(AGENT_DOWNLOAD_DIR, 0700, true);
+    }
+    $dir = realpath(AGENT_DOWNLOAD_DIR);
+    return $dir === false ? null : $dir;
+}
+
+function create_download_token() {
+    return bin2hex(random_bytes(64));
+}
+
+function download_url($token, $name) {
+    return AGENT_DOWNLOAD_URL . '/' . $token . '/' . rawurlencode($name);
+}
+
+function sanitize_download_name($name, $fallback) {
+    $name = preg_replace('/[\x00-\x1F\x7F]/', '', $name);
+    $name = trim(str_replace(['/', '\\'], '_', $name));
+    if ($name === '' || $name === '.' || $name === '..') {
+        return $fallback;
+    }
+    return mb_strcut($name, 0, 200, 'UTF-8');
+}
+
+function serve_agent_download($token, $name) {
+    $dir = download_dir();
+    if ($dir === null) {
+        output_error(404, 'file not found');
+    }
+    $path = $dir . '/' . $token;
+    if (is_link($path) || !is_file($path)) {
+        output_error(404, 'file not found');
+    }
+    $real = realpath($path);
+    if ($real === false || strpos($real, $dir . '/') !== 0 || !is_readable($real)) {
+        output_error(404, 'file not found');
+    }
+    $handle = @fopen($real, 'rb');
+    if ($handle === false) {
+        output_error(404, 'file not found');
+    }
+    $stat = fstat($handle);
+    $size = is_array($stat) && isset($stat['size']) ? (int)$stat['size'] : 0;
+    $name = sanitize_download_name($name, $token);
+    $fallback = preg_replace('/[^\x20-\x7E]/', '_', $name);
+    $fallback = str_replace(['"', '\\', ';'], ['', '_', '_'], $fallback);
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Content-Type: application/octet-stream');
+    header('Content-Length: ' . $size);
+    header('Content-Disposition: attachment; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($name));
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-store');
+    header('Content-Security-Policy: sandbox');
+    while (!feof($handle)) {
+        $chunk = fread($handle, 65536);
+        if ($chunk === false) {
+            break;
+        }
+        echo $chunk;
+        flush();
+    }
+    fclose($handle);
+    exit;
+}
+
 function tool_read_file($arguments, $workspace) {
     $path_argument = isset($arguments['path']) ? $arguments['path'] : '';
     if (!is_string($path_argument) || trim($path_argument) === '') {
@@ -464,7 +534,13 @@ function append_command_output(&$buffer, &$spill, $chunk, $stream_name) {
         $buffer .= $chunk;
         return;
     }
-    $path = rtrim(sys_get_temp_dir(), '/') . '/llm-agent-command-' . date('Ymd-His') . '-' . bin2hex(random_bytes(8)) . '.' . $stream_name . '.log';
+    $dir = download_dir();
+    if ($dir === null) {
+        $spill = false;
+        return;
+    }
+    $token = create_download_token();
+    $path = $dir . '/' . $token;
     $handle = @fopen($path, 'wb');
     if ($handle === false) {
         $spill = false;
@@ -474,7 +550,7 @@ function append_command_output(&$buffer, &$spill, $chunk, $stream_name) {
     fwrite($handle, $buffer);
     fwrite($handle, $chunk);
     $buffer = '';
-    $spill = ['path' => $path, 'handle' => $handle];
+    $spill = ['token' => $token, 'name' => $stream_name . '.log', 'path' => $path, 'handle' => $handle];
 }
 
 function tool_run_command($arguments, $workspace) {
@@ -579,10 +655,16 @@ function tool_run_command($arguments, $workspace) {
         'working_directory' => $workspace,
     ];
     if (is_array($stdout_spill)) {
+        clearstatcache(true, $stdout_spill['path']);
         $result['stdout_file'] = $stdout_spill['path'];
+        $result['stdout_file_size'] = (int)@filesize($stdout_spill['path']);
+        $result['stdout_url'] = download_url($stdout_spill['token'], $stdout_spill['name']);
     }
     if (is_array($stderr_spill)) {
+        clearstatcache(true, $stderr_spill['path']);
         $result['stderr_file'] = $stderr_spill['path'];
+        $result['stderr_file_size'] = (int)@filesize($stderr_spill['path']);
+        $result['stderr_url'] = download_url($stderr_spill['token'], $stderr_spill['name']);
     }
     if ($timed_out) {
         $result['error'] = '执行超时（' . $timeout . ' 秒），进程已终止';
@@ -694,7 +776,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'run_command',
-                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；输出超过 512KB 时保存到临时文件，通过 stdout_file / stderr_file 返回路径。',
+                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；输出超过 512KB 时完整输出保存到临时文件，通过 stdout_file / stderr_file 返回文件路径，通过 stdout_file_size / stderr_file_size 返回文件大小（字节），通过 stdout_url / stderr_url 返回下载链接。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -733,6 +815,10 @@ function agent_system_prompt($workspace) {
         '当前时间：' . date('Y-m-d H:i:s'),
         '操作系统：' . php_uname('s') . ' ' . php_uname('r'),
         '工作目录：' . $workspace,
+        '下载目录：' . AGENT_DOWNLOAD_DIR,
+        '下载链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<文件名>',
+        '需要向用户提供文件下载时，先将文件保存到下载目录，用 openssl rand -hex 64 生成随机 token 作为临时文件名，再按下载链接格式返回地址（文件名部分仅用于下载时展示）。',
+        'run_command 输出超长时，结果会附带 stdout_file / stderr_file 路径、stdout_file_size / stderr_file_size 大小（字节）和 stdout_url / stderr_url 下载链接。',
         '',
         '需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：',
         '1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件',
@@ -1334,6 +1420,12 @@ $path = isset($_SERVER['PATH_INFO']) ? $_SERVER['PATH_INFO'] : '';
 
 if ($method === 'POST' && $path === '/v1/auth/verify') {
     verify_auth();
+}
+if ($method === 'GET' && strpos($path, '/v1/files/') === 0) {
+    if (!preg_match('#^/v1/files/([a-f0-9]{128})/(.+)$#', $path, $matches)) {
+        output_error(404, 'file not found');
+    }
+    serve_agent_download($matches[1], rawurldecode($matches[2]));
 }
 if (!check_session()) {
     header('X-Session-ID-Required: 1');
