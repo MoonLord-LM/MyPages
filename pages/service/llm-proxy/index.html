@@ -67,6 +67,13 @@
       background: transparent; border: 0; border-radius: 50%; font-size: 19px; line-height: 1;
     }
     .pending-cancel:hover { color: #1f2328; background: #e9edf2; }
+    .pending-cutin {
+      display: flex; flex: 0 0 auto; align-items: center; justify-content: center;
+      width: 24px; height: 24px; padding: 0; color: #7a828d;
+      background: transparent; border: 0; border-radius: 50%;
+    }
+    .pending-cutin svg { width: 14px; height: 14px; }
+    .pending-cutin:hover { color: #1f2328; background: #e9edf2; }
     .conversation {
       position: relative; flex: 1 1 auto; min-height: 0;
       overflow-y: auto; padding: 20px 8px; margin-bottom: 10px; background: transparent;
@@ -266,6 +273,7 @@
     const apiBase = new URL('https://www.moonlord.cc/service/llm-proxy/api/index.php');
     const modelsUrl = new URL(apiBase.href + '/v1/models');
     const completionsUrl = new URL(apiBase.href + '/v1/chat/completions');
+    const INTERRUPTED_REPLY = '<用户消息插队，导致中断请求>';
     const $ = function (id) { return document.getElementById(id); };
     const markdownEngine = window.markdownit && window.DOMPurify
       ? window.markdownit({ html: true, linkify: true, breaks: true })
@@ -538,12 +546,16 @@
     function addNoticeBubble(text, beforeEl) {
       const item = document.createElement('article');
       item.className = 'message assistant message-notice';
-      item.setAttribute('aria-label', '切换提示');
+      item.setAttribute('aria-label', '提示');
       const content = document.createElement('div');
       content.className = 'message-content';
       content.textContent = text;
       item.appendChild(content);
-      beforeEl.parentNode.insertBefore(item, beforeEl);
+      if (beforeEl && beforeEl.parentNode) {
+        beforeEl.parentNode.insertBefore(item, beforeEl);
+      } else {
+        viewEl.appendChild(item);
+      }
       scrollToBottom();
     }
 
@@ -564,12 +576,29 @@
         text.textContent = entry.text;
         text.title = entry.text;
 
+        const cutin = document.createElement('button');
+        cutin.type = 'button';
+        cutin.className = 'pending-cutin';
+        cutin.title = '插队';
+        cutin.setAttribute('aria-label', '插队');
+        cutin.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>';
+        cutin.addEventListener('click', function () {
+          const index = pendingMessages.indexOf(entry);
+          if (index < 0) return;
+          const chosen = pendingMessages.splice(index, 1)[0];
+          pendingMessages.unshift(chosen);
+          renderPendingMessages();
+          if (activeController) {
+            activeController.abort();
+          }
+        });
+
         const cancel = document.createElement('button');
         cancel.type = 'button';
         cancel.className = 'pending-cancel';
         cancel.textContent = '×';
-        cancel.title = '移回输入框';
-        cancel.setAttribute('aria-label', '将等待消息移回输入框');
+        cancel.title = '编辑';
+        cancel.setAttribute('aria-label', '编辑');
         cancel.addEventListener('click', function () {
           const index = pendingMessages.indexOf(entry);
           if (index < 0) return;
@@ -582,6 +611,7 @@
         });
 
         row.appendChild(text);
+        row.appendChild(cutin);
         row.appendChild(cancel);
         pendingQueueEl.appendChild(row);
       });
@@ -955,7 +985,20 @@
         modelEl.value = result.model.id;
       } catch (error) {
         if (messageSession !== sessionId) return;
-        if (error && error.name === 'AbortError') return;
+        if (error && error.name === 'AbortError') {
+          messages.push({ role: 'assistant', content: INTERRUPTED_REPLY });
+          conversationRecords.push({
+            '用户输入': text,
+            '模型名称': replyView.modelLabel,
+            '模型回复': INTERRUPTED_REPLY
+          });
+          if (replyView.reasoning) replyView.reasoning.details.open = false;
+          if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
+            assistant.item.hidden = true;
+          }
+          addNoticeBubble(INTERRUPTED_REPLY, null);
+          return;
+        }
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
         if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
           assistant.item.hidden = true;

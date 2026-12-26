@@ -163,6 +163,17 @@ function start_sse_stream() {
     header('X-Accel-Buffering: no');
 }
 
+// 客户端已断开时立即结束，避免继续请求模型或执行工具
+function exit_if_client_aborted($request = null) {
+    if (!connection_aborted()) {
+        return;
+    }
+    if ($request !== null) {
+        append_agent_log($request, 499, 'client aborted');
+    }
+    exit;
+}
+
 function read_sessions() {
     $content = @file_get_contents(AGENT_SESSIONS_FILE);
     $sessions = $content === false ? [] : json_decode($content, true);
@@ -813,6 +824,7 @@ function call_model_stream($model, $payload, $on_delta) {
         'usage' => null,
     ];
     $handle_data = function ($data) use (&$state, $on_delta) {
+        exit_if_client_aborted();
         if ($data === '' || $data === '[DONE]') {
             return;
         }
@@ -1161,7 +1173,8 @@ function agent_request($config) {
     ];
     $round_has_tool_calls = false;
     $round_forwarded = false;
-    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, $stream_chunk) {
+    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, $stream_chunk, $request) {
+        exit_if_client_aborted($request);
         if (isset($delta['tool_calls']) && is_array($delta['tool_calls']) && count($delta['tool_calls']) > 0) {
             $round_has_tool_calls = true;
             return;
@@ -1181,20 +1194,24 @@ function agent_request($config) {
         }
         $round_forwarded = true;
         output_agent_stream_delta($stream_chunk, $delta);
+        exit_if_client_aborted($request);
     };
     $ask_user_emit = null;
     if ($original_stream) {
-        $ask_user_emit = function ($ask) use (&$stream_started) {
+        $ask_user_emit = function ($ask) use (&$stream_started, $request) {
+            exit_if_client_aborted($request);
             if (!$stream_started) {
                 start_sse_stream();
                 $stream_started = true;
             }
             output_agent_ask_user_event($ask);
+            exit_if_client_aborted($request);
         };
     }
 
     $round = 0;
     while (true) {
+        exit_if_client_aborted($request);
         $round++;
         $payload = $request;
         $payload['model'] = $model['id'];
@@ -1211,6 +1228,7 @@ function agent_request($config) {
         } else {
             $result = call_model($model, $payload);
         }
+        exit_if_client_aborted($request);
         if (!$result['ok']) {
             append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error']);
             if ($stream_started) {
@@ -1260,6 +1278,7 @@ function agent_request($config) {
         ];
 
         foreach ($normalized_calls as $tool_call) {
+            exit_if_client_aborted($request);
             $call_name = $tool_call['function']['name'];
             $raw_arguments = $tool_call['function']['arguments'];
             $arguments = json_decode($raw_arguments, true);
@@ -1276,12 +1295,14 @@ function agent_request($config) {
                     $stream_started = true;
                 }
                 output_agent_tool_event(count($trace), $round, $call_name, $display_arguments);
+                exit_if_client_aborted($request);
             }
             if (!$arguments_valid) {
                 $tool_result = ['ok' => false, 'error' => '工具参数不是合法的 JSON 对象'];
             } else {
                 $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit);
             }
+            exit_if_client_aborted($request);
             if ($original_stream) {
                 output_agent_tool_event(count($trace), $round, $call_name, $display_arguments, $tool_result);
             }
