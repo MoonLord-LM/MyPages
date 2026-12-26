@@ -59,8 +59,8 @@ function read_model_config() {
         if (isset($model['supportsToolCall']) && $model['supportsToolCall'] === false) {
             continue;
         }
-        if (isset($model['id'], $model['url'], $model['apiKey'])) {
-            if (is_string($model['id']) && is_string($model['url']) && is_string($model['apiKey'])) {
+        if (isset($model['id'], $model['url'])) {
+            if (is_string($model['id']) && is_string($model['url'])) {
                 $models[] = $model;
             }
         }
@@ -627,11 +627,11 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'read_file',
-                'description' => '读取文本文件（仅支持小于 512KB 的文件），返回文件内容、文件大小、修改时间。',
+                'description' => '读取文本文件，返回文件内容、文件大小、修改时间。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'path' => ['type' => 'string', 'description' => '读取文件路径（相对工作目录，或绝对路径）'],
+                        'path' => ['type' => 'string', 'description' => '读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB）'],
                     ],
                     'required' => ['path'],
                 ],
@@ -671,12 +671,12 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'ask_user',
-                'description' => '向用户提问并等待回答（最多 300 秒），用户可以选择提供的选项、手动输入文本，或关闭卡片放弃回答。',
+                'description' => '向用户提问并等待回答，用户可以从提供的选项列表中选择。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         'question' => ['type' => 'string', 'description' => '要向用户提出的问题'],
-                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '提供的选项列表（文本数组，用户可以不选）'],
+                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '提供的选项列表（文本数组，用户可以手动输入或不选）'],
                     ],
                     'required' => ['question'],
                 ],
@@ -712,13 +712,14 @@ function call_model($model, $payload) {
     if ($curl_request === false) {
         return ['ok' => false, 'status' => 500, 'data' => null, 'error' => 'curl init error'];
     }
+    $headers = ['Content-Type: application/json'];
+    if (!empty($model['apiKey'])) {
+        $headers[] = 'Authorization: Bearer ' . $model['apiKey'];
+    }
     curl_setopt_array($curl_request, [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $payload_json,
-        CURLOPT_HTTPHEADER => [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $model['apiKey'],
-        ],
+        CURLOPT_HTTPHEADER => $headers,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 30,
         CURLOPT_FOLLOWLOCATION => true,
@@ -855,13 +856,14 @@ function call_model_stream($model, $payload, $on_delta) {
             $on_delta($delta);
         }
     };
+    $headers = ['Content-Type: application/json'];
+    if (!empty($model['apiKey'])) {
+        $headers[] = 'Authorization: Bearer ' . $model['apiKey'];
+    }
     curl_setopt_array($curl_request, [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $payload_json,
-        CURLOPT_HTTPHEADER => [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $model['apiKey'],
-        ],
+        CURLOPT_HTTPHEADER => $headers,
         CURLOPT_RETURNTRANSFER => false,
         CURLOPT_CONNECTTIMEOUT => 30,
         CURLOPT_FOLLOWLOCATION => true,

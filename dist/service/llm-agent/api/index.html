@@ -462,7 +462,7 @@ body { overflow-x: clip; }
 </tr>
 <tr>
 <td><code>ask_user</code></td>
-<td>向用户提问并等待回答，用户可以选择提供的选项或者手动输入文本。</td>
+<td>向用户提问并等待回答，用户可以从提供的选项列表中选择。</td>
 <td><code>question</code></td>
 <td>要向用户提出的问题</td>
 </tr>
@@ -470,7 +470,7 @@ body { overflow-x: clip; }
 <td></td>
 <td></td>
 <td><code>options</code></td>
-<td>提供的选项列表（文本数组，用户可以不选）</td>
+<td>提供的选项列表（文本数组，用户可以手动输入或不选）</td>
 </tr>
 </tbody>
 </table>
@@ -478,7 +478,7 @@ body { overflow-x: clip; }
 <p><strong>通用</strong>：<br>
 <code>工具参数不是合法的 JSON 对象</code>、<code>未知工具: {name}</code>、<code>缺少必填参数: {param}</code></p>
 <p><strong><code>read_file</code></strong>：<br>
-<code>路径无效</code>、<code>目标是目录，不是文件</code>、<code>文件不存在</code>、<code>文件过大（仅支持读取小于 512KB 的文件）</code>、<code>文件读取失败</code>、<code>目标是二进制文件，不支持按文本读取</code></p>
+<code>路径无效</code>、<code>目标是目录，不是文件</code>、<code>文件不存在</code>、<code>文件过大（{size} 字节），仅支持读取小于 512KB 的文件</code>、<code>文件过大，仅支持读取小于 512KB 的文件</code>、<code>文件读取失败</code>、<code>目标是二进制文件，不支持按文本读取</code></p>
 <p><strong><code>write_file</code></strong>：<br>
 <code>路径无效</code>、<code>目标是目录，不能写入文件</code>、<code>备份失败，未写入文件</code>、<code>创建目录失败</code>、<code>文件写入失败</code></p>
 <p><strong><code>run_command</code></strong>：<br>

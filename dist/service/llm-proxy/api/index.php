@@ -38,8 +38,8 @@ function read_model_config() {
     }
     $models = [];
     foreach ($config['models'] as $model) {
-        if (isset($model['id'], $model['url'], $model['apiKey'])) {
-            if (is_string($model['id']) && is_string($model['url']) && is_string($model['apiKey'])) {
+        if (isset($model['id'], $model['url'])) {
+            if (is_string($model['id']) && is_string($model['url'])) {
                 $models[] = $model;
             }
         }
@@ -168,13 +168,14 @@ function proxy_request($config) {
         append_proxy_log($request, 500, 'curl init error');
         output_error(500, 'curl init error');
     }
+    $headers = ['Content-Type: application/json'];
+    if (!empty($model['apiKey'])) {
+        $headers[] = 'Authorization: Bearer ' . $model['apiKey'];
+    }
     curl_setopt_array($curl_request, [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $request_json,
-        CURLOPT_HTTPHEADER => [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $model['apiKey'],
-        ],
+        CURLOPT_HTTPHEADER => $headers,
         CURLOPT_CONNECTTIMEOUT => 30,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
