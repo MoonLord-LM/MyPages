@@ -259,14 +259,11 @@ function submit_ask_user() {
     if (!preg_match('/^[a-f0-9]{64}$/', $ask_id)) {
         output_error(400, 'id invalid');
     }
-    if ($action === 'answer' && $answer === '') {
-        output_error(400, 'answer required');
-    }
     $asks = read_ask_users();
     if (!isset($asks[$ask_id])) {
         output_error(404, 'ask not found');
     }
-    if (isset($asks[$ask_id]['answer']) && is_string($asks[$ask_id]['answer']) && $asks[$ask_id]['answer'] !== '') {
+    if (isset($asks[$ask_id]['answer']) && is_string($asks[$ask_id]['answer'])) {
         output_error(409, 'ask already answered');
     }
     if (!empty($asks[$ask_id]['cancelled'])) {
@@ -370,25 +367,14 @@ function tool_read_file($arguments, $workspace) {
     clearstatcache(true, $path);
     $size_bytes = (int)@filesize($path);
     if ($size_bytes >= READ_FILE_MAX_BYTES) {
-        return [
-            'ok' => false,
-            'path' => $path,
-            'size_bytes' => $size_bytes,
-            'error' => '文件过大（' . $size_bytes . ' 字节），仅支持读取小于 512KB 的文件',
-        ];
+        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error' => '文件过大（' . $size_bytes . ' 字节），仅支持读取小于 512KB 的文件'];
     }
-
     $content = @file_get_contents($path, false, null, 0, READ_FILE_MAX_BYTES);
     if ($content === false) {
         return ['ok' => false, 'path' => $path, 'error' => '文件读取失败'];
     }
     if (strlen($content) >= READ_FILE_MAX_BYTES) {
-        return [
-            'ok' => false,
-            'path' => $path,
-            'size_bytes' => strlen($content),
-            'error' => '文件过大，仅支持读取小于 512KB 的文件',
-        ];
+        return ['ok' => false, 'path' => $path, 'size_bytes' => strlen($content), 'error' => '文件过大，仅支持读取小于 512KB 的文件'];
     }
     $modified_time = date('Y-m-d H:i:s', (int)@filemtime($path));
     if (strpos(substr($content, 0, 8192), "\0") !== false) {
@@ -646,7 +632,7 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
             if (!empty($current['cancelled'])) {
                 return ['ok' => false, 'cancelled' => true, 'error' => '用户已取消回答'];
             }
-            if (isset($current['answer']) && is_string($current['answer']) && $current['answer'] !== '') {
+            if (isset($current['answer']) && is_string($current['answer'])) {
                 return [
                     'ok' => true,
                     'answer' => $current['answer'],

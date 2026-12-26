@@ -50,7 +50,7 @@
     .toolbar-actions .docs-link:hover:not(:disabled) { color: #2a5298; text-decoration: none; }
     .ask-queue {
       display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 840px;
-      flex: 0 0 auto; margin: 0 0 8px;
+      flex: 0 0 auto; margin: 0 auto 8px;
     }
     .ask-queue:empty { display: none; }
     .pending-queue {
@@ -1134,10 +1134,6 @@ body { overflow-x: clip; }
       }
       async function submitAnswer(answer, chosen) {
         if (submitting || expired || closed) return;
-        if (!answer) {
-          status.textContent = '请输入内容';
-          return;
-        }
         submitting = true;
         setDisabled(true);
         if (chosen) chosen.classList.add('selected');
@@ -1159,7 +1155,7 @@ body { overflow-x: clip; }
             throw requestError;
           }
           stopCountdown();
-          status.textContent = '已提交：' + answer;
+          status.textContent = answer ? '已提交：' + answer : '已提交';
           window.setTimeout(removeCard, 1500);
         } catch (error) {
           submitting = false;
@@ -1206,12 +1202,7 @@ body { overflow-x: clip; }
       controls.push(submit);
       form.addEventListener('submit', function (event) {
         event.preventDefault();
-        const value = input.value.trim();
-        if (!value) {
-          status.textContent = '请输入内容';
-          return;
-        }
-        submitAnswer(value, null);
+        submitAnswer(input.value.trim(), null);
       });
       form.appendChild(input);
       form.appendChild(submit);
