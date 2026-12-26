@@ -811,6 +811,7 @@ function call_model_stream($model, $payload, $on_delta) {
         'raw' => '',
         'buffer' => '',
         'saw_data' => false,
+        'saw_done' => false,
         'error' => null,
         'id' => '',
         'created' => 0,
@@ -825,7 +826,11 @@ function call_model_stream($model, $payload, $on_delta) {
     ];
     $handle_data = function ($data) use (&$state, $on_delta) {
         exit_if_client_aborted();
-        if ($data === '' || $data === '[DONE]') {
+        if ($data === '[DONE]') {
+            $state['saw_done'] = true;
+            return;
+        }
+        if ($data === '') {
             return;
         }
         $chunk = json_decode($data, true);
@@ -973,6 +978,10 @@ function call_model_stream($model, $payload, $on_delta) {
             return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream response invalid'];
         }
         return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
+    }
+    if (!$state['saw_done'] && $state['finish_reason'] === '') {
+        // 既没有 [DONE] 也没有 finish_reason，视为上游流被截断
+        return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream stream interrupted'];
     }
     ksort($state['tool_calls']);
     $message = ['role' => $state['role'], 'content' => $state['content']];
