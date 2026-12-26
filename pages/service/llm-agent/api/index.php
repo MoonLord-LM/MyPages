@@ -1271,11 +1271,25 @@ function agent_request($config) {
                 'function' => ['name' => $call_name, 'arguments' => $raw_arguments],
             ];
         }
-        $messages[] = [
+        // 思考模型（DeepSeek / Kimi / GLM 等）要求工具循环内原样回传 reasoning_content
+        $assistant_message = [
             'role' => 'assistant',
             'content' => array_key_exists('content', $message) ? $message['content'] : '',
-            'tool_calls' => $normalized_calls,
         ];
+        $has_reasoning_content = false;
+        $reasoning_content = '';
+        if (isset($message['reasoning_content']) && is_string($message['reasoning_content'])) {
+            $has_reasoning_content = true;
+            $reasoning_content = $message['reasoning_content'];
+        } elseif (isset($message['reasoning']) && is_string($message['reasoning'])) {
+            $has_reasoning_content = true;
+            $reasoning_content = $message['reasoning'];
+        }
+        if ($has_reasoning_content) {
+            $assistant_message['reasoning_content'] = $reasoning_content;
+        }
+        $assistant_message['tool_calls'] = $normalized_calls;
+        $messages[] = $assistant_message;
 
         foreach ($normalized_calls as $tool_call) {
             exit_if_client_aborted($request);
@@ -1336,6 +1350,7 @@ if ($method === 'POST' && $path === '/v1/auth/verify') {
     verify_auth();
 }
 if (!check_session()) {
+    header('X-Session-ID-Required: 1');
     output_error(401, 'session invalid');
 }
 if ($method === 'POST' && $path === '/v1/ask_user/answer') {

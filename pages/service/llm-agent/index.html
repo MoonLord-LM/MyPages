@@ -572,7 +572,7 @@
 
     async function fetchWithAuth(url, options) {
       let response = await fetchWithSession(url, options);
-      if (response.status !== 401) return response;
+      if (response.status !== 401 || response.headers.get('X-Session-ID-Required') !== '1') return response;
       const hadSession = authSessionId !== '';
       authSessionId = '';
       await promptAuth(hadSession ? '验证已过期，请重新输入密码' : '本页功能需要管理员权限，请输入密码使用。');
@@ -1272,6 +1272,15 @@
       return parts.join('\n\n');
     }
 
+    function collectFinalReasoning(replyView) {
+      let reasoning = '';
+      replyView.steps.forEach(function (step) {
+        if (!step.content) return;
+        reasoning = step.reasoning && step.reasoning.text ? step.reasoning.text : '';
+      });
+      return reasoning;
+    }
+
     function renderContentBlocks(replyView) {
       replyView.steps.forEach(function (step) {
         if (!step.content || !step.content.el) return;
@@ -1578,7 +1587,10 @@
       try {
         const result = await requestWithFallback(requestMessages, replyView, controller.signal);
         const answer = result.answer;
-        messages.push({ role: 'assistant', content: answer });
+        const assistantMessage = { role: 'assistant', content: answer };
+        const reasoningContent = collectFinalReasoning(replyView);
+        if (reasoningContent) assistantMessage.reasoning_content = reasoningContent;
+        messages.push(assistantMessage);
         conversationRecords.push({
           '用户输入': text,
           '模型名称': modelLabel(result.model),
