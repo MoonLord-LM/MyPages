@@ -812,7 +812,7 @@ function agent_system_prompt($workspace) {
         '需要用户确认或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。',
         '最终回答使用和用户提问相同的语言。',
         '',
-        '当前时间：' . date('Y-m-d H:i:s'),
+        '当前日期：' . date('Y-m-d'),
         '操作系统：' . php_uname('s') . ' ' . php_uname('r'),
         '工作目录：' . $workspace,
         '下载目录：' . AGENT_DOWNLOAD_DIR,
