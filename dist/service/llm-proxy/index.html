@@ -202,14 +202,14 @@
     .stop-button {
       position: absolute; right: 20px; bottom: 58px; display: flex;
       align-items: center; justify-content: center; width: 38px; height: 38px;
-      min-width: 38px; padding: 0; color: #59636e; background: #fff;
-      border: 1px solid #e1e5ea; border-radius: 50%;
-      box-shadow: 0 6px 16px rgba(31, 35, 40, .10);
-      transition: transform .15s, color .15s, background .15s, border-color .15s;
+      min-width: 38px; padding: 0; color: #fff; background: #d93025;
+      border: 0; border-radius: 50%;
+      box-shadow: 0 6px 16px rgba(217, 48, 37, .30);
+      transition: transform .15s, background .15s, box-shadow .15s;
     }
     .stop-button[hidden] { display: none; }
     .stop-button svg { width: 16px; height: 16px; }
-    .stop-button:hover { color: #b3261e; background: #fff5f4; border-color: #f1c5c1; transform: translateY(-1px); }
+    .stop-button:hover { background: #b3261e; transform: translateY(-1px); box-shadow: 0 8px 18px rgba(179, 38, 30, .34); }
     .sr-only {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
       overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -473,8 +473,8 @@ body { overflow-x: clip; }
     const apiBase = new URL('https://www.moonlord.cc/service/llm-proxy/api/index.php');
     const modelsUrl = new URL(apiBase.href + '/v1/models');
     const completionsUrl = new URL(apiBase.href + '/v1/chat/completions');
-    const INTERRUPTED_REPLY = '<用户消息插队，导致中断请求>';
-    const STOPPED_REPLY = '<用户结束本轮回复>';
+    const INTERRUPTED_REPLY = '<用户消息插队，请求处理中断>';
+    const STOPPED_REPLY = '<用户手动结束，请求处理中断>';
     const $ = function (id) { return document.getElementById(id); };
     const markdownEngine = window.markdownit && window.DOMPurify
       ? window.markdownit({ html: true, linkify: true, breaks: true })
