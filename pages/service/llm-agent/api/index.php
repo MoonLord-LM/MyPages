@@ -16,8 +16,8 @@ const AGENT_SESSIONS_FILE = '/var/www/config/agent.sessions.json';
 const AGENT_SESSION_TTL = 24 * 60 * 60;
 const AGENT_SESSION_COOKIE = 'llm_agent_session';
 const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
-const AGENT_ASK_USER_TTL = 24 * 60 * 60;
 const AGENT_ASK_USER_WAIT_SECONDS = 300;
+const AGENT_ASK_USER_CLEANUP_SECONDS = 300;
 const AGENT_ASK_USER_POLL_SECONDS = 5;
 const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
@@ -223,7 +223,7 @@ function read_ask_users() {
     $now = time();
     $valid = [];
     foreach ($asks as $ask_id => $ask) {
-        if (is_string($ask_id) && is_array($ask) && isset($ask['expires_at']) && is_numeric($ask['expires_at']) && (int)$ask['expires_at'] > $now) {
+        if (is_string($ask_id) && is_array($ask) && isset($ask['expires_at']) && is_numeric($ask['expires_at']) && ((int)$ask['expires_at'] + AGENT_ASK_USER_CLEANUP_SECONDS) > $now) {
             $valid[$ask_id] = $ask;
         }
     }
@@ -243,7 +243,7 @@ function create_ask_user($question, $options) {
         'question' => $question,
         'options' => $options,
         'created_at' => $now,
-        'expires_at' => $now + AGENT_ASK_USER_TTL,
+        'expires_at' => $now + AGENT_ASK_USER_WAIT_SECONDS,
         'answer' => null,
         'answered_at' => null,
     ];
