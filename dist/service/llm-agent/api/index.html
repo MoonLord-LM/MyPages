@@ -424,8 +424,8 @@ body { overflow-x: clip; }
 需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 token，作为临时文件名，保存好文件后，按格式拼接文件名，得到下载链接
 不需要下载的临时文件，放到 /var/tmp/ 中的其它文件夹
 
-按 LLM Agent 的设计，目前每轮对话，只保留用户消息和最终 assistant 正文（含 reasoning_content）
-在每次返回正文回复时，可以简单总结一下之前调用过哪些工具，拿到过什么结果
+历史对话会保留之前各轮的工具调用（工具名、参数）和返回结果，可以直接引用，不必重复调用
+返回正文回复时，可以简要说明本轮调用的工具与结论
 
 需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：
 1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件
@@ -498,6 +498,37 @@ body { overflow-x: clip; }
 <code>timeout 必须是 1-3600 的整数</code>、<code>timeout 必须在 1-3600 之间</code>、<code>启动进程失败</code>、<code>执行超时（{timeout} 秒），进程已终止</code></p>
 <p><strong><code>ask_user</code></strong>：<br>
 <code>options 必须是字符串数组</code>、<code>当前非流式请求，不支持向用户提问，请自行决定并说明</code>、<code>提问保存失败</code>、<code>用户已断开连接</code>、<code>用户已取消回答</code>、<code>等待用户回答超时</code></p>
+<h3>4. 多轮对话上下文</h3>
+<p>响应新增 <code>agent_messages</code> 字段：本轮工具循环产生的完整消息列表，按顺序包含 <code>assistant</code>（含 <code>reasoning_content</code>、<code>content: null</code>、<code>tool_calls</code>）、<code>tool</code>（<code>tool_call_id</code> 与结果）、最终 <code>assistant</code> 正文。流式响应中与 <code>agent_trace</code> 一样挂在首/尾 chunk 上；<code>agent_trace</code> 保持原样用于前端展示工具块。</p>
+<p>前端收到响应后，把 <code>agent_messages</code> 原样追加到 <code>messages</code>，下一轮请求随 <code>messages</code> 发回。服务端每轮会在 <code>messages</code> 最前面注入 <code>system</code> 提示词，并在每次调用模型时附带 <code>tools</code>。下一轮请求示例：</p>
+<pre><code class="language-json">{
+  &quot;model&quot;: &quot;glm-4.7-flash&quot;,
+  &quot;stream&quot;: true,
+  &quot;messages&quot;: [
+    { &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;帮我查询北京天气，如果下雨就推荐室内活动。&quot; },
+    {
+      &quot;role&quot;: &quot;assistant&quot;,
+      &quot;reasoning_content&quot;: &quot;首先需要查询北京天气，根据天气结果决定是否搜索室内活动。&quot;,
+      &quot;content&quot;: null,
+      &quot;tool_calls&quot;: [
+        {
+          &quot;id&quot;: &quot;call_001&quot;,
+          &quot;type&quot;: &quot;function&quot;,
+          &quot;function&quot;: { &quot;name&quot;: &quot;get_weather&quot;, &quot;arguments&quot;: &quot;{\&quot;city\&quot;:\&quot;北京\&quot;}&quot; }
+        }
+      ]
+    },
+    { &quot;role&quot;: &quot;tool&quot;, &quot;tool_call_id&quot;: &quot;call_001&quot;, &quot;content&quot;: &quot;{\&quot;weather\&quot;:\&quot;小雨\&quot;,\&quot;temperature\&quot;:12}&quot; },
+    { &quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;北京今天有小雨，气温12℃，出门建议带伞。&quot; },
+    { &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;那就推荐一下附近的室内活动吧。&quot; }
+  ]
+}
+</code></pre>
+<ul>
+<li>每个 <code>assistant</code> 消息保留模型返回的 <code>reasoning_content</code>（工具调用轮与最终正文轮都保留，上游返回 <code>reasoning</code> 别名的统一为 <code>reasoning_content</code>，未返回则不带该字段）。</li>
+<li>工具调用轮的 <code>assistant</code> 消息 <code>content</code> 为空时统一为 <code>null</code>，<code>function.arguments</code> 为 JSON 字符串，<code>id</code> 保持不变。</li>
+<li>每个 <code>tool_call</code> 后紧跟对应 <code>tool_call_id</code> 的 <code>tool</code> 消息；同一轮多次工具循环即重复的 <code>assistant(tool_calls) → tool</code> 对，最后接最终 <code>assistant</code> 正文。</li>
+</ul>
 
 </article>
 </div>
