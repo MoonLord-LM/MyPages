@@ -116,7 +116,7 @@ function get_model_info($config, $id) {
     ]);
 }
 
-function append_agent_log($request, $status_code, $response, $agent_request = null, $agent_response = null, $agent_code = null) {
+function append_agent_log($request, $status_code, $response, $agent = null) {
     if (@filesize(AGENT_LOG) > AGENT_LOG_MAX_BYTES) {
         @file_put_contents(AGENT_LOG, '', LOCK_EX);
     }
@@ -127,9 +127,7 @@ function append_agent_log($request, $status_code, $response, $agent_request = nu
     $record = [
         'timestamp' => date('Y-m-d H:i:s'),
         'request' => $request,
-        'agent_request' => $agent_request,
-        'agent_code' => $agent_code,
-        'agent_response' => $agent_response,
+        'agent' => $agent,
         'code' => $status_code,
         'response' => $decoded,
     ];
@@ -737,7 +735,7 @@ function tool_run_command($arguments, $workspace) {
     return $result;
 }
 
-function tool_ask_user($arguments, $workspace, $on_ask_user) {
+function tool_ask_user($arguments, $workspace, $on_ask_user, &$stream_log) {
     $question = isset($arguments['question']) ? $arguments['question'] : '';
     if (!is_string($question) || trim($question) === '') {
         return ['ok' => false, 'error_message' => '缺少必填参数: question'];
@@ -768,8 +766,7 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
     $deadline = time() + AGENT_ASK_USER_WAIT_SECONDS;
     while (time() < $deadline) {
         sleep(AGENT_ASK_USER_POLL_SECONDS);
-        echo ": ping\n\n";
-        flush();
+        stream_output($stream_log, ": ping\n\n");
         if (connection_aborted()) {
             return ['ok' => false, 'error_message' => '用户已断开连接'];
         }
@@ -790,7 +787,7 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
     return ['ok' => false, 'error_message' => '等待用户回答超时'];
 }
 
-function execute_tool($name, $arguments, $workspace, $ask_user_emit = null) {
+function execute_tool($name, $arguments, $workspace, $ask_user_emit = null, &$stream_log = null) {
     if ($name === 'read_file') {
         return tool_read_file($arguments, $workspace);
     }
@@ -801,7 +798,7 @@ function execute_tool($name, $arguments, $workspace, $ask_user_emit = null) {
         return tool_run_command($arguments, $workspace);
     }
     if ($name === 'ask_user') {
-        return tool_ask_user($arguments, $workspace, $ask_user_emit);
+        return tool_ask_user($arguments, $workspace, $ask_user_emit, $stream_log);
     }
     return ['ok' => false, 'error_message' => '未知工具: ' . $name];
 }
@@ -1170,12 +1167,17 @@ function agent_message_reasoning_content($message) {
     return '';
 }
 
-function output_sse_event($event) {
-    echo 'data: ' . json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
+function stream_output(&$log, $text) {
+    $log .= $text;
+    echo $text;
     flush();
 }
 
-function output_agent_tool_event($index, $round, $name, $arguments, $result = null) {
+function output_sse_event(&$log, $event) {
+    stream_output($log, 'data: ' . json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n");
+}
+
+function output_agent_tool_event(&$log, $index, $round, $name, $arguments, $result = null) {
     $event = [
         'type' => 'agent_tool',
         'index' => $index,
@@ -1186,11 +1188,11 @@ function output_agent_tool_event($index, $round, $name, $arguments, $result = nu
     if ($result !== null) {
         $event['result'] = $result;
     }
-    output_sse_event($event);
+    output_sse_event($log, $event);
 }
 
-function output_agent_ask_user_event($ask) {
-    output_sse_event([
+function output_agent_ask_user_event(&$log, $ask) {
+    output_sse_event($log, [
         'type' => 'agent_ask_user',
         'id' => $ask['id'],
         'question' => $ask['question'],
@@ -1200,23 +1202,20 @@ function output_agent_ask_user_event($ask) {
     ]);
 }
 
-function output_agent_error_event($status, $body) {
-    output_sse_event(['type' => 'agent_error', 'status' => $status, 'body' => $body]);
-    echo "data: [DONE]\n\n";
-    flush();
-    exit;
+function output_agent_error_event(&$log, $status, $body) {
+    output_sse_event($log, ['type' => 'agent_error', 'status' => $status, 'body' => $body]);
+    stream_output($log, "data: [DONE]\n\n");
 }
 
-function output_chat_completion_chunk($chunk, $choices, $usage = null) {
+function output_chat_completion_chunk(&$log, $chunk, $choices, $usage = null) {
     $chunk['choices'] = $choices;
     if ($usage !== null) {
         $chunk['usage'] = $usage;
     }
-    echo 'data: ' . json_encode($chunk, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
-    flush();
+    stream_output($log, 'data: ' . json_encode($chunk, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n");
 }
 
-function output_agent_stream_delta($chunk, $delta) {
+function output_agent_stream_delta(&$log, $chunk, $delta) {
     $out = [];
     if (isset($delta['role']) && is_string($delta['role'])) {
         $out['role'] = $delta['role'];
@@ -1230,14 +1229,14 @@ function output_agent_stream_delta($chunk, $delta) {
     if (count($out) === 0) {
         return;
     }
-    output_chat_completion_chunk($chunk, [[
+    output_chat_completion_chunk($log, $chunk, [[
         'index' => 0,
         'delta' => $out,
         'finish_reason' => null,
     ]]);
 }
 
-function output_chat_completion_stream($response, $content_streamed = false) {
+function output_chat_completion_stream(&$log, $response, $content_streamed = false) {
     start_sse_stream();
 
     $chunk = [
@@ -1260,7 +1259,7 @@ function output_chat_completion_stream($response, $content_streamed = false) {
         $first_chunk = $chunk;
         $first_chunk['agent_trace'] = $response['agent_trace'];
         $first_chunk['agent_messages'] = $response['agent_messages'];
-        output_chat_completion_chunk($first_chunk, [[
+        output_chat_completion_chunk($log, $first_chunk, [[
             'index' => $choice['index'],
             'delta' => $delta,
             'finish_reason' => null,
@@ -1270,19 +1269,17 @@ function output_chat_completion_stream($response, $content_streamed = false) {
     $finish_chunk = $chunk;
     $finish_chunk['agent_trace'] = $response['agent_trace'];
     $finish_chunk['agent_messages'] = $response['agent_messages'];
-    output_chat_completion_chunk($finish_chunk, [[
+    output_chat_completion_chunk($log, $finish_chunk, [[
         'index' => $choice['index'],
         'delta' => new stdClass(),
         'finish_reason' => $choice['finish_reason'],
     ]]);
 
     if (isset($response['usage'])) {
-        output_chat_completion_chunk($chunk, [], $response['usage']);
+        output_chat_completion_chunk($log, $chunk, [], $response['usage']);
     }
 
-    echo "data: [DONE]\n\n";
-    flush();
-    exit;
+    stream_output($log, "data: [DONE]\n\n");
 }
 
 function agent_request($config) {
@@ -1311,6 +1308,7 @@ function agent_request($config) {
     }
 
     $original_stream = isset($request['stream']) && $request['stream'] === true;
+    $stream_log = '';
     $messages = $request['messages'];
     array_unshift($messages, ['role' => 'system', 'content' => agent_system_prompt($workspace)]);
     $tools = agent_tool_definitions();
@@ -1327,7 +1325,7 @@ function agent_request($config) {
     ];
     $round_has_tool_calls = false;
     $round_forwarded = false;
-    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, $stream_chunk, $request) {
+    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, &$stream_log, $stream_chunk, $request) {
         exit_if_client_aborted($request);
         if (isset($delta['tool_calls']) && is_array($delta['tool_calls']) && count($delta['tool_calls']) > 0) {
             $round_has_tool_calls = true;
@@ -1347,26 +1345,24 @@ function agent_request($config) {
             $stream_started = true;
         }
         $round_forwarded = true;
-        output_agent_stream_delta($stream_chunk, $delta);
+        output_agent_stream_delta($stream_log, $stream_chunk, $delta);
         exit_if_client_aborted($request);
     };
     $ask_user_emit = null;
     if ($original_stream) {
-        $ask_user_emit = function ($ask) use (&$stream_started, $request) {
+        $ask_user_emit = function ($ask) use (&$stream_started, &$stream_log, $request) {
             exit_if_client_aborted($request);
             if (!$stream_started) {
                 start_sse_stream();
                 $stream_started = true;
             }
-            output_agent_ask_user_event($ask);
+            output_agent_ask_user_event($stream_log, $ask);
             exit_if_client_aborted($request);
         };
     }
 
     $round = 0;
-    $agent_requests = [];
-    $agent_responses = [];
-    $agent_codes = [];
+    $agent = [];
     while (true) {
         exit_if_client_aborted($request);
         $round++;
@@ -1379,22 +1375,26 @@ function agent_request($config) {
         unset($payload['stream_options']);
         $round_has_tool_calls = false;
         $round_forwarded = false;
-        $agent_requests[] = $payload;
 
         if ($original_stream) {
             $result = call_model_stream($model, $payload, $emit_delta);
         } else {
             $result = call_model($model, $payload);
         }
-        $agent_responses[] = $result['data'] !== null ? $result['data'] : $result['error'];
-        $agent_codes[] = $result['status'];
+        $agent[] = [
+            'request' => $payload,
+            'code' => $result['status'],
+            'response' => $result['data'] !== null ? $result['data'] : $result['error'],
+        ];
         exit_if_client_aborted($request);
         if (!$result['ok']) {
-            append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error'], $agent_requests, $agent_responses, $agent_codes);
             if ($stream_started) {
                 $error_body = $result['data'] !== null ? json_encode($result['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : $result['error'];
-                output_agent_error_event($result['status'], $error_body);
+                output_agent_error_event($stream_log, $result['status'], $error_body);
+                append_agent_log($request, $result['status'], $stream_log, $agent);
+                exit;
             }
+            append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error'], $agent);
             if ($result['data'] !== null) {
                 output_json($result['status'], $result['data']);
             }
@@ -1484,13 +1484,13 @@ function agent_request($config) {
                     start_sse_stream();
                     $stream_started = true;
                 }
-                output_agent_tool_event(count($trace), $round, $call_name, $display_arguments);
+                output_agent_tool_event($stream_log, count($trace), $round, $call_name, $display_arguments);
                 exit_if_client_aborted($request);
             }
             if (!$arguments_valid) {
                 $tool_result = ['ok' => false, 'error_message' => '工具参数不是合法的 JSON 对象'];
             } else {
-                $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit);
+                $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit, $stream_log);
             }
             $result_common = ['ok' => $tool_result['ok']];
             if (array_key_exists('error_message', $tool_result)) {
@@ -1501,7 +1501,7 @@ function agent_request($config) {
             $tool_result = $result_common + $tool_result;
             exit_if_client_aborted($request);
             if ($original_stream) {
-                output_agent_tool_event(count($trace), $round, $call_name, $display_arguments, $tool_result);
+                output_agent_tool_event($stream_log, count($trace), $round, $call_name, $display_arguments, $tool_result);
             }
             $tool_message = [
                 'role' => 'tool',
@@ -1522,10 +1522,12 @@ function agent_request($config) {
     $response = normalize_chat_completion_response($response, $model['id']);
     $response['agent_trace'] = $trace;
     $response['agent_messages'] = $turn_messages;
-    append_agent_log($request, 200, $response, $agent_requests, $agent_responses, $agent_codes);
     if ($original_stream) {
-        output_chat_completion_stream($response, $content_streamed);
+        output_chat_completion_stream($stream_log, $response, $content_streamed);
+        append_agent_log($request, 200, $stream_log, $agent);
+        exit;
     }
+    append_agent_log($request, 200, $response, $agent);
     output_json(200, $response);
 }
 

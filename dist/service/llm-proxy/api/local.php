@@ -216,16 +216,19 @@ function start_sse_stream() {
     header('X-Accel-Buffering: no');
 }
 
-function output_chat_completion_chunk($chunk, $choices, $usage = null) {
+function output_chat_completion_chunk(&$log, $chunk, $choices, $usage = null) {
     $chunk['choices'] = $choices;
     if ($usage !== null) {
         $chunk['usage'] = $usage;
     }
-    echo 'data: ' . json_encode($chunk, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
+    $text = 'data: ' . json_encode($chunk, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
+    $log .= $text;
+    echo $text;
     flush();
 }
 
-function output_chat_completion_stream($response) {
+function output_chat_completion_stream($response, &$log) {
+    $log = '';
     start_sse_stream();
 
     $chunk = [
@@ -241,7 +244,7 @@ function output_chat_completion_stream($response) {
     $choice = $response['choices'][0];
     $message = $choice['message'];
 
-    output_chat_completion_chunk($chunk, [[
+    output_chat_completion_chunk($log, $chunk, [[
         'index' => $choice['index'],
         'delta' => ['role' => 'assistant', 'content' => isset($message['content']) ? $message['content'] : ''],
         'finish_reason' => null,
@@ -261,7 +264,7 @@ function output_chat_completion_stream($response) {
             ];
         }
         if (count($tool_deltas) > 0) {
-            output_chat_completion_chunk($chunk, [[
+            output_chat_completion_chunk($log, $chunk, [[
                 'index' => $choice['index'],
                 'delta' => ['tool_calls' => $tool_deltas],
                 'finish_reason' => null,
@@ -269,18 +272,19 @@ function output_chat_completion_stream($response) {
         }
     }
 
-    output_chat_completion_chunk($chunk, [[
+    output_chat_completion_chunk($log, $chunk, [[
         'index' => $choice['index'],
         'delta' => new stdClass(),
         'finish_reason' => $choice['finish_reason'],
     ]]);
 
     if (isset($response['usage'])) {
-        output_chat_completion_chunk($chunk, [], $response['usage']);
+        output_chat_completion_chunk($log, $chunk, [], $response['usage']);
     }
 
+    $log .= "data: [DONE]\n\n";
     echo "data: [DONE]\n\n";
-    exit;
+    flush();
 }
 
 function try_output_handled($redis, $key, $request, $original_stream) {
@@ -292,10 +296,13 @@ function try_output_handled($redis, $key, $request, $original_stream) {
     if (!is_array($record) || !isset($record['status']) || $record['status'] !== 'handled') {
         return;
     }
-    append_proxy_log($request, 200, $record['response']);
     if ($original_stream) {
-        output_chat_completion_stream($record['response']);
+        $stream_log = '';
+        output_chat_completion_stream($record['response'], $stream_log);
+        append_proxy_log($request, 200, $stream_log);
+        exit;
     }
+    append_proxy_log($request, 200, $record['response']);
     output_json(200, $record['response']);
 }
 
@@ -308,12 +315,13 @@ function proxy_request($redis) {
     }
 
     $original_stream = isset($request['stream']) && $request['stream'] === true;
+    $log_request = $request;
     $request['stream'] = false;
     $request_json = json_encode($request, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
     $hash = hash('sha256', $request_json);
     $key = PROXY_REQUEST_PREFIX . $hash;
-    try_output_handled($redis, $key, $request, $original_stream);
+    try_output_handled($redis, $key, $log_request, $original_stream);
 
     $saved_at = time();
     $record = ['hash' => $hash, 'request' => $request, 'status' => 'pending', 'response' => null, 'saved_at' => $saved_at];
@@ -324,11 +332,11 @@ function proxy_request($redis) {
     $poll_count = (int)ceil(WAIT_SECONDS / POLL_SECONDS);
     for ($index = 0; $index < $poll_count; $index++) {
         sleep(POLL_SECONDS);
-        try_output_handled($redis, $key, $request, $original_stream);
+        try_output_handled($redis, $key, $log_request, $original_stream);
     }
 
     $elapsed_seconds = microtime(true) - $_SERVER['REQUEST_TIME_FLOAT'];
-    append_proxy_log($request, 429, 'request timeout ' . round($elapsed_seconds, 3) . 's');
+    append_proxy_log($log_request, 429, 'request timeout ' . round($elapsed_seconds, 3) . 's');
     output_error(429, 'request timeout ' . round($elapsed_seconds, 3) . 's');
 }
 
