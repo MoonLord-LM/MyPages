@@ -1554,14 +1554,13 @@ function agent_request($config) {
             fastcgi_finish_request();
         }
         append_agent_log($request, 200, $stream_log, $agent);
-        exit;
+        return;
     }
     output_json(200, $response, false);
     if (function_exists('fastcgi_finish_request')) {
         fastcgi_finish_request();
     }
     append_agent_log($request, 200, $response, $agent);
-    exit;
 }
 
 $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '';

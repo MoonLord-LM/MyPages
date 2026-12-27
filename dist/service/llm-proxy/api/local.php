@@ -353,7 +353,6 @@ function proxy_request($redis) {
     }
     ignore_user_abort(true);
     append_proxy_log($log_request, 429, 'request timeout ' . round($elapsed_seconds, 3) . 's');
-    exit;
 }
 
 function get_request($redis) {
