@@ -422,30 +422,30 @@ function serve_agent_download($token, $name) {
 function tool_read_file($arguments, $workspace) {
     $path_argument = isset($arguments['path']) ? $arguments['path'] : '';
     if (!is_string($path_argument) || trim($path_argument) === '') {
-        return ['ok' => false, 'error' => '缺少必填参数: path'];
+        return ['ok' => false, 'error_message' => '缺少必填参数: path'];
     }
     $path = resolve_workspace_path($path_argument, $workspace);
     if ($path === null) {
-        return ['ok' => false, 'error' => '路径无效'];
+        return ['ok' => false, 'error_message' => '路径无效'];
     }
     if (is_dir($path)) {
-        return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不是文件'];
+        return ['ok' => false, 'path' => $path, 'error_message' => '目标是目录，不是文件'];
     }
     if (!is_file($path)) {
-        return ['ok' => false, 'path' => $path, 'error' => '文件不存在'];
+        return ['ok' => false, 'path' => $path, 'error_message' => '文件不存在'];
     }
     clearstatcache(true, $path);
     $size_bytes = (int)@filesize($path);
     if ($size_bytes >= READ_FILE_MAX_BYTES) {
-        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
+        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error_message' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
     }
     $content = @file_get_contents($path, false, null, 0, READ_FILE_MAX_BYTES);
     if ($content === false) {
-        return ['ok' => false, 'path' => $path, 'error' => '文件读取失败'];
+        return ['ok' => false, 'path' => $path, 'error_message' => '文件读取失败'];
     }
     $size_bytes = strlen($content);
     if ($size_bytes >= READ_FILE_MAX_BYTES) {
-        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
+        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error_message' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
     }
     $modified_time = date('Y-m-d H:i:s', (int)@filemtime($path));
     if (strpos(substr($content, 0, 8192), "\0") !== false) {
@@ -455,7 +455,7 @@ function tool_read_file($arguments, $workspace) {
             'size_bytes' => $size_bytes,
             'modified_time' => $modified_time,
             'is_binary' => true,
-            'error' => '目标是二进制文件，不支持按文本读取',
+            'error_message' => '目标是二进制文件，不支持按文本读取',
         ];
     }
     $content = str_replace(["\r\n", "\r"], "\n", utf8_text($content));
@@ -494,17 +494,17 @@ function count_file_lines($path) {
 function tool_write_file($arguments, $workspace) {
     $path_argument = isset($arguments['path']) ? $arguments['path'] : '';
     if (!is_string($path_argument) || trim($path_argument) === '') {
-        return ['ok' => false, 'error' => '缺少必填参数: path'];
+        return ['ok' => false, 'error_message' => '缺少必填参数: path'];
     }
     $path = resolve_workspace_path($path_argument, $workspace);
     if ($path === null) {
-        return ['ok' => false, 'error' => '路径无效'];
+        return ['ok' => false, 'error_message' => '路径无效'];
     }
     if (is_dir($path)) {
-        return ['ok' => false, 'path' => $path, 'error' => '目标是目录，不能写入文件'];
+        return ['ok' => false, 'path' => $path, 'error_message' => '目标是目录，不能写入文件'];
     }
     if (!array_key_exists('content', $arguments) || !is_string($arguments['content'])) {
-        return ['ok' => false, 'path' => $path, 'error' => '缺少必填参数: content'];
+        return ['ok' => false, 'path' => $path, 'error_message' => '缺少必填参数: content'];
     }
     $content = str_replace(["\r\n", "\r"], "\n", utf8_text($arguments['content']));
     $existed = is_file($path);
@@ -512,7 +512,7 @@ function tool_write_file($arguments, $workspace) {
     $source_modified_time = $existed ? @filemtime($path) : false;
     if ($existed) {
         if (!is_dir(AGENT_BACKUP_DIR) && !@mkdir(AGENT_BACKUP_DIR, 0700, true)) {
-            return ['ok' => false, 'path' => $path, 'error' => '备份失败，未写入文件'];
+            return ['ok' => false, 'path' => $path, 'error_message' => '备份失败，未写入文件'];
         }
         $backup_name = date('Ymd-His') . '-' . bin2hex(random_bytes(32));
         $extension = pathinfo($path, PATHINFO_EXTENSION);
@@ -521,7 +521,7 @@ function tool_write_file($arguments, $workspace) {
         }
         $backup_path = AGENT_BACKUP_DIR . '/' . $backup_name;
         if (!@copy($path, $backup_path)) {
-            return ['ok' => false, 'path' => $path, 'error' => '备份失败，未写入文件'];
+            return ['ok' => false, 'path' => $path, 'error_message' => '备份失败，未写入文件'];
         }
         @chmod($backup_path, 0600);
         if ($source_modified_time !== false) {
@@ -530,11 +530,11 @@ function tool_write_file($arguments, $workspace) {
     }
     $parent = dirname($path);
     if (!is_dir($parent) && !@mkdir($parent, 0755, true)) {
-        return ['ok' => false, 'path' => $path, 'error' => '创建目录失败'];
+        return ['ok' => false, 'path' => $path, 'error_message' => '创建目录失败'];
     }
     $bytes = @file_put_contents($path, $content, LOCK_EX);
     if ($bytes === false) {
-        return ['ok' => false, 'path' => $path, 'error' => '文件写入失败'];
+        return ['ok' => false, 'path' => $path, 'error_message' => '文件写入失败'];
     }
 
     $result = [
@@ -590,14 +590,14 @@ function append_command_output(&$buffer, &$spill, $chunk, $stream_name) {
 function tool_run_command($arguments, $workspace) {
     $command = isset($arguments['command']) ? $arguments['command'] : '';
     if (!is_string($command) || trim($command) === '') {
-        return ['ok' => false, 'error' => '缺少必填参数: command'];
+        return ['ok' => false, 'error_message' => '缺少必填参数: command'];
     }
     $timeout = RUN_TIMEOUT_SECONDS;
     if (isset($arguments['timeout']) && $arguments['timeout'] !== '') {
         $timeout_value = $arguments['timeout'];
         $timeout_text = is_string($timeout_value) ? $timeout_value : json_encode($timeout_value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (!is_numeric($timeout_value) || (int)$timeout_value != $timeout_value || (int)$timeout_value < 1 || (int)$timeout_value > 3600) {
-            return ['ok' => false, 'error' => 'timeout 必须是 1-3600 的整数，当前值: ' . $timeout_text];
+            return ['ok' => false, 'error_message' => 'timeout 必须是 1-3600 的整数，当前值: ' . $timeout_text];
         }
         $timeout = (int)$timeout_value;
     }
@@ -608,7 +608,7 @@ function tool_run_command($arguments, $workspace) {
     $started = microtime(true);
     $process = @proc_open($process_command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $workspace);
     if (!is_resource($process)) {
-        return ['ok' => false, 'error' => '启动进程失败'];
+        return ['ok' => false, 'error_message' => '启动进程失败'];
     }
     fclose($pipes[0]);
     stream_set_blocking($pipes[1], false);
@@ -702,7 +702,7 @@ function tool_run_command($arguments, $workspace) {
         $result['stderr'] = $stderr;
     }
     if ($timed_out) {
-        $result['error'] = '执行超时: ' . $timeout . ' 秒，进程已终止';
+        $result['error_message'] = '执行超时: ' . $timeout . ' 秒，进程已终止';
     }
     return $result;
 }
@@ -710,16 +710,16 @@ function tool_run_command($arguments, $workspace) {
 function tool_ask_user($arguments, $workspace, $on_ask_user) {
     $question = isset($arguments['question']) ? $arguments['question'] : '';
     if (!is_string($question) || trim($question) === '') {
-        return ['ok' => false, 'error' => '缺少必填参数: question'];
+        return ['ok' => false, 'error_message' => '缺少必填参数: question'];
     }
     $options = [];
     if (array_key_exists('options', $arguments) && $arguments['options'] !== null) {
         if (!is_array($arguments['options'])) {
-            return ['ok' => false, 'error' => 'options 必须是字符串数组'];
+            return ['ok' => false, 'error_message' => 'options 必须是字符串数组'];
         }
         foreach ($arguments['options'] as $option) {
             if (!is_string($option)) {
-                return ['ok' => false, 'error' => 'options 必须是字符串数组'];
+                return ['ok' => false, 'error_message' => 'options 必须是字符串数组'];
             }
             $option = trim($option);
             if ($option !== '') {
@@ -728,11 +728,11 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
         }
     }
     if ($on_ask_user === null) {
-        return ['ok' => false, 'error' => '当前非流式请求，不支持向用户提问，请自行决定并说明'];
+        return ['ok' => false, 'error_message' => '当前非流式请求，不支持向用户提问，请自行决定并说明'];
     }
     $ask = create_ask_user(trim($question), $options);
     if ($ask === null) {
-        return ['ok' => false, 'error' => '提问保存失败'];
+        return ['ok' => false, 'error_message' => '提问保存失败'];
     }
     $on_ask_user($ask);
     $deadline = time() + AGENT_ASK_USER_WAIT_SECONDS;
@@ -741,13 +741,13 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
         echo ": ping\n\n";
         flush();
         if (connection_aborted()) {
-            return ['ok' => false, 'cancelled' => true, 'error' => '用户已断开连接'];
+            return ['ok' => false, 'error_message' => '用户已断开连接'];
         }
         $asks = read_ask_users();
         if (isset($asks[$ask['id']])) {
             $current = $asks[$ask['id']];
             if (!empty($current['cancelled'])) {
-                return ['ok' => false, 'cancelled' => true, 'error' => '用户已取消回答'];
+                return ['ok' => false, 'error_message' => '用户已取消回答'];
             }
             if (isset($current['answer']) && is_string($current['answer'])) {
                 return [
@@ -757,7 +757,7 @@ function tool_ask_user($arguments, $workspace, $on_ask_user) {
             }
         }
     }
-    return ['ok' => false, 'cancelled' => true, 'error' => '等待用户回答超时'];
+    return ['ok' => false, 'error_message' => '等待用户回答超时'];
 }
 
 function execute_tool($name, $arguments, $workspace, $ask_user_emit = null) {
@@ -773,7 +773,7 @@ function execute_tool($name, $arguments, $workspace, $ask_user_emit = null) {
     if ($name === 'ask_user') {
         return tool_ask_user($arguments, $workspace, $ask_user_emit);
     }
-    return ['ok' => false, 'error' => '未知工具: ' . $name];
+    return ['ok' => false, 'error_message' => '未知工具: ' . $name];
 }
 
 function agent_tool_definitions() {
@@ -1452,16 +1452,16 @@ function agent_request($config) {
                 exit_if_client_aborted($request);
             }
             if (!$arguments_valid) {
-                $tool_result = ['ok' => false, 'error' => '工具参数不是合法的 JSON 对象'];
+                $tool_result = ['ok' => false, 'error_message' => '工具参数不是合法的 JSON 对象'];
             } else {
                 $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit);
             }
             $result_common = ['ok' => $tool_result['ok']];
-            if (array_key_exists('error', $tool_result)) {
-                $result_common['error'] = $tool_result['error'];
+            if (array_key_exists('error_message', $tool_result)) {
+                $result_common['error_message'] = $tool_result['error_message'];
             }
             $result_common['cost_time_ms'] = (int)round((microtime(true) - $tool_started) * 1000);
-            unset($tool_result['ok'], $tool_result['error']);
+            unset($tool_result['ok'], $tool_result['error_message']);
             $tool_result = $result_common + $tool_result;
             exit_if_client_aborted($request);
             if ($original_stream) {
