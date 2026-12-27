@@ -1068,7 +1068,13 @@ body { overflow-x: clip; }
       let submitting = false;
       let expired = false;
       let closed = false;
-      let remaining = typeof payload.timeout_seconds === 'number' && payload.timeout_seconds > 0 ? Math.floor(payload.timeout_seconds) : 0;
+      const timeoutMs = (typeof payload.timeout_seconds === 'number' && payload.timeout_seconds > 0 ? Math.floor(payload.timeout_seconds) : 0) * 1000;
+      const serverExpiresMs = typeof payload.expires_at === 'number' && payload.expires_at > 0 ? payload.expires_at * 1000 : 0;
+      let expiresAt = serverExpiresMs;
+      if (timeoutMs > 0) {
+        const localExpires = Date.now() + timeoutMs;
+        expiresAt = expiresAt > 0 ? Math.min(expiresAt, localExpires) : localExpires;
+      }
       let countdownTimer = null;
       function setDisabled(disabled) {
         controls.forEach(function (control) { control.disabled = disabled; });
@@ -1079,7 +1085,12 @@ body { overflow-x: clip; }
           countdownTimer = null;
         }
       }
+      function onVisibilityChange() {
+        if (!document.hidden) renderCountdown();
+      }
       function renderCountdown() {
+        if (expired || closed) return;
+        const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
         if (remaining > 0) {
           status.textContent = '等待你的回答…（剩余 ' + remaining + ' 秒）';
           return;
@@ -1091,6 +1102,8 @@ body { overflow-x: clip; }
       }
       function removeCard() {
         stopCountdown();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('focus', renderCountdown);
         if (card.parentNode) card.parentNode.removeChild(card);
       }
       closeButton.addEventListener('click', function () {
@@ -1103,12 +1116,11 @@ body { overflow-x: clip; }
           body: JSON.stringify({ id: payload.id, action: 'cancel' })
         }).catch(function () {});
       });
-      if (remaining > 0) {
+      if (expiresAt > 0) {
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('focus', renderCountdown);
+        countdownTimer = window.setInterval(renderCountdown, 500);
         renderCountdown();
-        countdownTimer = window.setInterval(function () {
-          remaining -= 1;
-          renderCountdown();
-        }, 1000);
       }
       async function submitAnswer(answer, chosen) {
         if (submitting || expired || closed) return;
