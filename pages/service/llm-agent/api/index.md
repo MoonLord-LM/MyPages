@@ -2,7 +2,7 @@
 
 ## LLM Agent 服务
 
-在 LLM 代理服务的基础上，加入系统提示词和工具调用支持  
+基于一些免费的 API 资源，加入系统提示词和工具调用支持，实现简单的 LLM Agent 服务  
 可用工具：读取文件 `read_file`、写入文件 `write_file`、执行命令 `run_command`、询问用户 `ask_user`  
 查看源代码：[index.php ](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-agent/api/index.php)  
 
