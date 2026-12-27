@@ -465,8 +465,30 @@ function tool_read_file($arguments, $workspace) {
         'path' => $path,
         'size_bytes' => $size_bytes,
         'modified_time' => $modified_time,
+        'total_lines' => $content === '' ? 0 : substr_count($content, "\n") + 1,
         'content' => $content,
     ];
+}
+
+function count_file_lines($path) {
+    $handle = @fopen($path, 'rb');
+    if ($handle === false) {
+        return 0;
+    }
+    $lines = 0;
+    $has_content = false;
+    while (!feof($handle)) {
+        $chunk = fread($handle, 8192);
+        if ($chunk === false) {
+            break;
+        }
+        if ($chunk !== '') {
+            $has_content = true;
+            $lines += substr_count($chunk, "\n");
+        }
+    }
+    fclose($handle);
+    return $has_content ? $lines + 1 : 0;
 }
 
 function tool_write_file($arguments, $workspace) {
@@ -487,6 +509,7 @@ function tool_write_file($arguments, $workspace) {
     $content = str_replace(["\r\n", "\r"], "\n", utf8_text($arguments['content']));
     $existed = is_file($path);
     $backup_path = null;
+    $source_modified_time = $existed ? @filemtime($path) : false;
     if ($existed) {
         if (!is_dir(AGENT_BACKUP_DIR) && !@mkdir(AGENT_BACKUP_DIR, 0700, true)) {
             return ['ok' => false, 'path' => $path, 'error' => '备份失败，未写入文件'];
@@ -501,6 +524,9 @@ function tool_write_file($arguments, $workspace) {
             return ['ok' => false, 'path' => $path, 'error' => '备份失败，未写入文件'];
         }
         @chmod($backup_path, 0600);
+        if ($source_modified_time !== false) {
+            @touch($backup_path, $source_modified_time);
+        }
     }
     $parent = dirname($path);
     if (!is_dir($parent) && !@mkdir($parent, 0755, true)) {
@@ -511,15 +537,22 @@ function tool_write_file($arguments, $workspace) {
         return ['ok' => false, 'path' => $path, 'error' => '文件写入失败'];
     }
 
-    return [
+    $result = [
         'ok' => true,
         'path' => $path,
-        'created' => !$existed,
-        'backup' => $backup_path,
         'size_bytes' => $bytes,
         'modified_time' => date('Y-m-d H:i:s', (int)@filemtime($path)),
         'total_lines' => $content === '' ? 0 : substr_count($content, "\n") + 1,
+        'created' => !$existed,
     ];
+    if ($existed) {
+        clearstatcache(true, $backup_path);
+        $result['backup_path'] = $backup_path;
+        $result['backup_size_bytes'] = (int)@filesize($backup_path);
+        $result['backup_modified_time'] = date('Y-m-d H:i:s', (int)@filemtime($backup_path));
+        $result['backup_total_lines'] = count_file_lines($backup_path);
+    }
+    return $result;
 }
 
 // 命令输出超过上限时写入临时文件，避免占满内存和撑爆上下文
@@ -639,32 +672,34 @@ function tool_run_command($arguments, $workspace) {
     if ($exit_code === null) {
         $exit_code = $close_code;
     }
-    $duration_ms = (int)round((microtime(true) - $started) * 1000);
+    $run_time_ms = (int)round((microtime(true) - $started) * 1000);
 
     $stdout = utf8_text($stdout);
     $stderr = utf8_text($stderr);
-    $timed_out = in_array($exit_code, [124, 137, -1], true) && $duration_ms >= $timeout * 1000;
+    $timed_out = in_array($exit_code, [124, 137, -1], true) && $run_time_ms >= $timeout * 1000;
     $result = [
         'ok' => $exit_code === 0 && !$timed_out,
         'command' => $command,
         'exit_code' => $exit_code,
         'timed_out' => $timed_out,
-        'stdout' => $stdout,
-        'stderr' => $stderr,
-        'duration_ms' => $duration_ms,
         'working_directory' => $workspace,
+        'run_time_ms' => $run_time_ms,
     ];
     if (is_array($stdout_spill)) {
         clearstatcache(true, $stdout_spill['path']);
         $result['stdout_file'] = $stdout_spill['path'];
-        $result['stdout_file_size'] = (int)@filesize($stdout_spill['path']);
+        $result['stdout_size_bytes'] = (int)@filesize($stdout_spill['path']);
         $result['stdout_url'] = download_url($stdout_spill['token'], $stdout_spill['name']);
+    } else {
+        $result['stdout'] = $stdout;
     }
     if (is_array($stderr_spill)) {
         clearstatcache(true, $stderr_spill['path']);
         $result['stderr_file'] = $stderr_spill['path'];
-        $result['stderr_file_size'] = (int)@filesize($stderr_spill['path']);
+        $result['stderr_size_bytes'] = (int)@filesize($stderr_spill['path']);
         $result['stderr_url'] = download_url($stderr_spill['token'], $stderr_spill['name']);
+    } else {
+        $result['stderr'] = $stderr;
     }
     if ($timed_out) {
         $result['error'] = '执行超时: ' . $timeout . ' 秒，进程已终止';
@@ -1397,6 +1432,7 @@ function agent_request($config) {
 
         foreach ($normalized_calls as $tool_call) {
             exit_if_client_aborted($request);
+            $tool_started = microtime(true);
             $call_name = $tool_call['function']['name'];
             $raw_arguments = $tool_call['function']['arguments'];
             $arguments = json_decode($raw_arguments, true);
@@ -1420,6 +1456,13 @@ function agent_request($config) {
             } else {
                 $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit);
             }
+            $result_common = ['ok' => $tool_result['ok']];
+            if (array_key_exists('error', $tool_result)) {
+                $result_common['error'] = $tool_result['error'];
+            }
+            $result_common['cost_time_ms'] = (int)round((microtime(true) - $tool_started) * 1000);
+            unset($tool_result['ok'], $tool_result['error']);
+            $tool_result = $result_common + $tool_result;
             exit_if_client_aborted($request);
             if ($original_stream) {
                 output_agent_tool_event(count($trace), $round, $call_name, $display_arguments, $tool_result);

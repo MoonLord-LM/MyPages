@@ -22,6 +22,8 @@
 
 ### 2. 工具清单
 
+#### 2.1 工具调用参数：
+
 | 工具 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | `read_file`   | `path`     | 文本 | 是 | 读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB） |
@@ -32,32 +34,35 @@
 | `ask_user`    | `question` | 文本 | 是 | 要向用户提出的问题 |
 |               | `options`  | 数组 | 否 | 提供的选项列表（文本数组，用户可以手动输入或不选） |
 
-工具返回字段（JSON）：
+#### 2.2 工具返回字段：
 
 **通用**：
 
-- 成功：`{ ok }`
-- 失败：`{ ok, error }`
+- 成功：{ ok=true, cost_time_ms }
+- 失败：{ ok=false, error, cost_time_ms }
 
 **read_file**：
 
-- 成功：`{ path, size_bytes, modified_time, content }`
-- 失败：`{ path, size_bytes, modified_time, is_binary }`
+- 成功：{ path, size_bytes, modified_time, total_lines, content }
+- 失败：{ path, size_bytes, modified_time, is_binary }
 
 **write_file**：
 
-- 成功：`{ path, created, backup, size_bytes, modified_time, total_lines }`
-- 失败：`{ path }`
+- 成功：{ path, size_bytes, modified_time, total_lines, created=true }
+- 成功：{ path, size_bytes, modified_time, total_lines, created=false, backup_path, backup_size_bytes, backup_modified_time, backup_total_lines }
+- 失败：{ path }
 
 **run_command**：
 
-- 成功：`{ command, exit_code, timed_out, stdout, stderr, duration_ms, working_directory, stdout_file, stdout_file_size, stdout_url, stderr_file, stderr_file_size, stderr_url }`
-- 失败：`{ command, exit_code, timed_out, stdout, stderr, duration_ms, working_directory, stdout_file, stdout_file_size, stdout_url, stderr_file, stderr_file_size, stderr_url }`
+- 成功：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout, stderr }
+- 成功：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout_file, stdout_size_bytes, stdout_url, stderr_file, stderr_size_bytes, stderr_url }
+- 失败：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout, stderr }
+- 失败：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout_file, stdout_size_bytes, stdout_url, stderr_file, stderr_size_bytes, stderr_url }
 
 **ask_user**：
 
-- 成功：`{ answer }`
-- 失败：`{ cancelled }`
+- 成功：{ answer }
+- 失败：{ cancelled }
 
 ### 3. 提示词清单
 
