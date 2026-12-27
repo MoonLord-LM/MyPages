@@ -879,11 +879,11 @@
       let submitting = false;
       let expired = false;
       let closed = false;
-      const timeoutMs = (typeof payload.timeout_seconds === 'number' && payload.timeout_seconds > 0 ? Math.floor(payload.timeout_seconds) : 0) * 1000;
+      const waitMs = (typeof payload.wait_seconds === 'number' && payload.wait_seconds > 0 ? Math.floor(payload.wait_seconds) : 0) * 1000;
       const serverExpiresMs = typeof payload.expires_at === 'number' && payload.expires_at > 0 ? payload.expires_at * 1000 : 0;
       let expiresAt = serverExpiresMs;
-      if (timeoutMs > 0) {
-        const localExpires = Date.now() + timeoutMs;
+      if (waitMs > 0) {
+        const localExpires = Date.now() + waitMs;
         expiresAt = expiresAt > 0 ? Math.min(expiresAt, localExpires) : localExpires;
       }
       let countdownTimer = null;
