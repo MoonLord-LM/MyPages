@@ -828,7 +828,7 @@ function agent_tool_definitions() {
                     'type' => 'object',
                     'properties' => [
                         'path' => ['type' => 'string', 'description' => '写入文件路径（相对工作目录，或绝对路径）'],
-                        'content' => ['type' => 'string', 'description' => '要写入的文本内容（UTF-8 编码，\n 换行符）'],
+                        'content' => ['type' => 'string', 'description' => '要写入的文本内容（UTF-8 编码）'],
                     ],
                     'required' => ['path', 'content'],
                 ],
