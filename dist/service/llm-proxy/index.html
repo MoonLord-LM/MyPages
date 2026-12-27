@@ -949,6 +949,14 @@ body { overflow-x: clip; }
       return contentText(message.content);
     }
 
+    function extractResponseReasoning(payload) {
+      const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
+      if (!choice) return '';
+      const message = choice.message || choice.delta || {};
+      if (typeof message.reasoning_content === 'string') return message.reasoning_content;
+      return '';
+    }
+
     async function readCompletion(response, contentEl, reasoningItem, replyView) {
       let folded = false;
       function foldProcess() {
@@ -964,10 +972,11 @@ body { overflow-x: clip; }
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           return {
             text: extractResponseText(payload),
-            finishReason: choice && choice.finish_reason ? choice.finish_reason : ''
+            finishReason: choice && choice.finish_reason ? choice.finish_reason : '',
+            reasoning: extractResponseReasoning(payload)
           };
         } catch (error) {
-          if (error instanceof SyntaxError) return { text: raw.trim(), finishReason: '' };
+          if (error instanceof SyntaxError) return { text: raw.trim(), finishReason: '', reasoning: '' };
           throw error;
         }
       }
@@ -1024,7 +1033,7 @@ body { overflow-x: clip; }
         if (!choice) return;
         if (choice.finish_reason) finishReason = choice.finish_reason;
         const update = choice.delta || choice.message || {};
-        appendReasoning(update.reasoning_content != null ? update.reasoning_content : update.reasoning);
+        appendReasoning(update.reasoning_content);
         appendText(update.content);
       }
 
@@ -1065,6 +1074,7 @@ body { overflow-x: clip; }
           const payload = JSON.parse(rawBody);
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           fullText = extractResponseText(payload);
+          reasoningText = extractResponseReasoning(payload);
           if (choice && choice.finish_reason) finishReason = choice.finish_reason;
         } catch (error) {
           if (!(error instanceof SyntaxError)) throw error;
@@ -1076,7 +1086,7 @@ body { overflow-x: clip; }
         contentEl.textContent = visibleText;
         scrollToBottom();
       }
-      return { text: fullText, finishReason: finishReason };
+      return { text: fullText, finishReason: finishReason, reasoning: reasoningText };
     }
 
     function finalizeReplyAttempt(replyView, beforeEl, hasNext) {
@@ -1154,7 +1164,7 @@ body { overflow-x: clip; }
           } else {
             try {
               const result = await readCompletion(response, replyView.content, replyView.reasoning.item, replyView);
-              return { model: model, answer: result.text, finishReason: result.finishReason };
+              return { model: model, answer: result.text, finishReason: result.finishReason, reasoning: result.reasoning || '' };
             } catch (error) {
               if (error && error.name === 'AbortError') throw error;
               failure = error;
@@ -1193,7 +1203,9 @@ body { overflow-x: clip; }
       try {
         const result = await requestWithFallback(requestMessages, replyView, controller.signal);
         const answer = result.answer;
-        messages.push({ role: 'assistant', content: answer });
+        const assistantMessage = { role: 'assistant', content: answer };
+        if (result.reasoning) assistantMessage.reasoning_content = result.reasoning;
+        messages.push(assistantMessage);
         conversationRecords.push({
           '用户输入': text,
           '模型名称': modelLabel(result.model),

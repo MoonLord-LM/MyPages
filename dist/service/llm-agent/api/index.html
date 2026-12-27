@@ -525,7 +525,7 @@ body { overflow-x: clip; }
 }
 </code></pre>
 <ul>
-<li>每个 <code>assistant</code> 消息保留模型返回的 <code>reasoning_content</code>（工具调用轮与最终正文轮都保留，上游返回 <code>reasoning</code> 别名的统一为 <code>reasoning_content</code>，未返回则不带该字段）。</li>
+<li>每个 <code>assistant</code> 消息保留模型返回的 <code>reasoning_content</code>（工具调用轮与最终正文轮都保留）；只识别 <code>reasoning_content</code> 字段，未返回或为空字符串时不带该字段（与 llm-proxy 聊天页的历史 assistant 消息格式一致）。</li>
 <li>工具调用轮的 <code>assistant</code> 消息 <code>content</code> 为空时统一为 <code>null</code>，<code>function.arguments</code> 为 JSON 字符串，<code>id</code> 保持不变。</li>
 <li>每个 <code>tool_call</code> 后紧跟对应 <code>tool_call_id</code> 的 <code>tool</code> 消息；同一轮多次工具循环即重复的 <code>assistant(tool_calls) → tool</code> 对，最后接最终 <code>assistant</code> 正文。</li>
 </ul>

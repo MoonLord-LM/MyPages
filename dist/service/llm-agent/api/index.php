@@ -949,8 +949,6 @@ function call_model_stream($model, $payload, $on_delta) {
         }
         if (isset($delta['reasoning_content']) && is_string($delta['reasoning_content'])) {
             $state['reasoning_content'] .= $delta['reasoning_content'];
-        } elseif (isset($delta['reasoning']) && is_string($delta['reasoning'])) {
-            $state['reasoning_content'] .= $delta['reasoning'];
         }
         if (isset($delta['tool_calls']) && is_array($delta['tool_calls'])) {
             foreach ($delta['tool_calls'] as $position => $tool_call) {
@@ -1091,6 +1089,13 @@ function normalize_chat_completion_response($response, $model_id) {
     return $response;
 }
 
+function agent_message_reasoning_content($message) {
+    if (isset($message['reasoning_content']) && is_string($message['reasoning_content']) && $message['reasoning_content'] !== '') {
+        return $message['reasoning_content'];
+    }
+    return '';
+}
+
 function output_sse_event($event) {
     echo 'data: ' . json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n";
     flush();
@@ -1147,8 +1152,6 @@ function output_agent_stream_delta($chunk, $delta) {
     }
     if (isset($delta['reasoning_content']) && is_string($delta['reasoning_content'])) {
         $out['reasoning_content'] = $delta['reasoning_content'];
-    } elseif (isset($delta['reasoning']) && is_string($delta['reasoning'])) {
-        $out['reasoning_content'] = $delta['reasoning'];
     }
     if (count($out) === 0) {
         return;
@@ -1259,7 +1262,7 @@ function agent_request($config) {
         if ($round_has_tool_calls) {
             return;
         }
-        $reasoning = isset($delta['reasoning_content']) ? $delta['reasoning_content'] : (isset($delta['reasoning']) ? $delta['reasoning'] : null);
+        $reasoning = isset($delta['reasoning_content']) ? $delta['reasoning_content'] : null;
         $has_reasoning = is_string($reasoning) && $reasoning !== '';
         $has_content = isset($delta['content']) && $delta['content'] !== null && $delta['content'] !== '';
         if (!$has_reasoning && !$has_content) {
@@ -1337,10 +1340,9 @@ function agent_request($config) {
                 }
             }
             $final_message = ['role' => 'assistant', 'content' => $final_content];
-            if (isset($message['reasoning_content']) && is_string($message['reasoning_content']) && $message['reasoning_content'] !== '') {
-                $final_message['reasoning_content'] = $message['reasoning_content'];
-            } elseif (isset($message['reasoning']) && is_string($message['reasoning']) && $message['reasoning'] !== '') {
-                $final_message['reasoning_content'] = $message['reasoning'];
+            $reasoning_content = agent_message_reasoning_content($message);
+            if ($reasoning_content !== '') {
+                $final_message['reasoning_content'] = $reasoning_content;
             }
             $turn_messages[] = $final_message;
             break;
@@ -1376,16 +1378,8 @@ function agent_request($config) {
             'role' => 'assistant',
             'content' => $assistant_content,
         ];
-        $has_reasoning_content = false;
-        $reasoning_content = '';
-        if (isset($message['reasoning_content']) && is_string($message['reasoning_content'])) {
-            $has_reasoning_content = true;
-            $reasoning_content = $message['reasoning_content'];
-        } elseif (isset($message['reasoning']) && is_string($message['reasoning'])) {
-            $has_reasoning_content = true;
-            $reasoning_content = $message['reasoning'];
-        }
-        if ($has_reasoning_content) {
+        $reasoning_content = agent_message_reasoning_content($message);
+        if ($reasoning_content !== '') {
             $assistant_message['reasoning_content'] = $reasoning_content;
         }
         $assistant_message['tool_calls'] = $normalized_calls;
