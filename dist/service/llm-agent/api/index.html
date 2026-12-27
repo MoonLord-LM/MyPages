@@ -339,7 +339,7 @@ body { overflow-x: clip; }
 <td>POST 提交回复</td>
 </tr>
 <tr>
-<td>https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/{token}/{filename}</td>
+<td>https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/<token>/<filename></td>
 <td>下载生成的文件</td>
 </tr>
 </tbody>
@@ -396,24 +396,57 @@ body { overflow-x: clip; }
 <td><code>question</code></td>
 <td>文本</td>
 <td>是</td>
-<td>要向用户提出的问题（等待最长 300 秒）</td>
+<td>要向用户提出的问题</td>
 </tr>
 <tr>
 <td></td>
 <td><code>options</code></td>
 <td>数组</td>
 <td>否</td>
-<td>回复选项列表（文本数组），用户也可以手动输入文本回复</td>
+<td>提供的选项列表（文本数组，用户可以手动输入或不选）</td>
 </tr>
 </tbody>
 </table>
+<p>工具返回字段（JSON）：</p>
+<p><strong>通用</strong>：</p>
+<ul>
+<li>成功：<code>{ ok }</code></li>
+<li>失败：<code>{ ok, error }</code></li>
+</ul>
+<p><strong>read_file</strong>：</p>
+<ul>
+<li>成功：<code>{ path, size_bytes, modified_time, content }</code></li>
+<li>失败：<code>{ path, size_bytes, modified_time, is_binary }</code></li>
+</ul>
+<p><strong>write_file</strong>：</p>
+<ul>
+<li>成功：<code>{ path, created, backup, size_bytes, modified_time, total_lines }</code></li>
+<li>失败：<code>{ path }</code></li>
+</ul>
+<p><strong>run_command</strong>：</p>
+<ul>
+<li>成功：<code>{ command, exit_code, timed_out, stdout, stderr, duration_ms, working_directory, stdout_file, stdout_file_size, stdout_url, stderr_file, stderr_file_size, stderr_url }</code></li>
+<li>失败：<code>{ command, exit_code, timed_out, stdout, stderr, duration_ms, working_directory, stdout_file, stdout_file_size, stdout_url, stderr_file, stderr_file_size, stderr_url }</code></li>
+</ul>
+<p><strong>ask_user</strong>：</p>
+<ul>
+<li>成功：<code>{ answer }</code></li>
+<li>失败：<code>{ cancelled }</code></li>
+</ul>
 <h3>3. 提示词清单</h3>
 <h4>3.1 系统提示词</h4>
 <pre><code>你是一个 LLM Agent 智能助手，可以调用 LLM 工具完成任务。
 可用工具：read_file（读取文件）、write_file（写入文件）、run_command（执行命令）、ask_user（询问用户）。
-为了完成复杂的任务：可以组合使用这些工具，可以尝试使用系统内的各种命令、软件、组件等，可以尝试编写 shell、python 脚本等，可以尝试访问互联网获取需要的数据或软件等。
+
 需要用户确认方案或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。
+对于关键的外部信息，或者命令执行的效果，使用工具进行确认，不做凭空猜测。
 最终回答时，使用和用户提问相同的语言。
+
+为了完成复杂的任务：
+1. 可以组合使用可用工具
+2. 可以尝试使用系统内的各种命令、软件、组件等
+3. 可以尝试编写 shell、python 脚本代码等
+4. 可以尝试访问互联网获取需要的数据或软件等
 
 当前日期：`{date}`
 操作系统：`{system}`
@@ -421,11 +454,10 @@ body { overflow-x: clip; }
 
 可下载文件的保存位置：`/var/tmp/my-llm-agent-downloads/&lt;token&gt;`
 可下载文件的链接格式：`https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/&lt;token&gt;/&lt;URL 编码的文件名&gt;`
-需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 token，作为临时文件名，保存好文件后，按格式拼接文件名，得到下载链接
-不需要下载的临时文件，放到 /var/tmp/ 中的其它文件夹
-
-历史对话会保留之前各轮的工具调用（工具名、参数）和返回结果，可以直接引用，不必重复调用
-返回正文回复时，可以简要说明本轮调用的工具与结论
+用户无法直接访问服务器的文件
+因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `&lt;token&gt;`，作为临时文件名，写入到指定位置
+然后，按指定的格式拼接，得到下载链接，提供给用户
+其它不需要下载的普通的临时文件，放到 `/var/tmp/` 中的 `my-llm-agent-downloads` 文件夹以外的位置
 
 需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：
 1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件
@@ -488,46 +520,43 @@ body { overflow-x: clip; }
 </tbody>
 </table>
 <h4>3.3 工具执行错误（返回给模型）</h4>
-<p><strong>通用</strong>：<br>
-<code>工具参数不是合法的 JSON 对象</code>、<code>未知工具: {name}</code>、<code>缺少必填参数: {param}</code></p>
-<p><strong><code>read_file</code></strong>：<br>
-<code>路径无效</code>、<code>目标是目录，不是文件</code>、<code>文件不存在</code>、<code>文件过大（{size} 字节），仅支持读取小于 512KB 的文件</code>、<code>文件过大，仅支持读取小于 512KB 的文件</code>、<code>文件读取失败</code>、<code>目标是二进制文件，不支持按文本读取</code></p>
-<p><strong><code>write_file</code></strong>：<br>
-<code>路径无效</code>、<code>目标是目录，不能写入文件</code>、<code>备份失败，未写入文件</code>、<code>创建目录失败</code>、<code>文件写入失败</code></p>
-<p><strong><code>run_command</code></strong>：<br>
-<code>timeout 必须是 1-3600 的整数</code>、<code>timeout 必须在 1-3600 之间</code>、<code>启动进程失败</code>、<code>执行超时（{timeout} 秒），进程已终止</code></p>
-<p><strong><code>ask_user</code></strong>：<br>
-<code>options 必须是字符串数组</code>、<code>当前非流式请求，不支持向用户提问，请自行决定并说明</code>、<code>提问保存失败</code>、<code>用户已断开连接</code>、<code>用户已取消回答</code>、<code>等待用户回答超时</code></p>
-<h3>4. 多轮对话上下文</h3>
-<p>响应新增 <code>agent_messages</code> 字段：本轮工具循环产生的完整消息列表，按顺序包含 <code>assistant</code>（含 <code>reasoning_content</code>、<code>content: null</code>、<code>tool_calls</code>）、<code>tool</code>（<code>tool_call_id</code> 与结果）、最终 <code>assistant</code> 正文。流式响应中与 <code>agent_trace</code> 一样挂在首/尾 chunk 上；<code>agent_trace</code> 保持原样用于前端展示工具块。</p>
-<p>前端收到响应后，把 <code>agent_messages</code> 原样追加到 <code>messages</code>，下一轮请求随 <code>messages</code> 发回。服务端每轮会在 <code>messages</code> 最前面注入 <code>system</code> 提示词，并在每次调用模型时附带 <code>tools</code>。下一轮请求示例：</p>
-<pre><code class="language-json">{
-  &quot;model&quot;: &quot;glm-4.7-flash&quot;,
-  &quot;stream&quot;: true,
-  &quot;messages&quot;: [
-    { &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;帮我查询北京天气，如果下雨就推荐室内活动。&quot; },
-    {
-      &quot;role&quot;: &quot;assistant&quot;,
-      &quot;reasoning_content&quot;: &quot;首先需要查询北京天气，根据天气结果决定是否搜索室内活动。&quot;,
-      &quot;content&quot;: null,
-      &quot;tool_calls&quot;: [
-        {
-          &quot;id&quot;: &quot;call_001&quot;,
-          &quot;type&quot;: &quot;function&quot;,
-          &quot;function&quot;: { &quot;name&quot;: &quot;get_weather&quot;, &quot;arguments&quot;: &quot;{\&quot;city\&quot;:\&quot;北京\&quot;}&quot; }
-        }
-      ]
-    },
-    { &quot;role&quot;: &quot;tool&quot;, &quot;tool_call_id&quot;: &quot;call_001&quot;, &quot;content&quot;: &quot;{\&quot;weather\&quot;:\&quot;小雨\&quot;,\&quot;temperature\&quot;:12}&quot; },
-    { &quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;北京今天有小雨，气温12℃，出门建议带伞。&quot; },
-    { &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;那就推荐一下附近的室内活动吧。&quot; }
-  ]
-}
-</code></pre>
+<p><strong>通用</strong>：</p>
 <ul>
-<li>每个 <code>assistant</code> 消息保留模型返回的 <code>reasoning_content</code>（工具调用轮与最终正文轮都保留）；只识别 <code>reasoning_content</code> 字段，未返回或为空字符串时不带该字段（与 llm-proxy 聊天页的历史 assistant 消息格式一致）。</li>
-<li>工具调用轮的 <code>assistant</code> 消息 <code>content</code> 为空时统一为 <code>null</code>，<code>function.arguments</code> 为 JSON 字符串，<code>id</code> 保持不变。</li>
-<li>每个 <code>tool_call</code> 后紧跟对应 <code>tool_call_id</code> 的 <code>tool</code> 消息；同一轮多次工具循环即重复的 <code>assistant(tool_calls) → tool</code> 对，最后接最终 <code>assistant</code> 正文。</li>
+<li>工具参数不是合法的 JSON 对象</li>
+<li>未知工具: {name}</li>
+<li>缺少必填参数: {param}</li>
+</ul>
+<p><strong>read_file</strong>：</p>
+<ul>
+<li>路径无效</li>
+<li>目标是目录，不是文件</li>
+<li>文件不存在</li>
+<li>文件过大: {size} 字节，仅支持读取小于 512KB 的文件</li>
+<li>文件读取失败</li>
+<li>目标是二进制文件，不支持按文本读取</li>
+</ul>
+<p><strong>write_file</strong>：</p>
+<ul>
+<li>路径无效</li>
+<li>目标是目录，不能写入文件</li>
+<li>备份失败，未写入文件</li>
+<li>创建目录失败</li>
+<li>文件写入失败</li>
+</ul>
+<p><strong>run_command</strong>：</p>
+<ul>
+<li>timeout 必须是 1-3600 的整数，当前值: {timeout}</li>
+<li>启动进程失败</li>
+<li>执行超时: {timeout} 秒，进程已终止</li>
+</ul>
+<p><strong>ask_user</strong>：</p>
+<ul>
+<li>options 必须是字符串数组</li>
+<li>当前非流式请求，不支持向用户提问，请自行决定并说明</li>
+<li>提问保存失败</li>
+<li>用户已断开连接</li>
+<li>用户已取消回答</li>
+<li>等待用户回答超时</li>
 </ul>
 
 </article>
