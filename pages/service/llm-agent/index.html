@@ -509,7 +509,6 @@
     let followBottom = true;
     let stopRequested = false;
     let lastAbortReply = INTERRUPTED_REPLY;
-    let authSessionId = '';
     let authPromise = null;
     let authResolve = null;
     let authVerifying = false;
@@ -552,31 +551,20 @@
       });
       let data = null;
       try { data = await response.json(); } catch (error) {}
-      if (!response.ok || !data || typeof data.session_id !== 'string' || !data.session_id) {
+      if (!response.ok) {
         const detail = data && data.error ? (data.error.message || data.error.code || '') : '';
         if (response.status === 401 && detail === 'password incorrect') {
           throw new Error('密码错误，请重新输入');
         }
         throw new Error(detail || ('HTTP ' + response.status));
       }
-      return data.session_id;
-    }
-
-    function fetchWithSession(url, options) {
-      const nextOptions = Object.assign({}, options || {});
-      const headers = Object.assign({}, options && options.headers ? options.headers : {});
-      if (authSessionId) headers['X-Session-Id'] = authSessionId;
-      nextOptions.headers = headers;
-      return fetch(url, nextOptions);
     }
 
     async function fetchWithAuth(url, options) {
-      let response = await fetchWithSession(url, options);
+      let response = await fetch(url, options);
       if (response.status !== 401 || response.headers.get('X-Session-ID-Required') !== '1') return response;
-      const hadSession = authSessionId !== '';
-      authSessionId = '';
-      await promptAuth(hadSession ? '验证已过期，请重新输入密码' : '本页功能需要管理员权限，请输入密码使用。');
-      return fetchWithSession(url, options);
+      await promptAuth('本页功能需要管理员权限，请输入密码使用。');
+      return fetch(url, options);
     }
 
     function modelLabel(model) {
@@ -1699,7 +1687,7 @@
       authErrorEl.textContent = '';
       updateAuthControls();
       try {
-        authSessionId = await verifyPassword(password);
+        await verifyPassword(password);
         authVerifying = false;
         authOverlayEl.hidden = true;
         authInputEl.value = '';
