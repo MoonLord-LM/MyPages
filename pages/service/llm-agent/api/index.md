@@ -52,8 +52,8 @@
 需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 token，作为临时文件名，保存好文件后，按格式拼接文件名，得到下载链接
 不需要下载的临时文件，放到 /var/tmp/ 中的其它文件夹
 
-按 LLM Agent 的设计，目前每轮对话，只保留用户消息和最终 assistant 正文（含 reasoning_content）
-在每次返回正文回复时，可以简单总结一下之前调用过哪些工具，拿到过什么结果
+历史对话会保留之前各轮的工具调用（工具名、参数）和返回结果，可以直接引用，不必重复调用
+返回正文回复时，可以简要说明本轮调用的工具与结论
 
 需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：
 1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件
@@ -89,3 +89,38 @@
 
 **`ask_user`**：  
 `options 必须是字符串数组`、`当前非流式请求，不支持向用户提问，请自行决定并说明`、`提问保存失败`、`用户已断开连接`、`用户已取消回答`、`等待用户回答超时`  
+
+### 4. 多轮对话上下文
+
+响应新增 `agent_messages` 字段：本轮工具循环产生的完整消息列表，按顺序包含 `assistant`（含 `reasoning_content`、`content: null`、`tool_calls`）、`tool`（`tool_call_id` 与结果）、最终 `assistant` 正文。流式响应中与 `agent_trace` 一样挂在首/尾 chunk 上；`agent_trace` 保持原样用于前端展示工具块。
+
+前端收到响应后，把 `agent_messages` 原样追加到 `messages`，下一轮请求随 `messages` 发回。服务端每轮会在 `messages` 最前面注入 `system` 提示词，并在每次调用模型时附带 `tools`。下一轮请求示例：
+
+```json
+{
+  "model": "glm-4.7-flash",
+  "stream": true,
+  "messages": [
+    { "role": "user", "content": "帮我查询北京天气，如果下雨就推荐室内活动。" },
+    {
+      "role": "assistant",
+      "reasoning_content": "首先需要查询北京天气，根据天气结果决定是否搜索室内活动。",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call_001",
+          "type": "function",
+          "function": { "name": "get_weather", "arguments": "{\"city\":\"北京\"}" }
+        }
+      ]
+    },
+    { "role": "tool", "tool_call_id": "call_001", "content": "{\"weather\":\"小雨\",\"temperature\":12}" },
+    { "role": "assistant", "content": "北京今天有小雨，气温12℃，出门建议带伞。" },
+    { "role": "user", "content": "那就推荐一下附近的室内活动吧。" }
+  ]
+}
+```
+
+- 每个 `assistant` 消息保留模型返回的 `reasoning_content`（工具调用轮与最终正文轮都保留，上游返回 `reasoning` 别名的统一为 `reasoning_content`，未返回则不带该字段）。
+- 工具调用轮的 `assistant` 消息 `content` 为空时统一为 `null`，`function.arguments` 为 JSON 字符串，`id` 保持不变。
+- 每个 `tool_call` 后紧跟对应 `tool_call_id` 的 `tool` 消息；同一轮多次工具循环即重复的 `assistant(tool_calls) → tool` 对，最后接最终 `assistant` 正文。

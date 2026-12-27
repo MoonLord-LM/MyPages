@@ -1262,15 +1262,6 @@
       return parts.join('\n\n');
     }
 
-    function collectFinalReasoning(replyView) {
-      let reasoning = '';
-      replyView.steps.forEach(function (step) {
-        if (!step.content) return;
-        reasoning = step.reasoning && step.reasoning.text ? step.reasoning.text : '';
-      });
-      return reasoning;
-    }
-
     function renderContentBlocks(replyView) {
       replyView.steps.forEach(function (step) {
         if (!step.content || !step.content.el) return;
@@ -1340,17 +1331,19 @@
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
           const payloadTrace = payload && Array.isArray(payload.agent_trace) ? payload.agent_trace : [];
+          const payloadMessages = payload && Array.isArray(payload.agent_messages) ? payload.agent_messages : [];
           if (payloadTrace.length) reconcileTrace(replyView, payloadTrace);
           appendMessageDelta(message);
           return {
             text: collectAnswerText(replyView),
             finishReason: choice && choice.finish_reason ? choice.finish_reason : '',
-            trace: payloadTrace
+            trace: payloadTrace,
+            agentMessages: payloadMessages
           };
         } catch (error) {
           if (error instanceof SyntaxError) {
             appendContent(replyView, raw.trim());
-            return { text: collectAnswerText(replyView), finishReason: '', trace: [] };
+            return { text: collectAnswerText(replyView), finishReason: '', trace: [], agentMessages: [] };
           }
           throw error;
         }
@@ -1364,6 +1357,7 @@
       let sawData = false;
       let finishReason = '';
       let trace = [];
+      let agentMessages = [];
 
       function handleEvent(data) {
         if (!data || data === '[DONE]') return;
@@ -1386,6 +1380,7 @@
         }
         if (payload && payload.error) extractResponseText(payload);
         if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
+        if (payload && Array.isArray(payload.agent_messages)) agentMessages = payload.agent_messages;
         const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
         if (!choice) return;
         if (choice.finish_reason) finishReason = choice.finish_reason;
@@ -1433,6 +1428,7 @@
           const choice = payload && Array.isArray(payload.choices) ? payload.choices[0] : null;
           const message = choice && (choice.message || choice.delta) ? (choice.message || choice.delta) : {};
           if (payload && Array.isArray(payload.agent_trace)) trace = payload.agent_trace;
+          if (payload && Array.isArray(payload.agent_messages)) agentMessages = payload.agent_messages;
           if (trace.length) reconcileTrace(replyView, trace);
           appendMessageDelta(message);
           if (choice && choice.finish_reason) finishReason = choice.finish_reason;
@@ -1441,7 +1437,7 @@
           appendContent(replyView, rawBody.trim());
         }
       }
-      return { text: collectAnswerText(replyView), finishReason: finishReason, trace: trace };
+      return { text: collectAnswerText(replyView), finishReason: finishReason, trace: trace, agentMessages: agentMessages };
     }
 
     function finalizeReplyAttempt(replyView, beforeEl) {
@@ -1529,7 +1525,7 @@
           } else {
             try {
               const result = await readCompletion(response, replyView);
-              return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [] };
+              return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [], agentMessages: result.agentMessages || [] };
             } catch (error) {
               if (error && error.name === 'AbortError') throw error;
               failure = error;
@@ -1578,10 +1574,12 @@
       try {
         const result = await requestWithFallback(requestMessages, replyView, controller.signal);
         const answer = result.answer;
-        const assistantMessage = { role: 'assistant', content: answer };
-        const reasoningContent = collectFinalReasoning(replyView);
-        if (reasoningContent) assistantMessage.reasoning_content = reasoningContent;
-        messages.push(assistantMessage);
+        const agentMessages = Array.isArray(result.agentMessages) ? result.agentMessages : [];
+        if (agentMessages.length) {
+          agentMessages.forEach(function (message) { messages.push(message); });
+        } else {
+          messages.push({ role: 'assistant', content: answer });
+        }
         conversationRecords.push({
           '用户输入': text,
           '模型名称': modelLabel(result.model),

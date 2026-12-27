@@ -819,11 +819,8 @@ function agent_system_prompt($workspace) {
         '',
         '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>',
         '可下载文件的链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<URL 编码的文件名>',
-        '需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 token，作为临时文件名，保存好文件后，按格式拼接文件名，得到下载链接',
+        '需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 token，作为临时文件名，保存好文件后，按格式拼接文件名，得到可下载链接',
         '不需要下载的临时文件，放到 /var/tmp/ 中的其它文件夹',
-        '',
-        '按 LLM Agent 的设计，目前每轮对话，只保留用户消息和最终 assistant 正文（含 reasoning_content）',
-        '在每次返回正文回复时，可以简单总结一下之前调用过哪些工具，拿到过什么结果',
         '',
         '需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：',
         '1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件',
@@ -1185,6 +1182,7 @@ function output_chat_completion_stream($response, $content_streamed = false) {
         }
         $first_chunk = $chunk;
         $first_chunk['agent_trace'] = $response['agent_trace'];
+        $first_chunk['agent_messages'] = $response['agent_messages'];
         output_chat_completion_chunk($first_chunk, [[
             'index' => $choice['index'],
             'delta' => $delta,
@@ -1194,6 +1192,7 @@ function output_chat_completion_stream($response, $content_streamed = false) {
 
     $finish_chunk = $chunk;
     $finish_chunk['agent_trace'] = $response['agent_trace'];
+    $finish_chunk['agent_messages'] = $response['agent_messages'];
     output_chat_completion_chunk($finish_chunk, [[
         'index' => $choice['index'],
         'delta' => new stdClass(),
@@ -1239,6 +1238,7 @@ function agent_request($config) {
     array_unshift($messages, ['role' => 'system', 'content' => agent_system_prompt($workspace)]);
     $tools = agent_tool_definitions();
     $trace = [];
+    $turn_messages = [];
     $response = null;
     $content_streamed = false;
     $stream_started = false;
@@ -1324,6 +1324,25 @@ function agent_request($config) {
         $tool_calls = isset($message['tool_calls']) && is_array($message['tool_calls']) ? $message['tool_calls'] : [];
         if (count($tool_calls) === 0) {
             $content_streamed = $round_forwarded;
+            $final_content = '';
+            if (isset($message['content'])) {
+                if (is_string($message['content'])) {
+                    $final_content = $message['content'];
+                } elseif (is_array($message['content'])) {
+                    foreach ($message['content'] as $part) {
+                        if (is_array($part) && isset($part['text']) && is_string($part['text'])) {
+                            $final_content .= $part['text'];
+                        }
+                    }
+                }
+            }
+            $final_message = ['role' => 'assistant', 'content' => $final_content];
+            if (isset($message['reasoning_content']) && is_string($message['reasoning_content']) && $message['reasoning_content'] !== '') {
+                $final_message['reasoning_content'] = $message['reasoning_content'];
+            } elseif (isset($message['reasoning']) && is_string($message['reasoning']) && $message['reasoning'] !== '') {
+                $final_message['reasoning_content'] = $message['reasoning'];
+            }
+            $turn_messages[] = $final_message;
             break;
         }
 
@@ -1349,9 +1368,13 @@ function agent_request($config) {
             ];
         }
         // 思考模型（DeepSeek / Kimi / GLM 等）要求工具循环内原样回传 reasoning_content
+        $assistant_content = array_key_exists('content', $message) ? $message['content'] : null;
+        if ($assistant_content === '' || $assistant_content === []) {
+            $assistant_content = null;
+        }
         $assistant_message = [
             'role' => 'assistant',
-            'content' => array_key_exists('content', $message) ? $message['content'] : '',
+            'content' => $assistant_content,
         ];
         $has_reasoning_content = false;
         $reasoning_content = '';
@@ -1367,6 +1390,7 @@ function agent_request($config) {
         }
         $assistant_message['tool_calls'] = $normalized_calls;
         $messages[] = $assistant_message;
+        $turn_messages[] = $assistant_message;
 
         foreach ($normalized_calls as $tool_call) {
             exit_if_client_aborted($request);
@@ -1397,11 +1421,13 @@ function agent_request($config) {
             if ($original_stream) {
                 output_agent_tool_event(count($trace), $round, $call_name, $display_arguments, $tool_result);
             }
-            $messages[] = [
+            $tool_message = [
                 'role' => 'tool',
                 'tool_call_id' => $tool_call['id'],
                 'content' => json_encode($tool_result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ];
+            $messages[] = $tool_message;
+            $turn_messages[] = $tool_message;
             $trace[] = [
                 'round' => $round,
                 'name' => $call_name,
@@ -1413,6 +1439,7 @@ function agent_request($config) {
 
     $response = normalize_chat_completion_response($response, $model['id']);
     $response['agent_trace'] = $trace;
+    $response['agent_messages'] = $turn_messages;
     append_agent_log($request, 200, $response);
     if ($original_stream) {
         output_chat_completion_stream($response, $content_streamed);
