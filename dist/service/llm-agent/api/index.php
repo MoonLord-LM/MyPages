@@ -477,14 +477,26 @@ function count_file_lines($path) {
     }
     $lines = 0;
     $has_content = false;
+    $pending_cr = false;
     while (!feof($handle)) {
         $chunk = fread($handle, 8192);
         if ($chunk === false) {
             break;
         }
-        if ($chunk !== '') {
-            $has_content = true;
-            $lines += substr_count($chunk, "\n");
+        if (strlen($chunk) === 0) {
+            continue;
+        }
+        $has_content = true;
+        $offset = 0;
+        if ($pending_cr && $chunk[0] === "\n") {
+            $offset = 1;
+        }
+        $pending_cr = false;
+        $segment = $offset > 0 ? substr($chunk, $offset) : $chunk;
+        // 按 \r\n、\r 归一成 \n 后的换行数统计
+        $lines += substr_count($segment, "\n") + substr_count($segment, "\r") - substr_count($segment, "\r\n");
+        if (substr($segment, -1) === "\r") {
+            $pending_cr = true;
         }
     }
     fclose($handle);
@@ -555,36 +567,48 @@ function tool_write_file($arguments, $workspace) {
     return $result;
 }
 
-// 命令输出超过上限时写入临时文件，避免占满内存和撑爆上下文
-function append_command_output(&$buffer, &$spill, $chunk, $stream_name) {
-    if (is_array($spill)) {
-        fwrite($spill['handle'], $chunk);
+// stdout 与 stderr 总量超过上限时一起写入临时文件，避免占满内存和撑爆上下文
+function append_command_output(&$stdout, &$stderr, &$spills, $stream_index, $chunk) {
+    if ($spills === false) {
         return;
     }
-    if ($spill === false) {
+    if (is_array($spills)) {
+        fwrite($spills[$stream_index]['handle'], $chunk);
         return;
     }
-    if (strlen($buffer) + strlen($chunk) < RUN_OUTPUT_MAX_BYTES) {
-        $buffer .= $chunk;
+    if ($stream_index === 0) {
+        $stdout .= $chunk;
+    } else {
+        $stderr .= $chunk;
+    }
+    if (strlen($stdout) + strlen($stderr) < RUN_OUTPUT_MAX_BYTES) {
         return;
     }
     $dir = download_dir();
     if ($dir === null) {
-        $spill = false;
+        $spills = false;
         return;
     }
-    $token = create_download_token();
-    $path = $dir . '/' . $token;
-    $handle = @fopen($path, 'wb');
-    if ($handle === false) {
-        $spill = false;
-        return;
+    $spills = [];
+    foreach (['stdout', 'stderr'] as $index => $stream_name) {
+        $token = create_download_token();
+        $path = $dir . '/' . $token;
+        $handle = @fopen($path, 'wb');
+        if ($handle === false) {
+            foreach ($spills as $spill) {
+                fclose($spill['handle']);
+                @unlink($spill['path']);
+            }
+            $spills = false;
+            return;
+        }
+        @chmod($path, 0600);
+        $spills[$index] = ['token' => $token, 'name' => $stream_name . '.log', 'path' => $path, 'handle' => $handle];
     }
-    @chmod($path, 0600);
-    fwrite($handle, $buffer);
-    fwrite($handle, $chunk);
-    $buffer = '';
-    $spill = ['token' => $token, 'name' => $stream_name . '.log', 'path' => $path, 'handle' => $handle];
+    fwrite($spills[0]['handle'], $stdout);
+    fwrite($spills[1]['handle'], $stderr);
+    $stdout = '';
+    $stderr = '';
 }
 
 function tool_run_command($arguments, $workspace) {
@@ -616,8 +640,7 @@ function tool_run_command($arguments, $workspace) {
 
     $stdout = '';
     $stderr = '';
-    $stdout_spill = null;
-    $stderr_spill = null;
+    $spills = null;
     $exit_code = null;
     $running = true;
     $deadline = $started + $timeout + 10;
@@ -639,9 +662,9 @@ function tool_run_command($arguments, $workspace) {
                     continue;
                 }
                 if ($stream === $pipes[1]) {
-                    append_command_output($stdout, $stdout_spill, $chunk, 'stdout');
+                    append_command_output($stdout, $stderr, $spills, 0, $chunk);
                 } else {
-                    append_command_output($stderr, $stderr_spill, $chunk, 'stderr');
+                    append_command_output($stdout, $stderr, $spills, 1, $chunk);
                 }
             }
         } else {
@@ -660,11 +683,10 @@ function tool_run_command($arguments, $workspace) {
             break;
         }
     }
-    if (is_array($stdout_spill)) {
-        fclose($stdout_spill['handle']);
-    }
-    if (is_array($stderr_spill)) {
-        fclose($stderr_spill['handle']);
+    if (is_array($spills)) {
+        foreach ($spills as $spill) {
+            fclose($spill['handle']);
+        }
     }
     fclose($pipes[1]);
     fclose($pipes[2]);
@@ -685,20 +707,17 @@ function tool_run_command($arguments, $workspace) {
         'working_directory' => $workspace,
         'run_time_ms' => $run_time_ms,
     ];
-    if (is_array($stdout_spill)) {
-        clearstatcache(true, $stdout_spill['path']);
-        $result['stdout_file'] = $stdout_spill['path'];
-        $result['stdout_size_bytes'] = (int)@filesize($stdout_spill['path']);
-        $result['stdout_url'] = download_url($stdout_spill['token'], $stdout_spill['name']);
+    if (is_array($spills)) {
+        clearstatcache(true, $spills[0]['path']);
+        $result['stdout_file'] = $spills[0]['path'];
+        $result['stdout_size_bytes'] = (int)@filesize($spills[0]['path']);
+        $result['stdout_url'] = download_url($spills[0]['token'], $spills[0]['name']);
+        clearstatcache(true, $spills[1]['path']);
+        $result['stderr_file'] = $spills[1]['path'];
+        $result['stderr_size_bytes'] = (int)@filesize($spills[1]['path']);
+        $result['stderr_url'] = download_url($spills[1]['token'], $spills[1]['name']);
     } else {
         $result['stdout'] = $stdout;
-    }
-    if (is_array($stderr_spill)) {
-        clearstatcache(true, $stderr_spill['path']);
-        $result['stderr_file'] = $stderr_spill['path'];
-        $result['stderr_size_bytes'] = (int)@filesize($stderr_spill['path']);
-        $result['stderr_url'] = download_url($stderr_spill['token'], $stderr_spill['name']);
-    } else {
         $result['stderr'] = $stderr;
     }
     if ($timed_out) {
@@ -782,7 +801,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'read_file',
-                'description' => '读取文本文件，返回文件内容、文件大小、修改时间。',
+                'description' => '读取文本文件，返回文件内容、大小、修改时间、行数。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
