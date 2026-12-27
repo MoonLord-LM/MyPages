@@ -14,6 +14,7 @@ const AGENT_LOG = '/var/www/config/agent.log';
 const AGENT_LOG_MAX_BYTES = 5 * 1024 * 1024;
 const AGENT_SESSIONS_FILE = '/var/www/config/agent.sessions.json';
 const AGENT_SESSION_TTL = 24 * 60 * 60;
+const AGENT_SESSION_COOKIE = 'llm_agent_session';
 const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
 const AGENT_ASK_USER_TTL = 24 * 60 * 60;
 const AGENT_ASK_USER_WAIT_SECONDS = 300;
@@ -204,7 +205,7 @@ function create_session() {
 }
 
 function check_session() {
-    $session_id = isset($_SERVER['HTTP_X_SESSION_ID']) ? trim((string)$_SERVER['HTTP_X_SESSION_ID']) : '';
+    $session_id = isset($_COOKIE[AGENT_SESSION_COOKIE]) ? trim((string)$_COOKIE[AGENT_SESSION_COOKIE]) : '';
     if ($session_id === '') {
         return false;
     }
@@ -322,7 +323,14 @@ function verify_auth() {
     if ($session === null) {
         output_error(500, 'session unavailable');
     }
-    output_json(200, $session);
+    setcookie(AGENT_SESSION_COOKIE, $session['session_id'], [
+        'expires' => $session['expires_at'],
+        'path' => '/service/llm-agent/',
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    output_json(200, ['ok' => true, 'expires_at' => $session['expires_at']]);
 }
 
 function workspace_dir() {
