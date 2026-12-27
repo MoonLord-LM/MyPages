@@ -652,19 +652,9 @@
       return finished ? timeText + '  总耗时 ' + formatDuration(Date.now() - replyView.requestStartedAt.getTime()) : timeText;
     }
 
-    function foldFinishedProcess(replyView) {
-      replyView.steps.forEach(function (step) {
-        if (step.reasoning) step.reasoning.details.open = false;
-      });
-      replyView.toolBlocks.forEach(function (tools) {
-        tools.details.open = false;
-      });
-      if (replyView.currentToolBlock) replyView.currentToolBlock.details.open = false;
-    }
-
     function ensureOpenStep(replyView) {
       if (replyView.currentStep && !replyView.currentStep.closed) return replyView.currentStep;
-      if (replyView.steps.length > 0) foldFinishedProcess(replyView);
+      if (replyView.steps.length > 0) closeProcessBlocks(replyView);
       const step = { reasoning: null, content: null, closed: false };
       replyView.steps.push(step);
       replyView.currentStep = step;
@@ -1492,7 +1482,8 @@
             body: JSON.stringify({
               model: model.id,
               messages: requestMessages,
-              stream: true
+              stream: true,
+              stream_options: { include_usage: true }
             }),
             signal: signal
           });

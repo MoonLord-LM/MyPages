@@ -1049,7 +1049,11 @@ function call_model_stream($model, $payload, $on_delta) {
             }
         }
         if ($on_delta !== null) {
-            $on_delta($delta);
+            $on_delta($delta, [
+                'id' => $state['id'],
+                'created' => $state['created'],
+                'model' => $state['model'],
+            ]);
         }
     };
     $headers = ['Content-Type: application/json'];
@@ -1317,15 +1321,10 @@ function agent_request($config) {
     $response = null;
     $content_streamed = false;
     $stream_started = false;
-    $stream_chunk = [
-        'id' => 'chatcmpl-' . bin2hex(random_bytes(12)),
-        'object' => 'chat.completion.chunk',
-        'created' => time(),
-        'model' => $model['id'],
-    ];
+    $stream_chunk = null;
     $round_has_tool_calls = false;
     $round_forwarded = false;
-    $emit_delta = function ($delta) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, &$stream_log, $stream_chunk, $request) {
+    $emit_delta = function ($delta, $envelope = null) use (&$stream_started, &$round_has_tool_calls, &$round_forwarded, &$stream_log, &$stream_chunk, $model, $request) {
         exit_if_client_aborted($request);
         if (isset($delta['tool_calls']) && is_array($delta['tool_calls']) && count($delta['tool_calls']) > 0) {
             $round_has_tool_calls = true;
@@ -1343,6 +1342,14 @@ function agent_request($config) {
         if (!$stream_started) {
             start_sse_stream();
             $stream_started = true;
+        }
+        if ($stream_chunk === null) {
+            $stream_chunk = [
+                'id' => isset($envelope['id']) && is_string($envelope['id']) && $envelope['id'] !== '' ? $envelope['id'] : 'chatcmpl-' . bin2hex(random_bytes(16)),
+                'object' => 'chat.completion.chunk',
+                'created' => isset($envelope['created']) && is_int($envelope['created']) && $envelope['created'] > 0 ? $envelope['created'] : time(),
+                'model' => isset($envelope['model']) && is_string($envelope['model']) && $envelope['model'] !== '' ? $envelope['model'] : $model['id'],
+            ];
         }
         $round_forwarded = true;
         output_agent_stream_delta($stream_log, $stream_chunk, $delta);
@@ -1372,7 +1379,11 @@ function agent_request($config) {
         $payload['tools'] = $tools;
         $payload['tool_choice'] = 'auto';
         $payload['stream'] = $original_stream;
-        unset($payload['stream_options']);
+        if ($original_stream) {
+            $payload['stream_options'] = ['include_usage' => true];
+        } else {
+            unset($payload['stream_options']);
+        }
         $round_has_tool_calls = false;
         $round_forwarded = false;
 
@@ -1523,6 +1534,11 @@ function agent_request($config) {
     $response['agent_trace'] = $trace;
     $response['agent_messages'] = $turn_messages;
     if ($original_stream) {
+        if ($stream_chunk !== null) {
+            $response['id'] = $stream_chunk['id'];
+            $response['created'] = $stream_chunk['created'];
+            $response['model'] = $stream_chunk['model'];
+        }
         output_chat_completion_stream($stream_log, $response, $content_streamed);
         append_agent_log($request, 200, $stream_log, $agent);
         exit;

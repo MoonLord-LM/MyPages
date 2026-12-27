@@ -489,7 +489,7 @@
       if (!replyView.modelMeta) {
         replyView.modelMeta = document.createElement('div');
         replyView.modelMeta.className = 'message-meta';
-        replyView.content.parentNode.insertBefore(replyView.modelMeta, replyView.content.parentNode.firstChild);
+        replyView.item.insertBefore(replyView.modelMeta, replyView.item.firstChild);
       }
       replyView.modelMeta.textContent = '模型：' + replyView.modelLabel;
       replyView.modelMeta.title = replyView.modelMeta.textContent;
@@ -503,7 +503,7 @@
       }
       replyView.meta.textContent = timeMetaText(replyView, finished);
       replyView.meta.title = replyView.meta.textContent;
-      replyView.content.parentNode.insertBefore(replyView.meta, replyView.content);
+      replyView.item.insertBefore(replyView.meta, replyView.content);
     }
 
     function ensureAssistantMeta(replyView) {
@@ -900,33 +900,56 @@
       return { text: fullText, finishReason: finishReason, reasoning: reasoningText };
     }
 
-    function finalizeReplyAttempt(replyView, beforeEl, hasNext) {
-      const wrapper = document.createElement('article');
-      wrapper.className = 'message assistant message-process';
-      [replyView.reasoning, replyView.tools].forEach(function (block) {
-        if (!block || !block.details) return;
-        if (!block.details.hidden) {
-          block.details.open = false;
-          wrapper.appendChild(block.details);
-        } else if (block.details.parentNode) {
-          block.details.parentNode.removeChild(block.details);
+    function finalizeReplyAttempt(replyView, beforeEl) {
+      const blocks = [];
+      const reasoning = replyView.reasoning;
+      if (reasoning && reasoning.details) {
+        if (!reasoning.details.hidden) {
+          reasoning.details.open = false;
+          blocks.push(reasoning.details);
+        } else if (reasoning.details.parentNode) {
+          reasoning.details.parentNode.removeChild(reasoning.details);
         }
-      });
-      if (hasNext && replyView.meta && replyView.bodyStartedAt) {
-        if (replyView.modelMeta) wrapper.appendChild(replyView.modelMeta);
-        wrapper.appendChild(replyView.meta);
-        replyView.modelMeta = null;
-        replyView.meta = null;
       }
-      if (wrapper.childNodes.length) beforeEl.parentNode.insertBefore(wrapper, beforeEl);
+      const content = replyView.content;
+      const contentText = content ? content.textContent : '';
+      const hasBody = !!(replyView.bodyStartedAt && contentText && contentText !== '正在思考中…');
+      if (blocks.length > 0 || hasBody) {
+        const wrapper = document.createElement('article');
+        wrapper.className = 'message assistant message-process';
+        if (replyView.modelMeta) wrapper.appendChild(replyView.modelMeta);
+        blocks.forEach(function (el) { wrapper.appendChild(el); });
+        if (replyView.meta) wrapper.appendChild(replyView.meta);
+        if (hasBody) wrapper.appendChild(content);
+        beforeEl.parentNode.insertBefore(wrapper, beforeEl);
+      }
+      if (!hasBody && content && content.parentNode) content.parentNode.removeChild(content);
+      if (blocks.length === 0 && !hasBody) {
+        if (replyView.modelMeta && replyView.modelMeta.parentNode) replyView.modelMeta.parentNode.removeChild(replyView.modelMeta);
+        if (replyView.meta && replyView.meta.parentNode) replyView.meta.parentNode.removeChild(replyView.meta);
+      }
+      replyView.content = null;
       replyView.reasoning = null;
-      replyView.tools = null;
+      replyView.modelMeta = null;
+      replyView.meta = null;
       replyView.bodyStartedAt = null;
+      replyView.item.hidden = true;
     }
 
     function beginReplyAttempt(replyView) {
-      replyView.content.textContent = '正在思考中…';
-      replyView.reasoning = addReasoningBubble(replyView.content);
+      replyView.item.hidden = false;
+      let content = replyView.content;
+      if (!content || content.parentNode !== replyView.item) {
+        content = document.createElement('div');
+        content.className = 'message-content';
+        replyView.content = content;
+      }
+      content.textContent = '正在思考中…';
+      replyView.item.appendChild(content);
+      replyView.bodyStartedAt = null;
+      replyView.meta = null;
+      replyView.modelMeta = null;
+      replyView.reasoning = addReasoningBubble(content);
     }
 
     async function requestWithFallback(requestMessages, replyView, signal) {
@@ -941,7 +964,7 @@
       for (let index = 0; index < ordered.length; index++) {
         const model = ordered[index];
         const next = ordered[index + 1] || null;
-        const assistantItem = replyView.content.parentNode;
+        const assistantItem = replyView.item;
         replyView.modelLabel = modelLabel(model);
         beginReplyAttempt(replyView);
         ensureModelMeta(replyView);
@@ -984,7 +1007,7 @@
           }
         }
 
-        finalizeReplyAttempt(replyView, assistantItem, !!next);
+        finalizeReplyAttempt(replyView, assistantItem);
         if (!next) {
           if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
           throw failure || new Error('<请求失败>');
@@ -1006,7 +1029,7 @@
       messages.push({ role: 'user', content: text });
       addMessage('user', text);
       const assistant = addMessage('assistant', '正在思考中…');
-      const replyView = { content: assistant.content, reasoning: null, meta: null, modelMeta: null, bodyStartedAt: null, requestStartedAt: new Date(), modelLabel: '' };
+      const replyView = { item: assistant.item, content: assistant.content, reasoning: null, meta: null, modelMeta: null, bodyStartedAt: null, requestStartedAt: new Date(), modelLabel: '' };
       const requestMessages = messages.slice();
 
       const controller = new AbortController();
@@ -1025,7 +1048,7 @@
         if (replyView.reasoning) replyView.reasoning.details.open = false;
         if (answer) {
           ensureAssistantMeta(replyView);
-          renderMarkdown(assistant.content, answer);
+          renderMarkdown(replyView.content, answer);
           updateAssistantMeta(replyView, true);
         } else {
           assistant.item.hidden = true;
@@ -1044,14 +1067,14 @@
             '模型回复': interruptedReply
           });
           if (replyView.reasoning) replyView.reasoning.details.open = false;
-          if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
-            assistant.content.hidden = true;
+          if (replyView.content && (!replyView.content.textContent || replyView.content.textContent === '正在思考中…')) {
+            replyView.content.hidden = true;
           }
           addNoticeBubble(interruptedReply, null);
           return;
         }
         if (messages.length && messages[messages.length - 1].role === 'user') messages.pop();
-        if (!assistant.content.textContent || assistant.content.textContent === '正在思考中…') {
+        if (!replyView.content || !replyView.content.textContent || replyView.content.textContent === '正在思考中…') {
           assistant.item.hidden = true;
         }
         const modelText = error && error.modelLabel ? '模型：' + error.modelLabel : '';
