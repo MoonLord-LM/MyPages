@@ -437,14 +437,15 @@ function tool_read_file($arguments, $workspace) {
     clearstatcache(true, $path);
     $size_bytes = (int)@filesize($path);
     if ($size_bytes >= READ_FILE_MAX_BYTES) {
-        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error' => '文件过大（' . $size_bytes . ' 字节），仅支持读取小于 512KB 的文件'];
+        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
     }
     $content = @file_get_contents($path, false, null, 0, READ_FILE_MAX_BYTES);
     if ($content === false) {
         return ['ok' => false, 'path' => $path, 'error' => '文件读取失败'];
     }
-    if (strlen($content) >= READ_FILE_MAX_BYTES) {
-        return ['ok' => false, 'path' => $path, 'size_bytes' => strlen($content), 'error' => '文件过大，仅支持读取小于 512KB 的文件'];
+    $size_bytes = strlen($content);
+    if ($size_bytes >= READ_FILE_MAX_BYTES) {
+        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
     }
     $modified_time = date('Y-m-d H:i:s', (int)@filemtime($path));
     if (strpos(substr($content, 0, 8192), "\0") !== false) {
@@ -560,13 +561,12 @@ function tool_run_command($arguments, $workspace) {
     }
     $timeout = RUN_TIMEOUT_SECONDS;
     if (isset($arguments['timeout']) && $arguments['timeout'] !== '') {
-        if (!is_numeric($arguments['timeout']) || (int)$arguments['timeout'] != $arguments['timeout']) {
-            return ['ok' => false, 'error' => 'timeout 必须是 1-3600 的整数'];
+        $timeout_value = $arguments['timeout'];
+        $timeout_text = is_string($timeout_value) ? $timeout_value : json_encode($timeout_value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_numeric($timeout_value) || (int)$timeout_value != $timeout_value || (int)$timeout_value < 1 || (int)$timeout_value > 3600) {
+            return ['ok' => false, 'error' => 'timeout 必须是 1-3600 的整数，当前值: ' . $timeout_text];
         }
-        $timeout = (int)$arguments['timeout'];
-    }
-    if ($timeout < 1 || $timeout > 3600) {
-        return ['ok' => false, 'error' => 'timeout 必须在 1-3600 之间'];
+        $timeout = (int)$timeout_value;
     }
 
     // 数组形式直接执行，不经过 PHP shell 拼接
@@ -667,7 +667,7 @@ function tool_run_command($arguments, $workspace) {
         $result['stderr_url'] = download_url($stderr_spill['token'], $stderr_spill['name']);
     }
     if ($timed_out) {
-        $result['error'] = '执行超时（' . $timeout . ' 秒），进程已终止';
+        $result['error'] = '执行超时: ' . $timeout . ' 秒，进程已终止';
     }
     return $result;
 }
@@ -776,7 +776,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'run_command',
-                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时；输出超过 512KB 时完整输出保存到临时文件，通过 stdout_file / stderr_file 返回文件路径，通过 stdout_file_size / stderr_file_size 返回文件大小（字节），通过 stdout_url / stderr_url 返回下载链接。',
+                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -809,9 +809,16 @@ function agent_system_prompt($workspace) {
     return implode("\n", [
         '你是一个 LLM Agent 智能助手，可以调用 LLM 工具完成任务。',
         '可用工具：read_file（读取文件）、write_file（写入文件）、run_command（执行命令）、ask_user（询问用户）。',
-        '为了完成复杂的任务：可以组合使用这些工具，可以尝试使用系统内的各种命令、软件、组件等，可以尝试编写 shell、python 脚本等，可以尝试访问互联网获取需要的数据或软件等。',
+        '',
         '需要用户确认方案或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。',
+        '对于关键的外部信息，或者命令执行的效果，使用工具进行确认，不做凭空猜测。',
         '最终回答时，使用和用户提问相同的语言。',
+        '',
+        '为了完成复杂的任务：',
+        '1. 可以组合使用可用工具',
+        '2. 可以尝试使用系统内的各种命令、软件、组件等',
+        '3. 可以尝试编写 shell、python 脚本代码等',
+        '4. 可以尝试访问互联网获取需要的数据或软件等',
         '',
         '当前日期：' . date('Y-m-d'),
         '操作系统：' . php_uname('s') . ' ' . php_uname('r'),
@@ -819,8 +826,10 @@ function agent_system_prompt($workspace) {
         '',
         '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>',
         '可下载文件的链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<URL 编码的文件名>',
-        '需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 token，作为临时文件名，保存好文件后，按格式拼接文件名，得到可下载链接',
-        '不需要下载的临时文件，放到 /var/tmp/ 中的其它文件夹',
+        '用户无法直接访问服务器的文件',
+        '因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `<token>`，作为临时文件名，写入到指定位置',
+        '然后，按指定的格式拼接，得到下载链接，提供给用户',
+        '其它不需要下载的普通的临时文件，放到 `/var/tmp/` 中的 `my-llm-agent-downloads` 文件夹以外的位置',
         '',
         '需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：',
         '1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件',
