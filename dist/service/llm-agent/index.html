@@ -1008,7 +1008,7 @@ body { overflow-x: clip; }
         name.textContent = step.name ? step.name : '未知工具';
         const status = document.createElement('span');
         status.className = 'tool-status ' + (running ? 'running' : (result.ok ? 'ok' : 'fail'));
-        status.textContent = running ? '执行中…' : (result.ok ? '成功' : '失败');
+        status.textContent = running ? '执行中…' : (result.ok ? '成功' : '报错');
         head.appendChild(name);
         head.appendChild(status);
         item.appendChild(head);
