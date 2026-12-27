@@ -345,6 +345,7 @@ body { overflow-x: clip; }
 </tbody>
 </table>
 <h3>2. 工具清单</h3>
+<h4>2.1 工具调用参数：</h4>
 <table>
 <thead>
 <tr>
@@ -407,31 +408,34 @@ body { overflow-x: clip; }
 </tr>
 </tbody>
 </table>
-<p>工具返回字段（JSON）：</p>
+<h4>2.2 工具返回字段：</h4>
 <p><strong>通用</strong>：</p>
 <ul>
-<li>成功：<code>{ ok }</code></li>
-<li>失败：<code>{ ok, error }</code></li>
+<li>成功：{ ok=true, cost_time_ms }</li>
+<li>失败：{ ok=false, error, cost_time_ms }</li>
 </ul>
 <p><strong>read_file</strong>：</p>
 <ul>
-<li>成功：<code>{ path, size_bytes, modified_time, content }</code></li>
-<li>失败：<code>{ path, size_bytes, modified_time, is_binary }</code></li>
+<li>成功：{ path, size_bytes, modified_time, total_lines, content }</li>
+<li>失败：{ path, size_bytes, modified_time, is_binary }</li>
 </ul>
 <p><strong>write_file</strong>：</p>
 <ul>
-<li>成功：<code>{ path, created, backup, size_bytes, modified_time, total_lines }</code></li>
-<li>失败：<code>{ path }</code></li>
+<li>成功：{ path, size_bytes, modified_time, total_lines, created=true }</li>
+<li>成功：{ path, size_bytes, modified_time, total_lines, created=false, backup_path, backup_size_bytes, backup_modified_time, backup_total_lines }</li>
+<li>失败：{ path }</li>
 </ul>
 <p><strong>run_command</strong>：</p>
 <ul>
-<li>成功：<code>{ command, exit_code, timed_out, stdout, stderr, duration_ms, working_directory, stdout_file, stdout_file_size, stdout_url, stderr_file, stderr_file_size, stderr_url }</code></li>
-<li>失败：<code>{ command, exit_code, timed_out, stdout, stderr, duration_ms, working_directory, stdout_file, stdout_file_size, stdout_url, stderr_file, stderr_file_size, stderr_url }</code></li>
+<li>成功：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout, stderr }</li>
+<li>成功：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout_file, stdout_size_bytes, stdout_url, stderr_file, stderr_size_bytes, stderr_url }</li>
+<li>失败：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout, stderr }</li>
+<li>失败：{ command, exit_code, timed_out, working_directory, run_time_ms, stdout_file, stdout_size_bytes, stdout_url, stderr_file, stderr_size_bytes, stderr_url }</li>
 </ul>
 <p><strong>ask_user</strong>：</p>
 <ul>
-<li>成功：<code>{ answer }</code></li>
-<li>失败：<code>{ cancelled }</code></li>
+<li>成功：{ answer }</li>
+<li>失败：{ cancelled }</li>
 </ul>
 <h3>3. 提示词清单</h3>
 <h4>3.1 系统提示词</h4>
