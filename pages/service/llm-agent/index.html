@@ -1313,13 +1313,12 @@
 
     async function readCompletion(response, replyView) {
       function appendMessageDelta(update) {
-        const reasoning = update.reasoning_content != null ? update.reasoning_content : update.reasoning;
-        if (reasoning) appendReasoning(replyView, reasoning);
+        if (update.reasoning_content != null) appendReasoning(replyView, update.reasoning_content);
         if (update.content != null) appendContent(replyView, update.content);
       }
 
       function deltaHasOutput(update) {
-        const reasoning = update.reasoning_content != null ? update.reasoning_content : update.reasoning;
+        const reasoning = update.reasoning_content;
         return (reasoning != null && contentText(reasoning) !== '') || (update.content != null && contentText(update.content) !== '');
       }
 

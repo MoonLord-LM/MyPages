@@ -121,6 +121,6 @@
 }
 ```
 
-- 每个 `assistant` 消息保留模型返回的 `reasoning_content`（工具调用轮与最终正文轮都保留，上游返回 `reasoning` 别名的统一为 `reasoning_content`，未返回则不带该字段）。
+- 每个 `assistant` 消息保留模型返回的 `reasoning_content`（工具调用轮与最终正文轮都保留）；只识别 `reasoning_content` 字段，未返回或为空字符串时不带该字段（与 llm-proxy 聊天页的历史 assistant 消息格式一致）。
 - 工具调用轮的 `assistant` 消息 `content` 为空时统一为 `null`，`function.arguments` 为 JSON 字符串，`id` 保持不变。
 - 每个 `tool_call` 后紧跟对应 `tool_call_id` 的 `tool` 消息；同一轮多次工具循环即重复的 `assistant(tool_calls) → tool` 对，最后接最终 `assistant` 正文。
