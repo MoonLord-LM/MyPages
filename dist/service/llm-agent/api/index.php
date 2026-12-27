@@ -34,15 +34,17 @@ date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
 ini_set('default_charset', 'UTF-8');
 
-function output_json($status_code, $data) {
+function output_json($status_code, $data, $exit = true) {
     http_response_code($status_code);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
-    exit;
+    if ($exit) {
+        exit;
+    }
 }
 
-function output_error($status_code, $message) {
-    output_json($status_code, ['error' => ['message' => $message, 'type' => $message, 'code' => $message, 'param' => $message]]);
+function output_error($status_code, $message, $exit = true) {
+    output_json($status_code, ['error' => ['message' => $message, 'type' => $message, 'code' => $message, 'param' => $message]], $exit);
 }
 
 function read_model_config() {
@@ -1402,14 +1404,22 @@ function agent_request($config) {
             if ($stream_started) {
                 $error_body = $result['data'] !== null ? json_encode($result['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : $result['error'];
                 output_agent_error_event($stream_log, $result['status'], $error_body);
+                if (function_exists('fastcgi_finish_request')) {
+                    fastcgi_finish_request();
+                }
                 append_agent_log($request, $result['status'], $stream_log, $agent);
                 exit;
             }
-            append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error'], $agent);
             if ($result['data'] !== null) {
-                output_json($result['status'], $result['data']);
+                output_json($result['status'], $result['data'], false);
+            } else {
+                output_error($result['status'], $result['error'], false);
             }
-            output_error($result['status'], $result['error']);
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            }
+            append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error'], $agent);
+            exit;
         }
 
         $response = $result['data'];
@@ -1540,11 +1550,18 @@ function agent_request($config) {
             $response['model'] = $stream_chunk['model'];
         }
         output_chat_completion_stream($stream_log, $response, $content_streamed);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
         append_agent_log($request, 200, $stream_log, $agent);
         exit;
     }
+    output_json(200, $response, false);
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
     append_agent_log($request, 200, $response, $agent);
-    output_json(200, $response);
+    exit;
 }
 
 $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '';
