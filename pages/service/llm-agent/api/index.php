@@ -116,7 +116,7 @@ function get_model_info($config, $id) {
     ]);
 }
 
-function append_agent_log($request, $status_code, $response) {
+function append_agent_log($request, $status_code, $response, $agent_request = null, $agent_response = null, $agent_code = null) {
     if (@filesize(AGENT_LOG) > AGENT_LOG_MAX_BYTES) {
         @file_put_contents(AGENT_LOG, '', LOCK_EX);
     }
@@ -127,6 +127,9 @@ function append_agent_log($request, $status_code, $response) {
     $record = [
         'timestamp' => date('Y-m-d H:i:s'),
         'request' => $request,
+        'agent_request' => $agent_request,
+        'agent_code' => $agent_code,
+        'agent_response' => $agent_response,
         'code' => $status_code,
         'response' => $decoded,
     ];
@@ -940,7 +943,7 @@ function call_model($model, $payload) {
     if (!isset($decoded['choices'][0]['message']) || !is_array($decoded['choices'][0]['message'])) {
         return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream response invalid'];
     }
-    return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
+    return ['ok' => true, 'status' => $status_code, 'data' => $decoded, 'error' => ''];
 }
 
 function call_model_stream($model, $payload, $on_delta) {
@@ -1115,7 +1118,7 @@ function call_model_stream($model, $payload, $on_delta) {
         if (!isset($decoded['choices'][0]['message']) || !is_array($decoded['choices'][0]['message'])) {
             return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'upstream response invalid'];
         }
-        return ['ok' => true, 'status' => 200, 'data' => $decoded, 'error' => ''];
+        return ['ok' => true, 'status' => $status_code, 'data' => $decoded, 'error' => ''];
     }
     ksort($state['tool_calls']);
     $message = ['role' => $state['role'], 'content' => $state['content']];
@@ -1142,7 +1145,7 @@ function call_model_stream($model, $payload, $on_delta) {
     if ($state['usage'] !== null) {
         $response['usage'] = $state['usage'];
     }
-    return ['ok' => true, 'status' => 200, 'data' => $response, 'error' => ''];
+    return ['ok' => true, 'status' => $status_code, 'data' => $response, 'error' => ''];
 }
 
 function normalize_chat_completion_response($response, $model_id) {
@@ -1361,6 +1364,9 @@ function agent_request($config) {
     }
 
     $round = 0;
+    $agent_requests = [];
+    $agent_responses = [];
+    $agent_codes = [];
     while (true) {
         exit_if_client_aborted($request);
         $round++;
@@ -1373,15 +1379,18 @@ function agent_request($config) {
         unset($payload['stream_options']);
         $round_has_tool_calls = false;
         $round_forwarded = false;
+        $agent_requests[] = $payload;
 
         if ($original_stream) {
             $result = call_model_stream($model, $payload, $emit_delta);
         } else {
             $result = call_model($model, $payload);
         }
+        $agent_responses[] = $result['data'] !== null ? $result['data'] : $result['error'];
+        $agent_codes[] = $result['status'];
         exit_if_client_aborted($request);
         if (!$result['ok']) {
-            append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error']);
+            append_agent_log($request, $result['status'], $result['data'] !== null ? $result['data'] : $result['error'], $agent_requests, $agent_responses, $agent_codes);
             if ($stream_started) {
                 $error_body = $result['data'] !== null ? json_encode($result['data'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : $result['error'];
                 output_agent_error_event($result['status'], $error_body);
@@ -1513,7 +1522,7 @@ function agent_request($config) {
     $response = normalize_chat_completion_response($response, $model['id']);
     $response['agent_trace'] = $trace;
     $response['agent_messages'] = $turn_messages;
-    append_agent_log($request, 200, $response);
+    append_agent_log($request, 200, $response, $agent_requests, $agent_responses, $agent_codes);
     if ($original_stream) {
         output_chat_completion_stream($response, $content_streamed);
     }
