@@ -39,7 +39,7 @@
 **通用**：
 
 - 成功：{ ok=true, cost_time_ms }
-- 失败：{ ok=false, error, cost_time_ms }
+- 失败：{ ok=false, error_message, cost_time_ms }
 
 **read_file**：
 
@@ -62,7 +62,7 @@
 **ask_user**：
 
 - 成功：{ answer }
-- 失败：{ cancelled }
+- 失败：{ }
 
 ### 3. 提示词清单
 
