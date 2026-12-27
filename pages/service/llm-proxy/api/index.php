@@ -16,15 +16,17 @@ date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
 ini_set('default_charset', 'UTF-8');
 
-function output_json($status_code, $data) {
+function output_json($status_code, $data, $exit = true) {
     http_response_code($status_code);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
-    exit;
+    if ($exit) {
+        exit;
+    }
 }
 
-function output_error($status_code, $message) {
-    output_json($status_code, ['error' => ['message' => $message, 'type' => $message, 'code' => $message, 'param' => $message]]);
+function output_error($status_code, $message, $exit = true) {
+    output_json($status_code, ['error' => ['message' => $message, 'type' => $message, 'code' => $message, 'param' => $message]], $exit);
 }
 
 function read_model_config() {
@@ -220,9 +222,17 @@ function proxy_request($config) {
                 echo "data: [DONE]\n\n";
                 flush();
             }
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            }
+            ignore_user_abort(true);
             append_proxy_log($request, 502, $stream_chunks);
             return;
         }
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+        ignore_user_abort(true);
         append_proxy_log($request, $status_code, $stream_chunks);
         return;
     }
@@ -244,10 +254,14 @@ function proxy_request($config) {
         append_proxy_log($request, 502, $body);
         output_error(502, 'upstream json contains error');
     }
-    append_proxy_log($request, $status_code, $body);
     http_response_code($status_code);
     header('Content-Type: ' . ($content_type ?: 'application/json; charset=utf-8'));
     echo $body;
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+    ignore_user_abort(true);
+    append_proxy_log($request, $status_code, $body);
 }
 
 $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '';

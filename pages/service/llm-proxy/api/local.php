@@ -27,15 +27,17 @@ date_default_timezone_set('Asia/Shanghai');
 mb_internal_encoding('UTF-8');
 ini_set('default_charset', 'UTF-8');
 
-function output_json($status_code, $data) {
+function output_json($status_code, $data, $exit = true) {
     http_response_code($status_code);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
-    exit;
+    if ($exit) {
+        exit;
+    }
 }
 
-function output_error($status_code, $message) {
-    output_json($status_code, ['error' => ['message' => $message, 'type' => $message, 'code' => $message, 'param' => $message]]);
+function output_error($status_code, $message, $exit = true) {
+    output_json($status_code, ['error' => ['message' => $message, 'type' => $message, 'code' => $message, 'param' => $message]], $exit);
 }
 
 function read_redis_config() {
@@ -299,11 +301,20 @@ function try_output_handled($redis, $key, $request, $original_stream) {
     if ($original_stream) {
         $stream_log = '';
         output_chat_completion_stream($record['response'], $stream_log);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+        ignore_user_abort(true);
         append_proxy_log($request, 200, $stream_log);
         exit;
     }
+    output_json(200, $record['response'], false);
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+    ignore_user_abort(true);
     append_proxy_log($request, 200, $record['response']);
-    output_json(200, $record['response']);
+    exit;
 }
 
 function proxy_request($redis) {
@@ -336,8 +347,13 @@ function proxy_request($redis) {
     }
 
     $elapsed_seconds = microtime(true) - $_SERVER['REQUEST_TIME_FLOAT'];
+    output_error(429, 'request timeout ' . round($elapsed_seconds, 3) . 's', false);
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+    ignore_user_abort(true);
     append_proxy_log($log_request, 429, 'request timeout ' . round($elapsed_seconds, 3) . 's');
-    output_error(429, 'request timeout ' . round($elapsed_seconds, 3) . 's');
+    exit;
 }
 
 function get_request($redis) {
