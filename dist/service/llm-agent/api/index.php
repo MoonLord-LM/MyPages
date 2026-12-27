@@ -1202,7 +1202,7 @@ function output_agent_ask_user_event(&$log, $ask) {
         'question' => $ask['question'],
         'options' => $ask['options'],
         'expires_at' => $ask['expires_at'],
-        'timeout_seconds' => AGENT_ASK_USER_WAIT_SECONDS,
+        'wait_seconds' => AGENT_ASK_USER_WAIT_SECONDS,
     ]);
 }
 
