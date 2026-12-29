@@ -53,10 +53,6 @@ if !errorlevel! neq 0 (
 
 
 
-REM 代码渲染使用 highlight.js
-set "hljs_css_url=https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/default.min.css"
-set "hljs_js_url=https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js"
-
 REM 站点地图所使用的站点根地址（与 pages/robots.txt 中的 Sitemap 保持一致）
 set "site_url=https://www.moonlord.cc"
 
@@ -74,8 +70,6 @@ set "begin_marker=-----BEGIN NODEJS CODE-----"
 set "end_marker=-----END NODEJS CODE-----"
 set "pages_dir_marker=-----PROJECT PAGES DIR-----"
 set "dist_dir_marker=-----PROJECT DIST DIR-----"
-set "hljs_css_url_marker=-----HIGHLIGHTJS CSS URL-----"
-set "hljs_js_url_marker=-----HIGHLIGHTJS JS URL-----"
 set "site_url_marker=-----PROJECT SITE URL-----"
 powershell -NoProfile -Command ^
     "[System.Console]::OutputEncoding=[System.Text.Encoding]::UTF8;" ^
@@ -92,8 +86,6 @@ powershell -NoProfile -Command ^
     "for ($i = 0; $i -lt $code.Count; $i++) {" ^
     "    $code[$i] = $code[$i].Replace($env:pages_dir_marker, $pagesDir);" ^
     "    $code[$i] = $code[$i].Replace($env:dist_dir_marker, $distDir);" ^
-    "    $code[$i] = $code[$i].Replace($env:hljs_css_url_marker, $env:hljs_css_url);" ^
-    "    $code[$i] = $code[$i].Replace($env:hljs_js_url_marker, $env:hljs_js_url);" ^
     "    $code[$i] = $code[$i].Replace($env:site_url_marker, $env:site_url);" ^
     "};" ^
     "$utf8NoBOM = [System.Text.UTF8Encoding]::new($false);" ^
@@ -569,7 +561,7 @@ function renderMarkdownPage(title, bodyHtml, outPath, srcDir) {
         '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
         '<title>' + escapeHtml(title) + '</title>',
         '<style>' + MARKDOWN_CSS + '</style>',
-        '<link rel="stylesheet" href="-----HIGHLIGHTJS CSS URL-----">',
+        '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/default.min.css" integrity="sha512-hasIneQUHlh06VNBe7f6ZcHmeRTLIaQWFd43YriJ0UND19bvYRauxthDg8E4eVNPm9bRUhr5JGeqH7FRFXQu5g==" crossorigin="anonymous">',
         '</head>',
         '<body>',
         '<div class="wrap">',
@@ -578,7 +570,7 @@ function renderMarkdownPage(title, bodyHtml, outPath, srcDir) {
     const tail = [
         '</article>',
         '</div>',
-        '<script src="-----HIGHLIGHTJS JS URL-----"><\/script>',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js" integrity="sha512-gzqHAlI1hVdzJ4wiQj/MkppDr6zgEdCoBsrXKRidcaZsSPvNQ3Fy5p7PpMt/8mltxTxMHj1Ur5NWbJdqIfpxgA==" crossorigin="anonymous"><\/script>',
         '<script>document.addEventListener("DOMContentLoaded",function(){if(window.hljs){document.querySelectorAll(".markdown-body pre code").forEach(function(el){try{hljs.highlightElement(el);}catch(e){}});}});<\/script>',
         '<script>' + CODE_COPY_JS + '<\/script>',
         '</body>',
@@ -909,7 +901,7 @@ function renderUnlockPage(encFileName) {
         '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
         '<title>' + escapeHtml(ENC_PAGE_TITLE) + '</title>',
         '<style>' + MARKDOWN_CSS + UNLOCK_CSS + '</style>',
-        '<link rel="stylesheet" href="-----HIGHLIGHTJS CSS URL-----">',
+        '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/default.min.css" integrity="sha512-hasIneQUHlh06VNBe7f6ZcHmeRTLIaQWFd43YriJ0UND19bvYRauxthDg8E4eVNPm9bRUhr5JGeqH7FRFXQu5g==" crossorigin="anonymous">',
         '</head>',
         '<body>',
         '<div class="wrap">',
@@ -924,7 +916,7 @@ function renderUnlockPage(encFileName) {
         '</div>',
         '<article class="markdown-body" id="unlockContent" style="display:none"></article>',
         '</div>',
-        '<script src="-----HIGHLIGHTJS JS URL-----"></script>',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js" integrity="sha512-gzqHAlI1hVdzJ4wiQj/MkppDr6zgEdCoBsrXKRidcaZsSPvNQ3Fy5p7PpMt/8mltxTxMHj1Ur5NWbJdqIfpxgA==" crossorigin="anonymous"></script>',
         '<script>' + CODE_COPY_JS + '</script>',
         '<script>',
         unlockScript(encFileName),
