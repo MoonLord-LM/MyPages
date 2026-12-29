@@ -119,3 +119,14 @@ CREATE TABLE `table_name` (
 ## 前端性能优化
 
 如果页面 HTML 的 CSS、JS 代码不太多，例如 100 KB 以内，建议直接内联到页面中，减少请求次数  
+
+## CDN 资源引用规范
+
+前端静态资源代码库，优先使用 https://cdnjs.cloudflare.com 的 CDN 服务地址  
+必须使用固定版本号，并添加 SRI 完整性校验，和跨域 anonymous 属性  
+
+代码示例：  
+```html
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/default.min.css" integrity="sha512-hasIneQUHlh06VNBe7f6ZcHmeRTLIaQWFd43YriJ0UND19bvYRauxthDg8E4eVNPm9bRUhr5JGeqH7FRFXQu5g==" crossorigin="anonymous">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js" integrity="sha512-gzqHAlI1hVdzJ4wiQj/MkppDr6zgEdCoBsrXKRidcaZsSPvNQ3Fy5p7PpMt/8mltxTxMHj1Ur5NWbJdqIfpxgA==" crossorigin="anonymous"></script>
+```
