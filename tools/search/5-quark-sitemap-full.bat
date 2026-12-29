@@ -62,6 +62,7 @@ $headers = @{
 $threadCount = 100
 $requestDelayMinMs = 0
 $requestDelayMaxMs = 0
+$progressIntervalSeconds = 30
 if ([System.Net.ServicePointManager]::DefaultConnectionLimit -lt $threadCount) {
     [System.Net.ServicePointManager]::DefaultConnectionLimit = $threadCount
 }
@@ -226,6 +227,7 @@ foreach ($site in $sites) {
     $sitemapCount = 0
     $pageCount = 0
     $processedCount = 0
+    $lastProgressAt = Get-Date
 
     $inFlight = [System.Collections.Generic.List[object]]::new()
     while ($sitemapQueue.Count -gt 0 -or $inFlight.Count -gt 0) {
@@ -233,7 +235,10 @@ foreach ($site in $sites) {
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
         $sitemapCount++
         $processedCount++
-        if ($processedCount % 100 -eq 0) { Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条') }
+        if ($processedCount % 100 -eq 0 -or ((Get-Date) - $lastProgressAt).TotalSeconds -ge $progressIntervalSeconds) {
+            Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
+            $lastProgressAt = Get-Date
+        }
         if (-not $result.Ok) { if ($result.Error) { Write-Host ('站点地图采集失败：' + $result.Error) }; continue }
         foreach ($location in $result.Locs) {
             $absolute = $null
@@ -250,13 +255,17 @@ foreach ($site in $sites) {
         }
     }
 
+    Write-Host ('站点地图采集完成：' + $sitemapCount + ' 个，待采集页面 ' + $pageQueue.Count + ' 个')
     $inFlight = [System.Collections.Generic.List[object]]::new()
     while ($pageQueue.Count -gt 0 -or $inFlight.Count -gt 0) {
         $result = Receive-Collect-Result $pageQueue $inFlight 'page'
         if ($null -eq $result) { Start-Sleep -Milliseconds 20; continue }
         $pageCount++
         $processedCount++
-        if ($processedCount % 100 -eq 0) { Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条') }
+        if ($processedCount % 100 -eq 0 -or ((Get-Date) - $lastProgressAt).TotalSeconds -ge $progressIntervalSeconds) {
+            Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
+            $lastProgressAt = Get-Date
+        }
         if ($result.Error) { Write-Host ('网页采集失败：' + $result.Error) }
         if ($result.Ok) {
             foreach ($link in $result.Links) { [void]$urls.Add($link) }
