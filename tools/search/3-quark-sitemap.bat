@@ -118,9 +118,24 @@ $collectScript = {
         Locs    = [System.Collections.Generic.List[string]]::new()
         Links   = [System.Collections.Generic.List[string]]::new()
         Hrefs   = [System.Collections.Generic.List[string]]::new()
+        Cookies = @{}
     }
     try {
-        $response = Invoke-WebRequest -Uri $item.Url -Headers $headers -TimeoutSec 30 -UseBasicParsing -WebSession $session -ErrorAction Stop
+        $response = $null
+        for ($attempt = 1; $attempt -le 2; $attempt++) {
+            try {
+                $response = Invoke-WebRequest -Uri $item.Url -Headers $headers -TimeoutSec 30 -UseBasicParsing -WebSession $session -ErrorAction Stop
+                break
+            } catch {
+                if ($attempt -eq 1) {
+                    if ($requestDelayMaxMs -gt 0) {
+                        Start-Sleep -Milliseconds (Get-Random -Minimum $requestDelayMinMs -Maximum ($requestDelayMaxMs + 1))
+                    }
+                    continue
+                }
+                throw
+            }
+        }
         $html = [string]$response.Content
         if ($item.Kind -eq 'sitemap') {
             foreach ($match in [regex]::Matches($html, '<(?:\w+:)?loc>\s*([^<]+?)\s*</(?:\w+:)?loc>')) {
@@ -146,6 +161,9 @@ $collectScript = {
     } catch {
         $result.Error = $_.Exception.Message
     }
+    try {
+        foreach ($cookie in $session.Cookies.GetCookies($item.Url)) { $result.Cookies[$cookie.Name] = $cookie.Value }
+    } catch { }
     return $result
 }
 
@@ -172,7 +190,7 @@ function Receive-Collect-Result([object]$queue, [object]$inFlight, [string]$kind
         $pipe.RunspacePool = $pool
         [void]$pipe.AddScript($collectScript).AddArgument($item).AddArgument($headers).AddArgument($extractPattern).AddArgument($cookieSeed).AddArgument($cookieDomain)
         [void]$inFlight.Add([pscustomobject]@{ Pipe = $pipe; Handle = $pipe.BeginInvoke(); Item = $item })
-        if ($kind -eq 'page' -and $requestDelayMaxMs -gt 0 -and $requestDelayMaxMs -ge $requestDelayMinMs) {
+        if ($kind -eq 'page' -and $requestDelayMaxMs -gt 0) {
             $sleepMs = Get-Random -Minimum $requestDelayMinMs -Maximum ($requestDelayMaxMs + 1)
             if ($sleepMs -gt 0) { Start-Sleep -Milliseconds $sleepMs }
         }
@@ -192,6 +210,9 @@ function Receive-Collect-Result([object]$queue, [object]$inFlight, [string]$kind
         $result = $null
     } finally {
         $done.Pipe.Dispose()
+    }
+    if ($result -and $result.Cookies) {
+        foreach ($name in $result.Cookies.Keys) { $cookieSeed[$name] = $result.Cookies[$name] }
     }
     return $result
 }
