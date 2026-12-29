@@ -141,6 +141,7 @@
 - timeout 必须是 1-3600 的整数，当前值: {timeout}
 - 启动进程失败
 - 执行超时: {timeout} 秒，进程已终止
+- 命令退出码非 0: {exit_code}
 
 **ask_user**：
 

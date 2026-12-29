@@ -733,6 +733,8 @@ function tool_run_command($arguments, $workspace) {
     }
     if ($timed_out) {
         $result['error_message'] = '执行超时: ' . $timeout . ' 秒，进程已终止';
+    } elseif ($exit_code !== 0) {
+        $result['error_message'] = '命令退出码非 0: ' . $exit_code;
     }
     return $result;
 }
