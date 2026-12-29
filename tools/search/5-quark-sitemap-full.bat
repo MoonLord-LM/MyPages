@@ -9,7 +9,10 @@ powershell -NoProfile -Command "Write-Host '[ !script_name_ext! ]' -ForegroundCo
 
 
 powershell -NoProfile -Command "Write-Host '从指定的网站的 /sitemap.xml 列出的网页中，采集夸克网盘分享链接' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '本脚本用于处理站点地图中包含了全部数据的站点，因为数据量较大，不用流水线运行' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集数据源 https://www.melost.cn' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://www.duanjuso.cc' -ForegroundColor Green"
+powershell -NoProfile -Command "Write-Host '采集数据源 https://pan.xiaozi.cc' -ForegroundColor Green"
 powershell -NoProfile -Command "Write-Host '采集到的链接直接上报到 https://www.moonlord.cc/service/internet-search/api/import.php 接口' -ForegroundColor Green"
 echo.
 
@@ -57,6 +60,8 @@ $headers = @{
     'Referer' = 'https://pan.quark.cn/'
 }
 $threadCount = 100
+$requestDelayMinMs = 0
+$requestDelayMaxMs = 0
 if ([System.Net.ServicePointManager]::DefaultConnectionLimit -lt $threadCount) {
     [System.Net.ServicePointManager]::DefaultConnectionLimit = $threadCount
 }
@@ -75,6 +80,8 @@ $staticSet = [System.Collections.Generic.HashSet[string]]::new([string[]]$static
 $badEscape = @('%60', '%22', '%27', '%00', '%0A', '%0D')
 $sites = @(
     @{ Host = 'www.melost.cn'; Root = 'https://www.melost.cn/' }
+    @{ Host = 'www.duanjuso.cc'; Root = 'https://www.duanjuso.cc/'; Sitemap = 'https://www.duanjuso.cc/static/sitemap/sitemap-index.xml' }
+    @{ Host = 'pan.xiaozi.cc'; Root = 'https://pan.xiaozi.cc/' }
 )
 $urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
@@ -109,7 +116,7 @@ $collectScript = {
         Hrefs   = [System.Collections.Generic.List[string]]::new()
     }
     try {
-        $response = Invoke-WebRequest -Uri $item.Url -Headers $headers -TimeoutSec 30 -UseBasicParsing -WebSession $session -ErrorAction Stop
+        $response = Invoke-WebRequest -Uri $item.Url -Headers $headers -TimeoutSec 60 -UseBasicParsing -WebSession $session -ErrorAction Stop
         $html = [string]$response.Content
         if ($item.Kind -eq 'sitemap') {
             foreach ($match in [regex]::Matches($html, '<(?:\w+:)?loc>\s*([^<]+?)\s*</(?:\w+:)?loc>')) {
@@ -117,6 +124,8 @@ $collectScript = {
             }
             $result.Ok = $result.Locs.Count -gt 0
         } else {
+            $html = [System.Net.WebUtility]::HtmlDecode($html)
+            $html = $html.Replace('\/', '/').Replace('\u002F', '/').Replace('\u002f', '/')
             foreach ($match in [regex]::Matches($html, $extractPattern)) {
                 [void]$result.Links.Add($match.Value)
             }
@@ -159,6 +168,10 @@ function Receive-Collect-Result([object]$queue, [object]$inFlight, [string]$kind
         $pipe.RunspacePool = $pool
         [void]$pipe.AddScript($collectScript).AddArgument($item).AddArgument($headers).AddArgument($extractPattern).AddArgument($cookieSeed).AddArgument($cookieDomain)
         [void]$inFlight.Add([pscustomobject]@{ Pipe = $pipe; Handle = $pipe.BeginInvoke(); Item = $item })
+        if ($requestDelayMaxMs -gt 0 -and $requestDelayMaxMs -ge $requestDelayMinMs) {
+            $sleepMs = Get-Random -Minimum $requestDelayMinMs -Maximum ($requestDelayMaxMs + 1)
+            if ($sleepMs -gt 0) { Start-Sleep -Milliseconds $sleepMs }
+        }
     }
     $done = $null
     foreach ($job in $inFlight) {
@@ -203,10 +216,13 @@ foreach ($site in $sites) {
     $sitemapQueue = [System.Collections.Generic.Queue[string]]::new()
     $pageQueue = [System.Collections.Generic.Queue[string]]::new()
 
-    $startUrl = [System.Uri]::new($root, 'sitemap.xml').AbsoluteUri
+    $sitemapLocation = 'sitemap.xml'
+    if ($site.Sitemap) { $sitemapLocation = [string]$site.Sitemap }
+    $startUrl = [System.Uri]::new($root, $sitemapLocation).AbsoluteUri
     [void]$sitemapSeen.Add($startUrl)
     $sitemapQueue.Enqueue($startUrl)
     Write-Host ('开始采集站点 ' + $site.Root)
+    Write-Host ('请求延迟：' + $requestDelayMinMs + '~' + $requestDelayMaxMs + ' 毫秒随机，线程数：' + $threadCount)
     $sitemapCount = 0
     $pageCount = 0
     $processedCount = 0
