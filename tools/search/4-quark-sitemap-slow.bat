@@ -164,7 +164,7 @@ function Receive-Collect-Result([object]$queue, [object]$inFlight, [string]$kind
         $pipe.RunspacePool = $pool
         [void]$pipe.AddScript($collectScript).AddArgument($item).AddArgument($headers).AddArgument($extractPattern).AddArgument($cookieSeed).AddArgument($cookieDomain)
         [void]$inFlight.Add([pscustomobject]@{ Pipe = $pipe; Handle = $pipe.BeginInvoke(); Item = $item })
-        if ($requestDelayMaxMs -gt 0 -and $requestDelayMaxMs -ge $requestDelayMinMs) {
+        if ($kind -eq 'page' -and $requestDelayMaxMs -gt 0 -and $requestDelayMaxMs -ge $requestDelayMinMs) {
             $sleepMs = Get-Random -Minimum $requestDelayMinMs -Maximum ($requestDelayMaxMs + 1)
             if ($sleepMs -gt 0) { Start-Sleep -Milliseconds $sleepMs }
         }
@@ -218,7 +218,7 @@ foreach ($site in $sites) {
     [void]$sitemapSeen.Add($startUrl)
     $sitemapQueue.Enqueue($startUrl)
     Write-Host ('开始采集站点 ' + $site.Root)
-    Write-Host ('请求延迟：' + $requestDelayMinMs + '~' + $requestDelayMaxMs + ' 毫秒随机，线程数：' + $threadCount)
+    Write-Host ('页面采集延迟：' + $requestDelayMinMs + '~' + $requestDelayMaxMs + ' 毫秒随机，线程数：' + $threadCount)
     $sitemapCount = 0
     $pageCount = 0
     $processedCount = 0
