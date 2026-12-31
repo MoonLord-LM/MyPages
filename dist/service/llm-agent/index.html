@@ -2292,7 +2292,7 @@ body { overflow-x: clip; }
 
     function resetSettingsForm() {
       applySettingsToForm({
-        system_prompt: '',
+        system_prompt: defaultSystemPromptText || '',
         tools: TOOL_NAMES.slice(),
         switch_mode: 'switch',
         models: []
