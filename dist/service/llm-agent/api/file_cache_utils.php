@@ -4,7 +4,7 @@
 # 单文件 JSON 数组存储，flock 保证读改写原子性，每次读写触发到期清理
 # 记录结构: [ { "id": 记录标识，"expires_at": 失效时间戳，"data": 业务数据 } ]
 
-// 写入一条记录，ttl 秒后到期删除; 写入失败返回 null
+// 写入一条记录，ttl 秒后到期删除; 返回是否执行成功
 function file_cache_set($file, $id, $data, $ttl) {
     if (!is_string($id) || $id === '' || !is_int($ttl) || $ttl <= 0) {
         return false;
