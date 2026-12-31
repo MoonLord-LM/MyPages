@@ -670,21 +670,21 @@ https://www.v2ex.com/t/1115693#r_15974518
 2025-02-12 18:01:59+08:00  
 https://stackoverflow.com/questions/66516542#answer-79432638  
 ```
-/*
-@echo off & cls
+<pre><code>/*
+@echo off &amp; cls
 
-timeout /T 3 /nobreak >nul
+timeout /T 3 /nobreak &gt;nul
 
-for /F %%i in ('dir /B /S ^"%WinDir%\Microsoft.NET\Framework\vbc.exe^"') do set "vbc=%%i" && echo %%i
-if /i "%vbc%"=="" cls & echo This script needs the Microsoft .NET Framework & pause & Exit
+for /F %%i in ('dir /B /S ^&quot;%WinDir%\Microsoft.NET\Framework\vbc.exe^&quot;') do set &quot;vbc=%%i&quot; &amp;&amp; echo %%i
+if /i &quot;%vbc%&quot;==&quot;&quot; cls &amp; echo This script needs the Microsoft .NET Framework &amp; pause &amp; Exit
 
 set /A randNum=%random%
-findstr "'VB" "%~f0" | findstr /V "This line should be skipped"> "%tmp%\%~n0_%randNum%.vb"
-%vbc% /nologo /out:"%tmp%\%~n0_%randNum%.exe" "%tmp%\%~n0_%randNum%.vb"
-"%tmp%\%~n0_%randNum%.exe"
+findstr &quot;'VB&quot; &quot;%~f0&quot; | findstr /V &quot;This line should be skipped&quot;&gt; &quot;%tmp%\%~n0_%randNum%.vb&quot;
+%vbc% /nologo /out:&quot;%tmp%\%~n0_%randNum%.exe&quot; &quot;%tmp%\%~n0_%randNum%.vb&quot;
+&quot;%tmp%\%~n0_%randNum%.exe&quot;
 
-del "%tmp%\%~n0_%randNum%.vb" >nul 2>&1
-del "%tmp%\%~n0_%randNum%.exe" >nul 2>&1
+del &quot;%tmp%\%~n0_%randNum%.vb&quot; &gt;nul 2&gt;&amp;1
+del &quot;%tmp%\%~n0_%randNum%.exe&quot; &gt;nul 2&gt;&amp;1
 
 exit
 */
@@ -693,16 +693,17 @@ Imports System.Windows.Forms 'VB
 Imports System.Drawing 'VB
 Module ModulePrintscreen 'VB
     Sub Main() 'VB
-        Dim MaDate As String = Format(Now, "yyyyMMddHHmmss") 'VB
+        Dim MaDate As String = Format(Now, &quot;yyyyMMddHHmmss&quot;) 'VB
         Dim screenBounds As Rectangle = Screen.PrimaryScreen.Bounds 'VB
         Using bitmap As New Bitmap(screenBounds.Width, screenBounds.Height) 'VB
             Using g As Graphics = Graphics.FromImage(bitmap) 'VB
                 g.CopyFromScreen(Point.Empty, Point.Empty, screenBounds.Size) 'VB
-                bitmap.Save(MaDate & ".png", System.Drawing.Imaging.ImageFormat.Png) 'VB
+                bitmap.Save(MaDate &amp; &quot;.png&quot;, System.Drawing.Imaging.ImageFormat.Png) 'VB
             End Using 'VB
         End Using 'VB
     End Sub 'VB
 End Module 'VB
+</code></pre>
 ```
 
 #### [Stack Overflow] [回复] UTF-8 encoding of application.properties attributes in Spring-Boot
@@ -713,7 +714,7 @@ This works for me in Spring Boot 2.x and JDK8 and [application.properties] file.
 
 If you have more [.properties] files, you can change the [CONFIG_FILES] array.
 
-@SpringBootApplication
+<pre><code>@SpringBootApplication
 public class Application {
 
     public static void main(String[] args) {
@@ -722,15 +723,15 @@ public class Application {
         app.run(args);
     }
 
-    public static class PropertiesCustomizer implements ApplicationListener<ApplicationEnvironmentPreparedEvent> {
-        private static final List<String> CONFIG_FILES = Arrays.asList("application.properties");
+    public static class PropertiesCustomizer implements ApplicationListener&lt;ApplicationEnvironmentPreparedEvent&gt; {
+        private static final List&lt;String&gt; CONFIG_FILES = Arrays.asList(&quot;application.properties&quot;);
         @Override
         public void onApplicationEvent(ApplicationEnvironmentPreparedEvent event) {
             ConfigurableEnvironment env = event.getEnvironment();
             for (String configFile : CONFIG_FILES) {
                 try {
                     Properties props = PropertiesLoaderUtils.loadProperties(new EncodedResource(new ClassPathResource(configFile), StandardCharsets.UTF_8));
-                    for (PropertySource<?> key : env.getPropertySources()) {
+                    for (PropertySource&lt;?&gt; key : env.getPropertySources()) {
                         // key.getName() : Config resource 'class path resource [application.properties]' via location 'optional:classpath:/'
                         if (key.getName().contains(configFile)) {
                             env.getPropertySources().replace(key.getName(), new PropertiesPropertySource(key.getName(), props));
@@ -738,12 +739,13 @@ public class Application {
                         }
                     }
                 } catch (IOException e) {
-                    throw new RuntimeException("Failed to load [" + configFile + "] with UTF-8 encoding", e);
+                    throw new RuntimeException(&quot;Failed to load [&quot; + configFile + &quot;] with UTF-8 encoding&quot;, e);
                 }
             }
         }
     }
 }
+</code></pre>
 ```
 
 #### [Stack Overflow] [回复] Using PDFbox to create PDF referencing OTF fonts
@@ -752,13 +754,14 @@ https://stackoverflow.com/questions/26651261#answer-78531579
 ```
 Using a byte array (which contains the binary data of a font file) to create a PDFont instance:
 
-PDFont font;
-if (fontName.toLowerCase(Locale.ROOT).endsWith(".otf")) {
+<pre><code>PDFont font;
+if (fontName.toLowerCase(Locale.ROOT).endsWith(&quot;.otf&quot;)) {
     OpenTypeFont otf = new OTFParser().parse(new RandomAccessReadBuffer(new ByteArrayInputStream(fontContent)));
     font = PDType0Font.load(document, otf, false);
 } else {
     font = PDType0Font.load(document, new ByteArrayInputStream(fontContent));
 }
+</code></pre>
 ```
 
 #### [V2EX] [回复] 铭凡 um790 pro 有内存和固态兼容性推荐吗
@@ -834,7 +837,7 @@ Here is my solution in Spring Boot 2.3.4.RELEASE and JDK 1.8.
 
 It works fine for me.
 
-import org.apache.catalina.connector.Connector;
+<pre><code>import org.apache.catalina.connector.Connector;
 import org.apache.coyote.http11.AbstractHttp11Protocol;
 import org.springframework.boot.web.embedded.tomcat.TomcatConnectorCustomizer;
 import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
@@ -846,18 +849,18 @@ import org.springframework.context.annotation.Configuration;
 public class HttpsConfiguration {
 
     @Bean
-    public WebServerFactoryCustomizer<TomcatServletWebServerFactory> servletContainerCustomizer() {
-        return new WebServerFactoryCustomizer<TomcatServletWebServerFactory>() {
+    public WebServerFactoryCustomizer&lt;TomcatServletWebServerFactory&gt; servletContainerCustomizer() {
+        return new WebServerFactoryCustomizer&lt;TomcatServletWebServerFactory&gt;() {
             @Override
             public void customize(TomcatServletWebServerFactory factory) {
                 factory.addConnectorCustomizers(new TomcatConnectorCustomizer() {
                     @Override
                     public void customize(Connector connector) {
-                        AbstractHttp11Protocol<?> httpHandler = ((AbstractHttp11Protocol<?>) connector.getProtocolHandler());
+                        AbstractHttp11Protocol&lt;?&gt; httpHandler = ((AbstractHttp11Protocol&lt;?&gt;) connector.getProtocolHandler());
                         httpHandler.setUseServerCipherSuitesOrder(true);
-                        httpHandler.setSSLProtocol("TLSv1.2");
+                        httpHandler.setSSLProtocol(&quot;TLSv1.2&quot;);
                         httpHandler.setSSLHonorCipherOrder(true);
-                        httpHandler.setCiphers("TLS_EMPTY_RENEGOTIATION_INFO_SCSV,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384");
+                        httpHandler.setCiphers(&quot;TLS_EMPTY_RENEGOTIATION_INFO_SCSV,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384&quot;);
                     }
                 });
             }
@@ -865,6 +868,7 @@ public class HttpsConfiguration {
     }
 
 }
+</code></pre>
 ```
 
 #### [V2EX] [回复] 求助，关于家庭服务器的选择，求推荐一下
