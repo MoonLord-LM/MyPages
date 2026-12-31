@@ -502,7 +502,7 @@ https://github.com/AlistGo/alist/pull/8633/files#diff-bb283e07a0d769f0619f035e02
 
 #### [V2EX] [发帖] 所以 Alist 的事情，就解释了为啥公司不建议使用 Fastjson、HuTool
 2025-06-11 16:02:27+08:00  
-https://www.v2ex.com/t/1137946?p=2  
+https://www.v2ex.com/t/1137946  
 ```
 今天才知道 Alist 也被卖了，好像还是和 HuTool 一个公司（贵州不够科技?）
 所以为啥不建议用 Fastjson 、HuTool 呢？
