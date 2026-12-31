@@ -325,8 +325,15 @@
       box-shadow: 0 18px 48px rgba(31, 35, 40, .18);
     }
     .settings-title { margin: 0 0 14px; color: #1f2328; font-size: 20px; line-height: 1.3; }
-    .settings-section { margin-bottom: 18px; }
-    .settings-section-title { margin: 0 0 10px; color: #30343b; font-size: 16px; font-weight: 600; }
+    .settings-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid #e1e5ea; }
+    .settings-tab {
+      padding: 8px 14px; color: #59636e; font-size: 14px; background: transparent;
+      border: 0; border-bottom: 2px solid transparent; cursor: pointer;
+    }
+    .settings-tab:hover { color: #1f2328; }
+    .settings-tab-active { color: #1f2328; font-weight: 600; border-bottom-color: #6ba0ea; }
+    .settings-panel { margin-bottom: 18px; }
+    .settings-panel[hidden] { display: none; }
     .settings-textarea {
       display: block; width: 100%; padding: 10px 12px; color: #1f2328; font-size: 14px; line-height: 1.55;
       background: #fff; border: 1px solid #e1e5ea; border-radius: 12px; outline: none; resize: vertical;
@@ -584,12 +591,10 @@ body { overflow-x: clip; }
           <option value="">正在加载…</option>
         </select>
         <div class="toolbar-actions">
-          <button class="plain-button" id="openSettings" type="button" title="设置" aria-label="设置">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-          </button>
           <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
           <button class="plain-button" id="copyChat" type="button">复制对话</button>
           <button class="plain-button" id="clearChat" type="button">清空对话</button>
+          <button class="plain-button" id="openSettings" type="button">会话设置</button>
           <a class="plain-button docs-link" href="https://www.moonlord.cc/service/llm-agent/api/index.html" rel="noopener" target="_blank">API 文档</a>
         </div>
       </div>
@@ -628,34 +633,37 @@ body { overflow-x: clip; }
     <form class="settings-dialog" id="settingsForm" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <h2 class="settings-title" id="settingsTitle">会话设置</h2>
 
-      <section class="settings-section">
-        <h3 class="settings-section-title">系统提示词</h3>
+      <div class="settings-tabs" role="tablist">
+        <button class="settings-tab settings-tab-active" id="tabPrompt" type="button" role="tab" aria-selected="true">系统提示词</button>
+        <button class="settings-tab" id="tabTools" type="button" role="tab" aria-selected="false">工具选项</button>
+        <button class="settings-tab" id="tabMode" type="button" role="tab" aria-selected="false">报错处理</button>
+        <button class="settings-tab" id="tabModels" type="button" role="tab" aria-selected="false">模型选择</button>
+      </div>
+
+      <div class="settings-panel" id="panelPrompt" role="tabpanel">
         <textarea class="settings-textarea" id="systemPrompt" rows="6" placeholder="留空则不发送系统提示词；支持 {date}、{system}、{workspace} 变量"></textarea>
         <div class="settings-row">
           <button class="settings-link-button" id="resetSystemPrompt" type="button">恢复默认提示词</button>
         </div>
-      </section>
+      </div>
 
-      <section class="settings-section">
-        <h3 class="settings-section-title">工具选项</h3>
+      <div class="settings-panel" id="panelTools" role="tabpanel" hidden>
         <div class="settings-check-grid" id="toolChecks"></div>
-      </section>
+      </div>
 
-      <section class="settings-section">
-        <h3 class="settings-section-title">报错处理</h3>
+      <div class="settings-panel" id="panelMode" role="tabpanel" hidden>
         <select class="settings-select" id="switchMode">
           <option value="switch">报错切换</option>
           <option value="retry_then_switch">报错重试再切换</option>
           <option value="retry_then_end">报错重试再终止</option>
           <option value="fast_fail">报错直接终止</option>
         </select>
-      </section>
+      </div>
 
-      <section class="settings-section">
-        <h3 class="settings-section-title">模型选择</h3>
+      <div class="settings-panel" id="panelModels" role="tabpanel" hidden>
         <div class="settings-check-grid" id="modelChecks"></div>
         <p class="settings-hint">至少保留 1 个模型</p>
-      </section>
+      </div>
 
       <p class="settings-error" id="settingsError" role="alert"></p>
       <div class="settings-actions">
@@ -788,6 +796,12 @@ body { overflow-x: clip; }
     const openSettingsEl = $('openSettings');
     const settingsCancelEl = $('settingsCancel');
     const resetSettingsEl = $('resetSettings');
+    const settingsTabs = [
+      { tabEl: $('tabPrompt'), panelEl: $('panelPrompt') },
+      { tabEl: $('tabTools'), panelEl: $('panelTools') },
+      { tabEl: $('tabMode'), panelEl: $('panelMode') },
+      { tabEl: $('tabModels'), panelEl: $('panelModels') },
+    ];
     const settingsSaveEl = $('settingsSave');
     const settingsErrorEl = $('settingsError');
     const systemPromptEl = $('systemPrompt');
@@ -2228,10 +2242,20 @@ body { overflow-x: clip; }
       settingsErrorEl.textContent = '';
     }
 
+    function activateSettingsTab(tabIndex) {
+      settingsTabs.forEach(function (entry, entryIndex) {
+        const active = entryIndex === tabIndex;
+        entry.tabEl.classList.toggle('settings-tab-active', active);
+        entry.tabEl.setAttribute('aria-selected', active ? 'true' : 'false');
+        entry.panelEl.hidden = !active;
+      });
+    }
+
     function openSettings() {
       if (!sessionSettings) return;
       settingsErrorEl.textContent = '';
       applySettingsToForm(sessionSettings);
+      activateSettingsTab(0);
       settingsOverlayEl.hidden = false;
     }
 
@@ -2310,6 +2334,11 @@ body { overflow-x: clip; }
     }
 
     openSettingsEl.addEventListener('click', openSettings);
+    settingsTabs.forEach(function (entry, tabIndex) {
+      entry.tabEl.addEventListener('click', function () {
+        activateSettingsTab(tabIndex);
+      });
+    });
     settingsCancelEl.addEventListener('click', closeSettings);
     resetSettingsEl.addEventListener('click', resetSettingsForm);
     settingsFormEl.addEventListener('submit', function (event) {
