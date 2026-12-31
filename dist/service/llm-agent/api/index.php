@@ -185,7 +185,7 @@ function exit_if_client_aborted($request = null) {
 function default_session_settings() {
     return [
         'system_prompt' => default_system_prompt_text(),
-        'tools' => ['read_file', 'write_file', 'run_command', 'ask_user'],
+        'tools' => ['run_command', 'ask_user', 'read_file', 'write_file', 'search_text', 'replace_text'],
         'switch_mode' => 'switch',
         'models' => [],
     ];
@@ -203,7 +203,7 @@ function merge_session_settings($settings) {
     if (isset($settings['tools']) && is_array($settings['tools'])) {
         $valid_tools = [];
         foreach ($settings['tools'] as $tool) {
-            if (is_string($tool) && in_array($tool, ['read_file', 'write_file', 'run_command', 'ask_user'], true)) {
+            if (is_string($tool) && in_array($tool, ['run_command', 'ask_user', 'read_file', 'write_file', 'search_text', 'replace_text'], true)) {
                 $valid_tools[] = $tool;
             }
         }
@@ -665,6 +665,388 @@ function append_command_output(&$stdout, &$stderr, &$spills, $stream_index, $chu
     $stderr = '';
 }
 
+function match_extension_filters($filename, $include_patterns, $exclude_patterns) {
+    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    $basename = strtolower($filename);
+
+    foreach ($exclude_patterns as $pattern) {
+        $pattern = strtolower(trim($pattern));
+        if ($pattern === '' || $pattern === '*') {
+            continue;
+        }
+        $regex = '/^' . str_replace('\*', '.*', preg_quote($pattern, '/')) . '$/';
+        if (preg_match($regex, $basename) || preg_match($regex, '.' . $extension)) {
+            return false;
+        }
+    }
+
+    if (empty($include_patterns) || in_array('*', $include_patterns, true)) {
+        return true;
+    }
+
+    foreach ($include_patterns as $pattern) {
+        $pattern = strtolower(trim($pattern));
+        if ($pattern === '') {
+            continue;
+        }
+        $regex = '/^' . str_replace('\*', '.*', preg_quote($pattern, '/')) . '$/';
+        if (preg_match($regex, $basename) || preg_match($regex, '.' . $extension)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function normalize_extension_patterns($value) {
+    if (is_array($value)) {
+        $result = [];
+        foreach ($value as $pattern) {
+            if (is_string($pattern) && trim($pattern) !== '') {
+                $result[] = trim($pattern);
+            }
+        }
+        return $result;
+    }
+    if (!is_string($value) || trim($value) === '') {
+        return [];
+    }
+    $patterns = explode(',', $value);
+    $result = [];
+    foreach ($patterns as $pattern) {
+        $pattern = trim($pattern);
+        if ($pattern !== '') {
+            $result[] = $pattern;
+        }
+    }
+    return $result;
+}
+
+function search_text_in_file($path, $pattern, $mode, $context_lines) {
+    $content = @file_get_contents($path);
+    if ($content === false) {
+        return ['ok' => false, 'error' => '无法读取文件'];
+    }
+    if (strpos(substr($content, 0, 8192), "\0") !== false) {
+        return ['ok' => false, 'error' => '二进制文件，跳过'];
+    }
+    $content = str_replace(["\r\n", "\r"], "\n", utf8_text($content));
+    $lines = explode("\n", $content);
+    $total_lines = count($lines);
+
+    $is_regex = $mode === 'regex';
+    if ($is_regex) {
+        $delimiter = '/';
+        $regex_pattern = strpos($pattern, $delimiter) === 0 ? $pattern : $delimiter . $pattern . $delimiter;
+        $regex_valid = @preg_match($regex_pattern, '');
+        if ($regex_valid === false) {
+            return ['ok' => false, 'error' => '正则表达式无效: ' . $pattern];
+        }
+    }
+
+    $matches = [];
+    $match_count = 0;
+    for ($i = 0; $i < $total_lines; $i++) {
+        $line = $lines[$i];
+        $found = false;
+        if ($is_regex) {
+            $found = preg_match($regex_pattern, $line) === 1;
+        } else {
+            $found = strpos($line, $pattern) !== false;
+        }
+        if (!$found) {
+            continue;
+        }
+        $match_count++;
+
+        $start = max(0, $i - $context_lines);
+        $end = min($total_lines - 1, $i + $context_lines);
+        $context = [];
+        for ($j = $start; $j <= $end; $j++) {
+            $context[] = [
+                'line_number' => $j + 1,
+                'text' => $lines[$j],
+            ];
+        }
+        $matches[] = [
+            'line_number' => $i + 1,
+            'context' => $context,
+        ];
+    }
+
+    return [
+        'ok' => true,
+        'total_lines' => $total_lines,
+        'match_count' => $match_count,
+        'matches' => $matches,
+    ];
+}
+
+function collect_matching_files($directory, $include_patterns, $exclude_patterns, &$file_list, $depth = 0) {
+    if ($depth > 20) {
+        return;
+    }
+    $handle = @opendir($directory);
+    if ($handle === false) {
+        return;
+    }
+    while (($entry = readdir($handle)) !== false) {
+        if ($entry === '.' || $entry === '..') {
+            continue;
+        }
+        $full_path = $directory . '/' . $entry;
+        if (is_dir($full_path)) {
+            collect_matching_files($full_path, $include_patterns, $exclude_patterns, $file_list, $depth + 1);
+            continue;
+        }
+        if (!is_file($full_path)) {
+            continue;
+        }
+        if (!match_extension_filters($entry, $include_patterns, $exclude_patterns)) {
+            continue;
+        }
+        $file_list[] = $full_path;
+    }
+    closedir($handle);
+}
+
+function tool_search_text($arguments, $workspace) {
+    $directory_argument = isset($arguments['directory']) ? $arguments['directory'] : '';
+    if (!is_string($directory_argument) || trim($directory_argument) === '') {
+        return ['ok' => false, 'error_message' => '缺少必填参数: directory'];
+    }
+    $directory = resolve_workspace_path($directory_argument, $workspace);
+    if ($directory === null) {
+        return ['ok' => false, 'error_message' => '路径无效'];
+    }
+    if (!is_dir($directory)) {
+        return ['ok' => false, 'directory' => $directory, 'error_message' => '目录不存在'];
+    }
+
+    $source = isset($arguments['source']) ? $arguments['source'] : '';
+    if (!is_string($source) || trim($source) === '') {
+        return ['ok' => false, 'error_message' => '缺少必填参数: source'];
+    }
+    $include_patterns = normalize_extension_patterns(isset($arguments['include']) ? $arguments['include'] : '*');
+    $exclude_patterns = normalize_extension_patterns(isset($arguments['exclude']) ? $arguments['exclude'] : '');
+    $mode = isset($arguments['pattern']) ? $arguments['pattern'] : 'text';
+    if (!is_string($mode) || ($mode !== 'text' && $mode !== 'regex')) {
+        $mode = 'text';
+    }
+    $context_lines = isset($arguments['context_lines']) ? (int)$arguments['context_lines'] : 2;
+    if ($context_lines < 0) {
+        $context_lines = 0;
+    }
+
+    $file_list = [];
+    collect_matching_files($directory, $include_patterns, $exclude_patterns, $file_list);
+
+    $results = [];
+    $total_matches = 0;
+    $scanned = 0;
+    foreach ($file_list as $file_path) {
+        $scanned++;
+        $search_result = search_text_in_file($file_path, $source, $mode, $context_lines);
+        if (!$search_result['ok']) {
+            continue;
+        }
+        if ($search_result['match_count'] === 0) {
+            continue;
+        }
+        $total_matches += $search_result['match_count'];
+        $results[] = [
+            'path' => $file_path,
+            'match_count' => $search_result['match_count'],
+            'total_lines' => $search_result['total_lines'],
+            'matches' => $search_result['matches'],
+        ];
+    }
+
+    $return_value = [
+        'ok' => true,
+        'directory' => $directory,
+        'scanned_files' => $scanned,
+        'total_matches' => $total_matches,
+        'results' => $results,
+    ];
+
+    $json_size = strlen(json_encode($return_value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    if ($json_size >= RUN_OUTPUT_MAX_BYTES) {
+        $dir = download_dir();
+        if ($dir !== null) {
+            $token = create_download_token();
+            $spill_path = $dir . '/' . $token;
+            $handle = @fopen($spill_path, 'wb');
+            if ($handle !== false) {
+                @fwrite($handle, json_encode($return_value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                @fclose($handle);
+                @chmod($spill_path, 0600);
+                clearstatcache(true, $spill_path);
+                $return_value['results_file'] = $spill_path;
+                $return_value['results_url'] = download_url($token, 'search_results.json');
+                $return_value['results_size_bytes'] = (int)@filesize($spill_path);
+                unset($return_value['results']);
+            }
+        }
+    }
+
+    return $return_value;
+}
+
+function tool_replace_text($arguments, $workspace) {
+    $directory_argument = isset($arguments['directory']) ? $arguments['directory'] : '';
+    if (!is_string($directory_argument) || trim($directory_argument) === '') {
+        return ['ok' => false, 'error_message' => '缺少必填参数: directory'];
+    }
+    $directory = resolve_workspace_path($directory_argument, $workspace);
+    if ($directory === null) {
+        return ['ok' => false, 'error_message' => '路径无效'];
+    }
+    if (!is_dir($directory)) {
+        return ['ok' => false, 'directory' => $directory, 'error_message' => '目录不存在'];
+    }
+
+    $source = isset($arguments['source']) ? $arguments['source'] : '';
+    if (!is_string($source) || trim($source) === '') {
+        return ['ok' => false, 'error_message' => '缺少必填参数: source'];
+    }
+    if (!array_key_exists('replace', $arguments) || !is_string($arguments['replace'])) {
+        return ['ok' => false, 'error_message' => '缺少必填参数: replace'];
+    }
+    $replace = $arguments['replace'];
+    $include_patterns = normalize_extension_patterns(isset($arguments['include']) ? $arguments['include'] : '*');
+    $exclude_patterns = normalize_extension_patterns(isset($arguments['exclude']) ? $arguments['exclude'] : '');
+    $mode = isset($arguments['pattern']) ? $arguments['pattern'] : 'text';
+    if (!is_string($mode) || ($mode !== 'text' && $mode !== 'regex')) {
+        $mode = 'text';
+    }
+
+    $file_list = [];
+    collect_matching_files($directory, $include_patterns, $exclude_patterns, $file_list);
+
+    $results = [];
+    $total_replacements = 0;
+    $scanned = 0;
+    foreach ($file_list as $file_path) {
+        $scanned++;
+        $content = @file_get_contents($file_path);
+        if ($content === false) {
+            continue;
+        }
+        if (strpos(substr($content, 0, 8192), "\0") !== false) {
+            continue;
+        }
+        $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", utf8_text($content)));
+        $total_lines = count($lines);
+
+        $changed_lines = [];
+        $file_replacements = 0;
+        $is_regex = $mode === 'regex';
+        for ($i = 0; $i < $total_lines; $i++) {
+            $line = $lines[$i];
+            $new_line = $line;
+            if ($is_regex) {
+                $delimiter = '/';
+                $regex_pattern = strpos($source, $delimiter) === 0 ? $source : $delimiter . $source . $delimiter;
+                $new_line = preg_replace($regex_pattern, $replace, $line);
+            } else {
+                $new_line = str_replace($source, $replace, $line);
+            }
+            if ($new_line !== $line) {
+                $changed_lines[] = [
+                    'line_number' => $i + 1,
+                    'before' => $line,
+                    'after' => $new_line,
+                ];
+                $lines[$i] = $new_line;
+                $file_replacements++;
+            }
+        }
+
+        if ($file_replacements === 0) {
+            continue;
+        }
+        $total_replacements += $file_replacements;
+
+        $result = [
+            'path' => $file_path,
+            'replacements' => $file_replacements,
+            'total_lines' => $total_lines,
+            'changed_lines' => $changed_lines,
+        ];
+
+        $new_content = implode("\n", $lines);
+        $existed = is_file($file_path);
+        $backup_path = null;
+        if ($existed) {
+            if (!is_dir(AGENT_BACKUP_DIR) && !@mkdir(AGENT_BACKUP_DIR, 0700, true)) {
+                $result['ok'] = false;
+                $result['error_message'] = '备份失败，未写入文件';
+                $results[] = $result;
+                continue;
+            }
+            $backup_name = date('Ymd-His') . '-' . bin2hex(random_bytes(32));
+            $extension = pathinfo($file_path, PATHINFO_EXTENSION);
+            if ($extension !== '') {
+                $backup_name .= '.' . $extension;
+            }
+            $backup_path = AGENT_BACKUP_DIR . '/' . $backup_name;
+            if (!@copy($file_path, $backup_path)) {
+                $result['ok'] = false;
+                $result['error_message'] = '备份失败，未写入文件';
+                $results[] = $result;
+                continue;
+            }
+            @chmod($backup_path, 0600);
+        }
+        $bytes = @file_put_contents($file_path, $new_content, LOCK_EX);
+        if ($bytes === false) {
+            $result['ok'] = false;
+            $result['error_message'] = '文件写入失败';
+        } else {
+            $result['ok'] = true;
+            $result['size_bytes'] = $bytes;
+            $result['modified_time'] = date('Y-m-d H:i:s', (int)@filemtime($file_path));
+            if ($backup_path !== null) {
+                clearstatcache(true, $backup_path);
+                $result['backup_path'] = $backup_path;
+            }
+        }
+
+        $results[] = $result;
+    }
+
+    $return_value = [
+        'ok' => true,
+        'directory' => $directory,
+        'scanned_files' => $scanned,
+        'total_replacements' => $total_replacements,
+        'results' => $results,
+    ];
+
+    $json_size = strlen(json_encode($return_value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    if ($json_size >= RUN_OUTPUT_MAX_BYTES) {
+        $dir = download_dir();
+        if ($dir !== null) {
+            $token = create_download_token();
+            $spill_path = $dir . '/' . $token;
+            $handle = @fopen($spill_path, 'wb');
+            if ($handle !== false) {
+                @fwrite($handle, json_encode($return_value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+                @fclose($handle);
+                @chmod($spill_path, 0600);
+                clearstatcache(true, $spill_path);
+                $return_value['results_file'] = $spill_path;
+                $return_value['results_url'] = download_url($token, 'replace_results.json');
+                $return_value['results_size_bytes'] = (int)@filesize($spill_path);
+                unset($return_value['results']);
+            }
+        }
+    }
+
+    return $return_value;
+}
+
 function tool_run_command($arguments, $workspace) {
     $command = isset($arguments['command']) ? $arguments['command'] : '';
     if (!is_string($command) || trim($command) === '') {
@@ -834,23 +1216,59 @@ function tool_ask_user($arguments, $workspace, $on_ask_user, &$stream_log) {
 }
 
 function execute_tool($name, $arguments, $workspace, $ask_user_emit = null, &$stream_log = null) {
-    if ($name === 'read_file') {
-        return tool_read_file($arguments, $workspace);
-    }
-    if ($name === 'write_file') {
-        return tool_write_file($arguments, $workspace);
-    }
     if ($name === 'run_command') {
         return tool_run_command($arguments, $workspace);
     }
     if ($name === 'ask_user') {
         return tool_ask_user($arguments, $workspace, $ask_user_emit, $stream_log);
     }
+    if ($name === 'read_file') {
+        return tool_read_file($arguments, $workspace);
+    }
+    if ($name === 'write_file') {
+        return tool_write_file($arguments, $workspace);
+    }
+    if ($name === 'search_text') {
+        return tool_search_text($arguments, $workspace);
+    }
+    if ($name === 'replace_text') {
+        return tool_replace_text($arguments, $workspace);
+    }
     return ['ok' => false, 'error_message' => '未知工具: ' . $name];
 }
 
 function agent_tool_definitions() {
     return [
+        [
+            'type' => 'function',
+            'function' => [
+                'name' => 'run_command',
+                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'command' => ['type' => 'string', 'description' => '要执行的 shell 命令（在工作目录内执行）'],
+                        'timeout' => ['type' => 'integer', 'description' => '执行超时时间（单位秒，范围 1-3600，默认 60 秒）', 'minimum' => 1, 'maximum' => 3600],
+                    ],
+                    'required' => ['command'],
+                ],
+            ],
+        ],
+        [
+            'type' => 'function',
+            'function' => [
+                'name' => 'ask_user',
+                'description' => '向用户提问并等待回答，用户可以从提供的选项列表中选择。',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'question' => ['type' => 'string', 'description' => '要向用户提出的问题'],
+                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '提供的选项列表（文本数组，用户可以手动输入或不选）'],
+                    ],
+                    'required' => ['question'],
+                ],
+            ],
+        ],
         [
             'type' => 'function',
             'function' => [
@@ -883,30 +1301,38 @@ function agent_tool_definitions() {
         [
             'type' => 'function',
             'function' => [
-                'name' => 'run_command',
-                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
+                'name' => 'search_text',
+                'description' => '在指定目录的文本文件中搜索文本或正则表达式，返回每个匹配的文件、行号和上下文。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'command' => ['type' => 'string', 'description' => '要执行的 shell 命令（在工作目录内执行）'],
-                        'timeout' => ['type' => 'integer', 'description' => '执行超时时间（单位秒，范围 1-3600，默认 60 秒）', 'minimum' => 1, 'maximum' => 3600],
+                        'directory' => ['type' => 'string', 'description' => '搜索目录（相对工作目录，或绝对路径）'],
+                        'include' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '包含的文件后缀数组，支持 * 通配符，默认 *（所有文件），如 ["*.php", "*.js"]'],
+                        'exclude' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '排除的文件后缀数组，支持 * 通配符，如 ["*.min.js", "*.map"]'],
+                        'source' => ['type' => 'string', 'description' => '搜索的文本内容'],
+                        'pattern' => ['type' => 'string', 'description' => '搜索模式：text（普通文本）或 regex（正则表达式），默认 text', 'enum' => ['text', 'regex']],
+                        'context_lines' => ['type' => 'integer', 'description' => '每处匹配前后各显示的上下文行数，默认 2'],
                     ],
-                    'required' => ['command'],
+                    'required' => ['directory', 'source'],
                 ],
             ],
         ],
         [
             'type' => 'function',
             'function' => [
-                'name' => 'ask_user',
-                'description' => '向用户提问并等待回答，用户可以从提供的选项列表中选择。',
+                'name' => 'replace_text',
+                'description' => '在指定目录的文本文件中批量替换文本或正则表达式，写入前自动备份原文件。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'question' => ['type' => 'string', 'description' => '要向用户提出的问题'],
-                        'options' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '提供的选项列表（文本数组，用户可以手动输入或不选）'],
+                        'directory' => ['type' => 'string', 'description' => '替换目录（相对工作目录，或绝对路径）'],
+                        'include' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '包含的文件后缀数组，支持 * 通配符，默认 *（所有文件）'],
+                        'exclude' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '排除的文件后缀数组，支持 * 通配符'],
+                        'source' => ['type' => 'string', 'description' => '要替换的文本内容'],
+                        'pattern' => ['type' => 'string', 'description' => '替换模式：text（普通文本）或 regex（正则表达式），默认 text', 'enum' => ['text', 'regex']],
+                        'replace' => ['type' => 'string', 'description' => '替换后的文本'],
                     ],
-                    'required' => ['question'],
+                    'required' => ['directory', 'source', 'replace'],
                 ],
             ],
         ],
@@ -916,7 +1342,7 @@ function agent_tool_definitions() {
 function default_system_prompt_text() {
     return implode("\n", [
         '你是一个 LLM Agent 智能助手，可以调用 LLM 工具完成任务。',
-        '可用工具：read_file（读取文件）、write_file（写入文件）、run_command（执行命令）、ask_user（询问用户）。',
+        '可用工具：run_command（执行命令）、ask_user（询问用户）、read_file（读取文件）、write_file（写入文件）、search_text（搜索文本）、replace_text（替换文本）。',
         '',
         '需要用户确认同意或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。',
         '对于关键的外部信息，或者命令执行的效果，使用工具进行确认，不做凭空猜测。',
