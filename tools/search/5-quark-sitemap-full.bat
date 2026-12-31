@@ -84,8 +84,6 @@ $sites = @(
     @{ Host = 'www.duanjuso.cc'; Root = 'https://www.duanjuso.cc/'; Sitemap = 'https://www.duanjuso.cc/static/sitemap/sitemap-index.xml' }
     @{ Host = 'pan.xiaozi.cc'; Root = 'https://pan.xiaozi.cc/' }
 )
-$urls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-
 [System.Net.WebRequest]::DefaultWebProxy = [System.Net.GlobalProxySelection]::GetEmptyWebProxy()
 foreach ($site in $sites) {
     try {
@@ -249,6 +247,9 @@ foreach ($site in $sites) {
     $pageCount = 0
     $processedCount = 0
     $lastProgressAt = Get-Date
+    $linkFile = $site.Host + '.txt'
+    $linkWriter = [System.IO.StreamWriter]::new($linkFile, $false, [System.Text.Encoding]::UTF8)
+    $linkCount = 0
 
     $inFlight = [System.Collections.Generic.List[object]]::new()
     while ($sitemapQueue.Count -gt 0 -or $inFlight.Count -gt 0) {
@@ -257,7 +258,7 @@ foreach ($site in $sites) {
         $sitemapCount++
         $processedCount++
         if ($processedCount % 100 -eq 0 -or ((Get-Date) - $lastProgressAt).TotalSeconds -ge $progressIntervalSeconds) {
-            Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
+            Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $linkCount + ' 条')
             $lastProgressAt = Get-Date
         }
         if (-not $result.Ok) { if ($result.Error) { Write-Host ('站点地图采集失败：' + $result.Error) }; continue }
@@ -284,12 +285,12 @@ foreach ($site in $sites) {
         $pageCount++
         $processedCount++
         if ($processedCount % 100 -eq 0 -or ((Get-Date) - $lastProgressAt).TotalSeconds -ge $progressIntervalSeconds) {
-            Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $urls.Count + ' 条')
+            Write-Host ('采集进度：站点地图 ' + $sitemapCount + ' 个，网页 ' + $pageCount + ' 个，累计 ' + $linkCount + ' 条')
             $lastProgressAt = Get-Date
         }
         if ($result.Error) { Write-Host ('网页采集失败：' + $result.Error) }
         if ($result.Ok) {
-            foreach ($link in $result.Links) { [void]$urls.Add($link) }
+            foreach ($link in $result.Links) { $linkWriter.WriteLine($link); $linkCount++ }
             $pageBase = $null
             try { $pageBase = [System.Uri]::new($result.Url) } catch { $pageBase = $root }
             foreach ($href in $result.Hrefs) {
@@ -299,12 +300,25 @@ foreach ($site in $sites) {
             }
         }
     }
-    Write-Host ('站点 ' + $site.Host + ' 采集完成，累计 ' + $urls.Count + ' 条')
+    $linkWriter.Close()
+    Write-Host ('站点 ' + $site.Host + ' 采集完成，累计 ' + $linkCount + ' 条')
 }
 
 $pool.Close()
-Write-Host ('全部站点采集结束，累计 ' + $urls.Count + ' 条链接')
-if ($urls.Count -eq 0) {
+Write-Host '全部站点采集结束'
+
+$allUrls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($site in $sites) {
+    $linkFile = $site.Host + '.txt'
+    if (Test-Path $linkFile) {
+        foreach ($line in [System.IO.File]::ReadLines($linkFile)) {
+            $url = $line.Trim()
+            if ($url) { [void]$allUrls.Add($url) }
+        }
+    }
+}
+Write-Host ('去重后共 ' + $allUrls.Count + ' 条链接')
+if ($allUrls.Count -eq 0) {
     exit 0
 }
 
@@ -312,7 +326,7 @@ $maxBodyBytes = 64 * 1024
 $bodyChunks = [System.Collections.Generic.List[string]]::new()
 $chunkLines = [System.Collections.Generic.List[string]]::new()
 $chunkBytes = 0
-foreach ($url in $urls) {
+foreach ($url in $allUrls) {
     $urlBytes = [System.Text.Encoding]::UTF8.GetByteCount($url) + 1
     if ($chunkLines.Count -gt 0 -and $chunkBytes + $urlBytes -gt $maxBodyBytes) {
         [void]$bodyChunks.Add([string]::Join("`n", $chunkLines))
@@ -364,4 +378,9 @@ foreach ($bodyChunk in $bodyChunks) {
 Write-Host ''
 
 Write-Host ('上报成功：' + $bodyChunks.Count + ' 个请求，收到 ' + $received + ' 条，新增 ' + $inserted + ' 条，跳过 ' + $skipped + ' 条') -ForegroundColor Green
+
+foreach ($site in $sites) {
+    $linkFile = $site.Host + '.txt'
+    if (Test-Path $linkFile) { Remove-Item $linkFile -Force }
+}
 -----END POWERSHELL CODE-----
