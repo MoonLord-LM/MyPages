@@ -17,6 +17,8 @@
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/view) | 查看调用日志 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/log/clear) | 清空调用日志 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/auth/verify) | POST 验证密码 |
+| [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/get](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/get) | 获取会话设置 |
+| [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/set](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/set) | POST 修改会话设置 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer) | POST 提交回复 |
 | https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/`<token>`/`<filename>` | 下载生成的文件 |
 
