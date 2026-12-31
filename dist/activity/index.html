@@ -48,11 +48,7 @@
     }
     .activity-item:hover { box-shadow: 0 4px 14px rgba(31,35,40,.1); border-color: #0969da; }
 
-    /* 左侧：来源 + 类型文本标签 */
-    .side {
-      flex-shrink: 0; width: 84px; align-self: center;
-      display: flex; flex-direction: column; gap: 8px; align-items: stretch;
-    }
+    /* 来源标签（右上角） */
     .side-tag {
       font-size: 12px; font-weight: 600; text-align: center;
       padding: 5px 6px; border-radius: 6px; line-height: 1.4;
@@ -65,27 +61,23 @@
 
     /* 主体 */
     .activity-body { flex: 1; min-width: 0; }
-    .activity-head { display: flex; align-items: center; margin-bottom: 6px; }
     .activity-time { font-size: 12px; color: #59636e; margin-left: auto; white-space: nowrap; }
-    .title-line { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .title-line { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
     .title-line .side-tag { flex-shrink: 0; }
+    .title-line .activity-title { flex: 1; min-width: 0; }
+    .title-line .side-src { margin-left: auto; align-self: flex-start; flex-shrink: 0; }
     .activity-title { font-size: 16px; font-weight: 600; color: #1f2328; text-decoration: none; }
     .activity-title:hover { color: #0969da; }
     .activity-summary {
-      font-size: 14px; color: #59636e; background: #f6f8fa;
+      font-size: 14px; color: #59636e; background: #fbfcfd;
       border-radius: 8px; padding: 10px 12px; margin: 4px 0 2px;
     }
-    .activity-foot { margin-top: 8px; font-size: 12px; color: #59636e; }
+    .activity-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-size: 12px; color: #59636e; }
     .activity-foot a { color: #0969da; text-decoration: none; }
     .activity-foot a:hover { text-decoration: underline; }
 
     /* 空状态 */
     .empty { text-align: center; padding: 60px 20px; color: #59636e; font-size: 14px; }
-
-    @media (max-width: 640px) {
-      .activity-item { flex-direction: column; gap: 12px; }
-      .side { flex-direction: row; width: auto; }
-    }
   </style>
 <link rel="canonical" href="https://www.moonlord.cc/activity/index.html">
 </head>
@@ -792,26 +784,15 @@ body { overflow-x: clip; }
       var html = items.map(function (d) {
         var summary = d.summary.split("\n").join("<br>");
         var typeTag = '<span class="side-tag side-' + d.type + '">' + TYPE_LABEL[d.type] + '</span>';
+        var siteTag = '<span class="side-tag side-src side-' + d.src + '">' + SRC_LABEL[d.src] + '</span>';
         var titleHtml = '<a class="activity-title" href="' + d.url + '" target="_blank" rel="noopener">' + d.title + '</a>';
         var summaryHtml = '<div class="activity-summary">' + summary + '</div>';
-        var body;
-        if (d.type === "topic") {
-          // 发帖：类型标签 + 标题在上，正文普通在下
-          body = '<div class="title-line">' + typeTag + '<a class="activity-title" href="' + d.url + '" target="_blank" rel="noopener">' + d.title + '</a></div>' + summaryHtml;
-        } else {
-          // 回复：类型标签 + 标题在上，回复内容在下
-          body = '<div class="title-line">' + typeTag + titleHtml + '</div>' + summaryHtml;
-        }
+        // 类型标签 + 标题 + 站点标签同一行；标题过长换行时站点标签保持右上角
+        var body = '<div class="title-line">' + typeTag + titleHtml + siteTag + '</div>' + summaryHtml;
         return '<div class="activity-item">' +
-          '<div class="side">' +
-            '<span class="side-tag side-src side-' + d.src + '">' + SRC_LABEL[d.src] + '</span>' +
-          '</div>' +
           '<div class="activity-body">' +
-            '<div class="activity-head">' +
-              '<span class="activity-time">' + d.time + '</span>' +
-            '</div>' +
             body +
-            '<div class="activity-foot">原文：<a href="' + d.url + '" target="_blank" rel="noopener">' + d.url + '</a></div>' +
+            '<div class="activity-foot"><span>原文：<a href="' + d.url + '" target="_blank" rel="noopener">' + d.url + '</a></span><span class="activity-time">' + d.time + '</span></div>' +
           '</div>' +
         '</div>';
       }).join("");
