@@ -9,6 +9,8 @@
 # 配置文件格式：
 # { "models": [ { "id", "name", "vendor", "url", "apiKey", "desc", "supportsToolCall" } ] }
 
+require_once __DIR__ . '/file_cache_utils.php';
+
 const MODELS_FILE = '/var/www/config/models.json';
 const AGENT_LOG = '/var/www/config/agent.log';
 const AGENT_LOG_MAX_BYTES = 5 * 1024 * 1024;
@@ -180,28 +182,10 @@ function exit_if_client_aborted($request = null) {
     exit;
 }
 
-function read_sessions() {
-    $content = @file_get_contents(AGENT_SESSIONS_FILE);
-    $sessions = $content === false ? [] : json_decode($content, true);
-    if (!is_array($sessions)) {
-        return [];
-    }
-    $now = time();
-    $valid = [];
-    foreach ($sessions as $session_id => $expires_at) {
-        if (is_string($session_id) && is_numeric($expires_at) && (int)$expires_at > $now) {
-            $valid[$session_id] = (int)$expires_at;
-        }
-    }
-    return $valid;
-}
-
 function create_session() {
-    $sessions = read_sessions();
     $session_id = bin2hex(random_bytes(32));
     $expires_at = time() + AGENT_SESSION_TTL;
-    $sessions[$session_id] = $expires_at;
-    if (@file_put_contents(AGENT_SESSIONS_FILE, json_encode($sessions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX) === false) {
+    if (!file_cache_set(AGENT_SESSIONS_FILE, $session_id, $expires_at, AGENT_SESSION_TTL)) {
         return null;
     }
     return ['session_id' => $session_id, 'expires_at' => $expires_at];
@@ -212,32 +196,15 @@ function check_session() {
     if ($session_id === '') {
         return false;
     }
-    $sessions = read_sessions();
-    return isset($sessions[$session_id]);
+    return file_cache_get(AGENT_SESSIONS_FILE, $session_id) !== null;
 }
 
-function read_ask_users() {
-    $content = @file_get_contents(AGENT_ASK_USER_FILE);
-    $asks = $content === false ? [] : json_decode($content, true);
-    if (!is_array($asks)) {
-        return [];
-    }
-    $now = time();
-    $valid = [];
-    foreach ($asks as $ask_id => $ask) {
-        if (is_string($ask_id) && is_array($ask) && isset($ask['expires_at']) && is_numeric($ask['expires_at']) && ((int)$ask['expires_at'] + AGENT_ASK_USER_CLEANUP_SECONDS) > $now) {
-            $valid[$ask_id] = $ask;
-        }
-    }
-    return $valid;
-}
-
-function save_ask_users($asks) {
-    return @file_put_contents(AGENT_ASK_USER_FILE, json_encode($asks, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX) !== false;
+function save_ask_user($ask) {
+    $ttl = (int)$ask['expires_at'] + AGENT_ASK_USER_CLEANUP_SECONDS - time();
+    return file_cache_set(AGENT_ASK_USER_FILE, $ask['id'], $ask, $ttl);
 }
 
 function create_ask_user($question, $options) {
-    $asks = read_ask_users();
     $ask_id = bin2hex(random_bytes(32));
     $now = time();
     $ask = [
@@ -249,8 +216,7 @@ function create_ask_user($question, $options) {
         'answer' => null,
         'answered_at' => null,
     ];
-    $asks[$ask_id] = $ask;
-    if (!save_ask_users($asks)) {
+    if (!save_ask_user($ask)) {
         return null;
     }
     return $ask;
@@ -265,31 +231,31 @@ function submit_ask_user() {
     if (!preg_match('/^[a-f0-9]{64}$/', $ask_id)) {
         output_error(400, 'id invalid');
     }
-    $asks = read_ask_users();
-    if (!isset($asks[$ask_id])) {
+    $ask = file_cache_get(AGENT_ASK_USER_FILE, $ask_id);
+    if (!is_array($ask)) {
         output_error(404, 'ask not found');
     }
-    if (isset($asks[$ask_id]['answer']) && is_string($asks[$ask_id]['answer'])) {
+    if (isset($ask['answer']) && is_string($ask['answer'])) {
         output_error(409, 'ask already answered');
     }
-    if (!empty($asks[$ask_id]['cancelled'])) {
+    if (!empty($ask['cancelled'])) {
         output_error(409, 'ask already cancelled');
     }
     if ($action === 'cancel') {
-        $asks[$ask_id]['cancelled'] = true;
-        $asks[$ask_id]['cancelled_at'] = time();
-        if (!save_ask_users($asks)) {
+        $ask['cancelled'] = true;
+        $ask['cancelled_at'] = time();
+        if (!save_ask_user($ask)) {
             output_error(500, 'ask save failed');
         }
         output_json(200, ['ok' => true, 'id' => $ask_id, 'cancelled' => true]);
     }
-    $created_at = isset($asks[$ask_id]['created_at']) && is_numeric($asks[$ask_id]['created_at']) ? (int)$asks[$ask_id]['created_at'] : 0;
+    $created_at = isset($ask['created_at']) && is_numeric($ask['created_at']) ? (int)$ask['created_at'] : 0;
     if ($created_at > 0 && time() - $created_at > AGENT_ASK_USER_WAIT_SECONDS) {
         output_error(410, '已超时');
     }
-    $asks[$ask_id]['answer'] = $answer;
-    $asks[$ask_id]['answered_at'] = time();
-    if (!save_ask_users($asks)) {
+    $ask['answer'] = $answer;
+    $ask['answered_at'] = time();
+    if (!save_ask_user($ask)) {
         output_error(500, 'ask save failed');
     }
     output_json(200, ['ok' => true, 'id' => $ask_id]);
@@ -774,9 +740,8 @@ function tool_ask_user($arguments, $workspace, $on_ask_user, &$stream_log) {
         if (connection_aborted()) {
             return ['ok' => false, 'error_message' => '用户已断开连接'];
         }
-        $asks = read_ask_users();
-        if (isset($asks[$ask['id']])) {
-            $current = $asks[$ask['id']];
+        $current = file_cache_get(AGENT_ASK_USER_FILE, $ask['id']);
+        if (is_array($current)) {
             if (!empty($current['cancelled'])) {
                 return ['ok' => false, 'error_message' => '用户已取消回答'];
             }
