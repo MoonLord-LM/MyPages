@@ -664,10 +664,10 @@ body { overflow-x: clip; }
 
       <div class="settings-panel" id="panelMode" role="tabpanel" hidden>
         <select class="settings-select" id="switchMode">
-          <option value="switch">报错切换</option>
-          <option value="retry_then_switch">报错重试再切换</option>
-          <option value="retry_then_end">报错重试再终止</option>
-          <option value="fast_fail">报错直接终止</option>
+          <option value="switch">切换下一个模型</option>
+          <option value="retry_then_switch">重试后切换</option>
+          <option value="retry_then_end">重试后终止</option>
+          <option value="fast_fail">直接终止</option>
         </select>
         <p class="settings-hint" id="switchModeHint"></p>
         <button class="settings-link-button" id="resetSwitchMode" type="button">恢复默认</button>
@@ -716,10 +716,10 @@ body { overflow-x: clip; }
       replace_text: '替换文本'
     };
     const SWITCH_MODE_HINTS = {
-      switch: '当前模型报错后，显示错误并切换到下一个模型继续；所有模型都失败时结束本次回复。',
-      retry_then_switch: '当前模型报错后，等待 5 秒用原模型重试一次；重试仍失败且还有下一个模型时切换，否则结束。',
-      retry_then_end: '当前模型报错后，等待 5 秒用原模型重试一次；重试仍失败即结束本次回复，不再切换模型。',
-      fast_fail: '当前模型报错后立即结束本次回复，不重试也不切换模型。'
+      switch: '当前模型报错后，切换到下一个模型继续；全部失败则结束。',
+      retry_then_switch: '报错后等 5 秒用当前模型重试一次；仍失败且还有下一个模型时切换，否则结束。',
+      retry_then_end: '报错后等 5 秒用当前模型重试一次；仍失败即结束，不再切换。',
+      fast_fail: '报错后立即结束，不重试也不切换。'
     };
     const INTERRUPTED_REPLY = '<用户消息插队，请求处理中断>';
     const STOPPED_REPLY = '<用户手动结束，请求处理中断>';
