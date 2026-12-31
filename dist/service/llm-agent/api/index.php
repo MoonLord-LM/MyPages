@@ -491,7 +491,7 @@ function tool_read_file($arguments, $workspace) {
     clearstatcache(true, $path);
     $size_bytes = (int)@filesize($path);
     if ($size_bytes >= READ_FILE_MAX_BYTES) {
-        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error_message' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
+        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error_message' => '文件过大: ' . $size_bytes . ' 字节, 仅支持读取小于 512KB 的文件'];
     }
     $content = @file_get_contents($path, false, null, 0, READ_FILE_MAX_BYTES);
     if ($content === false) {
@@ -499,7 +499,7 @@ function tool_read_file($arguments, $workspace) {
     }
     $size_bytes = strlen($content);
     if ($size_bytes >= READ_FILE_MAX_BYTES) {
-        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error_message' => '文件过大: ' . $size_bytes . ' 字节，仅支持读取小于 512KB 的文件'];
+        return ['ok' => false, 'path' => $path, 'size_bytes' => $size_bytes, 'error_message' => '文件过大: ' . $size_bytes . ' 字节, 仅支持读取小于 512KB 的文件'];
     }
     $modified_time = date('Y-m-d H:i:s', (int)@filemtime($path));
     if (strpos(substr($content, 0, 8192), "\0") !== false) {
@@ -1157,7 +1157,7 @@ function tool_run_command($arguments, $workspace) {
         $result['stderr'] = $stderr;
     }
     if ($timed_out) {
-        $result['error_message'] = '执行超时: ' . $timeout . ' 秒，进程已终止';
+        $result['error_message'] = '执行超时: ' . $timeout . ' 秒, 进程已终止';
     } elseif ($exit_code !== 0) {
         $result['error_message'] = '命令退出码非 0: ' . $exit_code;
     }

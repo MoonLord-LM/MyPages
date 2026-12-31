@@ -513,7 +513,7 @@ body { overflow-x: clip; }
 <p><strong>read_file</strong>：</p>
 <ul>
 <li>成功：{ path, size_bytes, modified_time, total_lines, content }</li>
-<li>失败：{ path, size_bytes, modified_time, is_binary }</li>
+<li>失败：{ path, error_message }，二进制文件额外返回 { size_bytes, modified_time, is_binary }</li>
 </ul>
 <p><strong>write_file</strong>：</p>
 <ul>
@@ -718,7 +718,7 @@ body { overflow-x: clip; }
 <li>路径无效</li>
 <li>目标是目录，不是文件</li>
 <li>文件不存在</li>
-<li>文件过大: {size} 字节，仅支持读取小于 512KB 的文件</li>
+<li>文件过大: {size} 字节, 仅支持读取小于 512KB 的文件</li>
 <li>文件读取失败</li>
 <li>目标是二进制文件，不支持按文本读取</li>
 </ul>
@@ -734,7 +734,7 @@ body { overflow-x: clip; }
 <ul>
 <li>timeout 必须是 1-3600 的整数，当前值: {timeout}</li>
 <li>启动进程失败</li>
-<li>执行超时: {timeout} 秒，进程已终止</li>
+<li>执行超时: {timeout} 秒, 进程已终止</li>
 <li>命令退出码非 0: {exit_code}</li>
 </ul>
 <p><strong>ask_user</strong>：</p>
