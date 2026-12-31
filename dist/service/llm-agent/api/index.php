@@ -966,7 +966,16 @@ function tool_replace_text($arguments, $workspace) {
     $is_regex = $mode === 'regex';
     foreach ($file_list as $file_path) {
         $scanned++;
-        $handle = @fopen($file_path, 'rb');
+        // 符号链接跟随目标文件替换，保持链接结构不变
+        $target_path = $file_path;
+        if (is_link($file_path)) {
+            $resolved = realpath($file_path);
+            if ($resolved === false || !is_file($resolved)) {
+                continue;
+            }
+            $target_path = $resolved;
+        }
+        $handle = @fopen($target_path, 'rb');
         if ($handle === false) {
             continue;
         }
@@ -982,7 +991,7 @@ function tool_replace_text($arguments, $workspace) {
         rewind($handle);
 
         // 逐行流式处理写入临时文件，再原子改名，内存占用与文件大小无关
-        $temp_path = $file_path . '.replace-tmp-' . bin2hex(random_bytes(8));
+        $temp_path = $target_path . '.replace-tmp-' . bin2hex(random_bytes(8));
         $temp_handle = @fopen($temp_path, 'wb');
         if ($temp_handle === false) {
             fclose($handle);
@@ -1029,7 +1038,7 @@ function tool_replace_text($arguments, $workspace) {
             'changed_lines' => $changed_lines,
         ];
 
-        $existed = is_file($file_path);
+        $existed = is_file($target_path);
         $backup_path = null;
         if ($existed) {
             if (!is_dir(AGENT_BACKUP_DIR) && !@mkdir(AGENT_BACKUP_DIR, 0700, true)) {
@@ -1045,7 +1054,7 @@ function tool_replace_text($arguments, $workspace) {
                 $backup_name .= '.' . $extension;
             }
             $backup_path = AGENT_BACKUP_DIR . '/' . $backup_name;
-            if (!@copy($file_path, $backup_path)) {
+            if (!@copy($target_path, $backup_path)) {
                 $result['ok'] = false;
                 $result['error_message'] = '备份失败，未写入文件';
                 $results[] = $result;
@@ -1054,15 +1063,15 @@ function tool_replace_text($arguments, $workspace) {
             }
             @chmod($backup_path, 0600);
         }
-        if (!@rename($temp_path, $file_path)) {
+        if (!@rename($temp_path, $target_path)) {
             $result['ok'] = false;
             $result['error_message'] = '文件写入失败';
             @unlink($temp_path);
         } else {
-            clearstatcache(true, $file_path);
+            clearstatcache(true, $target_path);
             $result['ok'] = true;
-            $result['size_bytes'] = (int)@filesize($file_path);
-            $result['modified_time'] = date('Y-m-d H:i:s', (int)@filemtime($file_path));
+            $result['size_bytes'] = (int)@filesize($target_path);
+            $result['modified_time'] = date('Y-m-d H:i:s', (int)@filemtime($target_path));
             if ($backup_path !== null) {
                 clearstatcache(true, $backup_path);
                 $result['backup_path'] = $backup_path;
