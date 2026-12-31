@@ -666,6 +666,101 @@ https://www.v2ex.com/t/1115693#r_15974518
 建议增加同步功能，有 2 台电脑的话，都安装了插件可以同步
 ```
 
+#### [Stack Overflow] [回复] Printscreen keystroke script . ^{PRTSC} not doing anything
+2025-02-12 18:01:59+08:00  
+https://stackoverflow.com/questions/66516542#answer-79432638  
+```
+/*
+@echo off & cls
+
+timeout /T 3 /nobreak >nul
+
+for /F %%i in ('dir /B /S ^"%WinDir%\Microsoft.NET\Framework\vbc.exe^"') do set "vbc=%%i" && echo %%i
+if /i "%vbc%"=="" cls & echo This script needs the Microsoft .NET Framework & pause & Exit
+
+set /A randNum=%random%
+findstr "'VB" "%~f0" | findstr /V "This line should be skipped"> "%tmp%\%~n0_%randNum%.vb"
+%vbc% /nologo /out:"%tmp%\%~n0_%randNum%.exe" "%tmp%\%~n0_%randNum%.vb"
+"%tmp%\%~n0_%randNum%.exe"
+
+del "%tmp%\%~n0_%randNum%.vb" >nul 2>&1
+del "%tmp%\%~n0_%randNum%.exe" >nul 2>&1
+
+exit
+*/
+
+Imports System.Windows.Forms 'VB
+Imports System.Drawing 'VB
+Module ModulePrintscreen 'VB
+    Sub Main() 'VB
+        Dim MaDate As String = Format(Now, "yyyyMMddHHmmss") 'VB
+        Dim screenBounds As Rectangle = Screen.PrimaryScreen.Bounds 'VB
+        Using bitmap As New Bitmap(screenBounds.Width, screenBounds.Height) 'VB
+            Using g As Graphics = Graphics.FromImage(bitmap) 'VB
+                g.CopyFromScreen(Point.Empty, Point.Empty, screenBounds.Size) 'VB
+                bitmap.Save(MaDate & ".png", System.Drawing.Imaging.ImageFormat.Png) 'VB
+            End Using 'VB
+        End Using 'VB
+    End Sub 'VB
+End Module 'VB
+```
+
+#### [Stack Overflow] [回复] UTF-8 encoding of application.properties attributes in Spring-Boot
+2024-09-14 11:12:59+08:00  
+https://stackoverflow.com/questions/37436927#answer-78984206  
+```
+This works for me in Spring Boot 2.x and JDK8 and [application.properties] file.
+
+If you have more [.properties] files, you can change the [CONFIG_FILES] array.
+
+@SpringBootApplication
+public class Application {
+
+    public static void main(String[] args) {
+        SpringApplication app = new SpringApplication(Application.class);
+        app.addListeners(new PropertiesCustomizer());
+        app.run(args);
+    }
+
+    public static class PropertiesCustomizer implements ApplicationListener<ApplicationEnvironmentPreparedEvent> {
+        private static final List<String> CONFIG_FILES = Arrays.asList("application.properties");
+        @Override
+        public void onApplicationEvent(ApplicationEnvironmentPreparedEvent event) {
+            ConfigurableEnvironment env = event.getEnvironment();
+            for (String configFile : CONFIG_FILES) {
+                try {
+                    Properties props = PropertiesLoaderUtils.loadProperties(new EncodedResource(new ClassPathResource(configFile), StandardCharsets.UTF_8));
+                    for (PropertySource<?> key : env.getPropertySources()) {
+                        // key.getName() : Config resource 'class path resource [application.properties]' via location 'optional:classpath:/'
+                        if (key.getName().contains(configFile)) {
+                            env.getPropertySources().replace(key.getName(), new PropertiesPropertySource(key.getName(), props));
+                            break;
+                        }
+                    }
+                } catch (IOException e) {
+                    throw new RuntimeException("Failed to load [" + configFile + "] with UTF-8 encoding", e);
+                }
+            }
+        }
+    }
+}
+```
+
+#### [Stack Overflow] [回复] Using PDFbox to create PDF referencing OTF fonts
+2024-05-25 14:29:17+08:00  
+https://stackoverflow.com/questions/26651261#answer-78531579  
+```
+Using a byte array (which contains the binary data of a font file) to create a PDFont instance:
+
+PDFont font;
+if (fontName.toLowerCase(Locale.ROOT).endsWith(".otf")) {
+    OpenTypeFont otf = new OTFParser().parse(new RandomAccessReadBuffer(new ByteArrayInputStream(fontContent)));
+    font = PDType0Font.load(document, otf, false);
+} else {
+    font = PDType0Font.load(document, new ByteArrayInputStream(fontContent));
+}
+```
+
 #### [V2EX] [回复] 铭凡 um790 pro 有内存和固态兼容性推荐吗
 2023-11-13 00:38:13+08:00  
 https://www.v2ex.com/t/978501#r_13919801  
@@ -729,6 +824,47 @@ https://www.v2ex.com/t/900561
 统招本科以上学历，双一流、985 或 211 学校优先
 计算机、数学、信息工程等相关专业
 3 年或以上工作经验
+```
+
+#### [Stack Overflow] [回复] How to set HTTPS SSL Cipher Suite Preference in Spring boot embedded tomcat
+2020-12-02 11:48:29+08:00  
+https://stackoverflow.com/questions/43940608#answer-65101939  
+```
+Here is my solution in Spring Boot 2.3.4.RELEASE and JDK 1.8.
+
+It works fine for me.
+
+import org.apache.catalina.connector.Connector;
+import org.apache.coyote.http11.AbstractHttp11Protocol;
+import org.springframework.boot.web.embedded.tomcat.TomcatConnectorCustomizer;
+import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class HttpsConfiguration {
+
+    @Bean
+    public WebServerFactoryCustomizer<TomcatServletWebServerFactory> servletContainerCustomizer() {
+        return new WebServerFactoryCustomizer<TomcatServletWebServerFactory>() {
+            @Override
+            public void customize(TomcatServletWebServerFactory factory) {
+                factory.addConnectorCustomizers(new TomcatConnectorCustomizer() {
+                    @Override
+                    public void customize(Connector connector) {
+                        AbstractHttp11Protocol<?> httpHandler = ((AbstractHttp11Protocol<?>) connector.getProtocolHandler());
+                        httpHandler.setUseServerCipherSuitesOrder(true);
+                        httpHandler.setSSLProtocol("TLSv1.2");
+                        httpHandler.setSSLHonorCipherOrder(true);
+                        httpHandler.setCiphers("TLS_EMPTY_RENEGOTIATION_INFO_SCSV,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384");
+                    }
+                });
+            }
+        };
+    }
+
+}
 ```
 
 #### [V2EX] [回复] 求助，关于家庭服务器的选择，求推荐一下
@@ -982,3 +1118,27 @@ https://www.v2ex.com/t/657014#r_8747980
 https://github.com/MoonLord-LM
 ```
 
+#### [Stack Overflow] [回复] Why changes to a private variable is also done to a public one?
+2017-03-18 01:47:33+08:00  
+https://stackoverflow.com/questions/42863653#answer-42864075  
+```
+This is the problem about the Basic Type and the Object Type.
+
+You may need to know the diffenerce between the Deep Copy and
+Shallow Copy.
+
+When the code "Dim familyChosen As AssetFamily" executed, a new
+“AssetFamily” was created.
+
+But, when "Set familyChosen = AssetFamilyCollection(i)" executed,
+nothing was created, you just made the familyChosen pointed to the
+“AssetFamily” that already existed.
+
+So, if you want a "copy" but not a "pointer", you can write a
+function in the class “AssetFamily”, such as “Clone”, to create a new
+"AssetFamily" and make it the same as the old one.
+
+Then, you can write something like this:
+
+Set familyChosen = AssetFamilyCollection(i).Clone()
+```
