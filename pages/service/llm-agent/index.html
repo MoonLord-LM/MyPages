@@ -320,7 +320,7 @@
     }
     .settings-overlay[hidden] { display: none; }
     .settings-dialog {
-      width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto; padding: 22px 24px 20px;
+      width: 100%; max-width: 760px; max-height: 90vh; overflow-y: auto; padding: 22px 24px 20px;
       background: #fff; border: 1px solid #e6e9ef; border-radius: 18px;
       box-shadow: 0 18px 48px rgba(31, 35, 40, .18);
     }
@@ -449,8 +449,8 @@
       <div class="settings-tabs" role="tablist">
         <button class="settings-tab settings-tab-active" id="tabPrompt" type="button" role="tab" aria-selected="true">系统提示词</button>
         <button class="settings-tab" id="tabTools" type="button" role="tab" aria-selected="false">工具选项</button>
-        <button class="settings-tab" id="tabMode" type="button" role="tab" aria-selected="false">报错处理</button>
         <button class="settings-tab" id="tabModels" type="button" role="tab" aria-selected="false">模型选择</button>
+        <button class="settings-tab" id="tabMode" type="button" role="tab" aria-selected="false">报错处理</button>
       </div>
 
       <div class="settings-panel" id="panelPrompt" role="tabpanel">
@@ -629,8 +629,8 @@
     const settingsTabs = [
       { tabEl: $('tabPrompt'), panelEl: $('panelPrompt') },
       { tabEl: $('tabTools'), panelEl: $('panelTools') },
-      { tabEl: $('tabMode'), panelEl: $('panelMode') },
       { tabEl: $('tabModels'), panelEl: $('panelModels') },
+      { tabEl: $('tabMode'), panelEl: $('panelMode') },
     ];
     const settingsSaveEl = $('settingsSave');
     const settingsErrorEl = $('settingsError');
@@ -2018,6 +2018,7 @@
         label.appendChild(descSpan);
         toolChecksEl.appendChild(label);
       });
+      fitSettingsDialogHeight();
     }
 
     function renderModelChecks(selectedIds) {
@@ -2040,6 +2041,27 @@
         label.appendChild(nameSpan);
         modelChecksEl.appendChild(label);
       });
+      fitSettingsDialogHeight();
+    }
+
+    function fitSettingsDialogHeight() {
+      if (settingsOverlayEl.hidden) return;
+      let tallestPanelHeight = 0;
+      let activePanel = null;
+      settingsTabs.forEach(function (entry) {
+        const panel = entry.panelEl;
+        if (!panel.hidden) activePanel = panel;
+        panel.hidden = false;
+        panel.style.position = 'absolute';
+        panel.style.visibility = 'hidden';
+        tallestPanelHeight = Math.max(tallestPanelHeight, panel.offsetHeight);
+        panel.style.position = '';
+        panel.style.visibility = '';
+        panel.hidden = true;
+      });
+      if (activePanel) activePanel.hidden = false;
+      if (!activePanel || tallestPanelHeight === 0) return;
+      settingsFormEl.style.minHeight = (settingsFormEl.offsetHeight - activePanel.offsetHeight + tallestPanelHeight) + 'px';
     }
 
     function collectSettingsFromForm() {
@@ -2096,6 +2118,7 @@
       applySettingsToForm(sessionSettings);
       activateSettingsTab(0);
       settingsOverlayEl.hidden = false;
+      fitSettingsDialogHeight();
     }
 
     function closeSettings() {
