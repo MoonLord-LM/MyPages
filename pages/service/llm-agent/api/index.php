@@ -723,55 +723,83 @@ function normalize_extension_patterns($value) {
 }
 
 function search_text_in_file($path, $pattern, $mode, $context_lines) {
-    $content = @file_get_contents($path);
-    if ($content === false) {
+    $handle = @fopen($path, 'rb');
+    if ($handle === false) {
         return ['ok' => false, 'error' => '无法读取文件'];
     }
-    if (strpos(substr($content, 0, 8192), "\0") !== false) {
+    // 只读文件头部做二进制检测，避免整文件读入内存
+    $head = '';
+    while (strlen($head) < 8192 && !feof($handle)) {
+        $head .= fread($handle, 8192 - strlen($head));
+    }
+    if (strlen($head) > 0 && strpos($head, "\0") !== false) {
+        fclose($handle);
         return ['ok' => false, 'error' => '二进制文件，跳过'];
     }
-    $content = str_replace(["\r\n", "\r"], "\n", utf8_text($content));
-    $lines = explode("\n", $content);
-    $total_lines = count($lines);
+    rewind($handle);
 
     $is_regex = $mode === 'regex';
     if ($is_regex) {
         $delimiter = '/';
         $regex_pattern = strpos($pattern, $delimiter) === 0 ? $pattern : $delimiter . $pattern . $delimiter;
-        $regex_valid = @preg_match($regex_pattern, '');
-        if ($regex_valid === false) {
+        if (@preg_match($regex_pattern, '') === false) {
+            fclose($handle);
             return ['ok' => false, 'error' => '正则表达式无效: ' . $pattern];
         }
     }
 
+    // 逐行流式读取，内存占用与文件大小无关
     $matches = [];
     $match_count = 0;
-    for ($i = 0; $i < $total_lines; $i++) {
-        $line = $lines[$i];
+    $total_lines = 0;
+    $window = [];  // 最近的 context_lines 行，作为匹配的前置上下文
+    $pending = [];  // 已匹配但 after 上下文尚未补全的行
+    while (($raw_line = fgets($handle)) !== false) {
+        $total_lines++;
+        $line = utf8_text(rtrim($raw_line, "\r\n"));
+
+        foreach ($pending as $key => $entry) {
+            if ($entry['after_remaining'] > 0) {
+                $pending[$key]['context'][] = ['line_number' => $total_lines, 'text' => $line];
+                $pending[$key]['after_remaining']--;
+            }
+        }
+        foreach ($pending as $key => $entry) {
+            if ($entry['after_remaining'] === 0) {
+                $matches[] = ['line_number' => $entry['line_number'], 'context' => $entry['context']];
+                unset($pending[$key]);
+            }
+        }
+
         $found = false;
         if ($is_regex) {
             $found = preg_match($regex_pattern, $line) === 1;
         } else {
             $found = strpos($line, $pattern) !== false;
         }
-        if (!$found) {
-            continue;
-        }
-        $match_count++;
-
-        $start = max(0, $i - $context_lines);
-        $end = min($total_lines - 1, $i + $context_lines);
-        $context = [];
-        for ($j = $start; $j <= $end; $j++) {
-            $context[] = [
-                'line_number' => $j + 1,
-                'text' => $lines[$j],
+        if ($found) {
+            $match_count++;
+            $before = [];
+            foreach ($window as $entry) {
+                $before[] = ['line_number' => $entry['line_number'], 'text' => $entry['text']];
+            }
+            $pending[] = [
+                'line_number' => $total_lines,
+                'after_remaining' => $context_lines,
+                'context' => array_merge($before, [['line_number' => $total_lines, 'text' => $line]]),
             ];
         }
-        $matches[] = [
-            'line_number' => $i + 1,
-            'context' => $context,
-        ];
+
+        $window[] = ['line_number' => $total_lines, 'text' => $line];
+        if ($context_lines > 0 && count($window) > $context_lines) {
+            array_shift($window);
+        }
+    }
+    fclose($handle);
+
+    // 文件结束时，补全剩余匹配的上下文
+    foreach ($pending as $entry) {
+        $matches[] = ['line_number' => $entry['line_number'], 'context' => $entry['context']];
     }
 
     return [
@@ -935,23 +963,39 @@ function tool_replace_text($arguments, $workspace) {
     $results = [];
     $total_replacements = 0;
     $scanned = 0;
+    $is_regex = $mode === 'regex';
     foreach ($file_list as $file_path) {
         $scanned++;
-        $content = @file_get_contents($file_path);
-        if ($content === false) {
+        $handle = @fopen($file_path, 'rb');
+        if ($handle === false) {
             continue;
         }
-        if (strpos(substr($content, 0, 8192), "\0") !== false) {
+        // 只读文件头部做二进制检测，避免整文件读入内存
+        $head = '';
+        while (strlen($head) < 8192 && !feof($handle)) {
+            $head .= fread($handle, 8192 - strlen($head));
+        }
+        if (strlen($head) > 0 && strpos($head, "\0") !== false) {
+            fclose($handle);
             continue;
         }
-        $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", utf8_text($content)));
-        $total_lines = count($lines);
+        rewind($handle);
+
+        // 逐行流式处理写入临时文件，再原子改名，内存占用与文件大小无关
+        $temp_path = $file_path . '.replace-tmp-' . bin2hex(random_bytes(8));
+        $temp_handle = @fopen($temp_path, 'wb');
+        if ($temp_handle === false) {
+            fclose($handle);
+            continue;
+        }
 
         $changed_lines = [];
         $file_replacements = 0;
-        $is_regex = $mode === 'regex';
-        for ($i = 0; $i < $total_lines; $i++) {
-            $line = $lines[$i];
+        $total_lines = 0;
+        while (($raw_line = fgets($handle)) !== false) {
+            $total_lines++;
+            $had_newline = substr($raw_line, -1) === "\n";
+            $line = utf8_text(rtrim($raw_line, "\r\n"));
             $new_line = $line;
             if ($is_regex) {
                 $new_line = preg_replace($regex_pattern, $replace, $line);
@@ -960,16 +1004,20 @@ function tool_replace_text($arguments, $workspace) {
             }
             if ($new_line !== null && $new_line !== $line) {
                 $changed_lines[] = [
-                    'line_number' => $i + 1,
+                    'line_number' => $total_lines,
                     'before' => $line,
                     'after' => $new_line,
                 ];
-                $lines[$i] = $new_line;
                 $file_replacements++;
+                $line = $new_line;
             }
+            fwrite($temp_handle, $line . ($had_newline ? "\n" : ''));
         }
+        fclose($handle);
+        fclose($temp_handle);
 
         if ($file_replacements === 0) {
+            @unlink($temp_path);
             continue;
         }
         $total_replacements += $file_replacements;
@@ -981,7 +1029,6 @@ function tool_replace_text($arguments, $workspace) {
             'changed_lines' => $changed_lines,
         ];
 
-        $new_content = implode("\n", $lines);
         $existed = is_file($file_path);
         $backup_path = null;
         if ($existed) {
@@ -989,6 +1036,7 @@ function tool_replace_text($arguments, $workspace) {
                 $result['ok'] = false;
                 $result['error_message'] = '备份失败，未写入文件';
                 $results[] = $result;
+                @unlink($temp_path);
                 continue;
             }
             $backup_name = date('Ymd-His') . '-' . bin2hex(random_bytes(32));
@@ -1001,17 +1049,19 @@ function tool_replace_text($arguments, $workspace) {
                 $result['ok'] = false;
                 $result['error_message'] = '备份失败，未写入文件';
                 $results[] = $result;
+                @unlink($temp_path);
                 continue;
             }
             @chmod($backup_path, 0600);
         }
-        $bytes = @file_put_contents($file_path, $new_content, LOCK_EX);
-        if ($bytes === false) {
+        if (!@rename($temp_path, $file_path)) {
             $result['ok'] = false;
             $result['error_message'] = '文件写入失败';
+            @unlink($temp_path);
         } else {
+            clearstatcache(true, $file_path);
             $result['ok'] = true;
-            $result['size_bytes'] = $bytes;
+            $result['size_bytes'] = (int)@filesize($file_path);
             $result['modified_time'] = date('Y-m-d H:i:s', (int)@filemtime($file_path));
             if ($backup_path !== null) {
                 clearstatcache(true, $backup_path);
