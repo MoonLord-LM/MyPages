@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/default.min.css" integrity="sha512-hasIneQUHlh06VNBe7f6ZcHmeRTLIaQWFd43YriJ0UND19bvYRauxthDg8E4eVNPm9bRUhr5JGeqH7FRFXQu5g==" crossorigin="anonymous">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { color: #1f2328; line-height: 1.6; background: #fafafa; }
+    body { color: #1f2328; line-height: 1.6; background: #fafafa; font-family: "Microsoft YaHei UI", sans-serif; }
     main.wrap { padding-bottom: 24px; }
     h1 { font-size: 20px; color: #1f2328; margin: 0; line-height: 1.3; }
     button, textarea, select { font: inherit; }
@@ -356,6 +356,8 @@
     }
     .settings-link-button:hover { text-decoration: underline; }
     .settings-hint { margin: 8px 0 0; color: #8c959f; font-size: 12px; }
+    .settings-vars { margin: 8px 0 0; color: #8c959f; font-size: 12px; line-height: 1.7; }
+    .settings-vars code { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; color: #59636e; }
     .settings-error { min-height: 20px; margin: 4px 0 10px; color: #b3261e; font-size: 13px; }
     .settings-actions { display: flex; justify-content: flex-end; gap: 10px; }
     .settings-button {
@@ -452,9 +454,12 @@
       </div>
 
       <div class="settings-panel" id="panelPrompt" role="tabpanel">
-        <textarea class="settings-textarea" id="systemPrompt" rows="10" placeholder="留空则不发送系统提示词；支持 {date}、{system}、{workspace} 变量"></textarea>
+        <textarea class="settings-textarea" id="systemPrompt" rows="14" placeholder="留空则不发送系统提示词"></textarea>
+        <p class="settings-vars">
+          可替换变量：<code>{date}</code> 当前日期、<code>{system}</code> 操作系统、<code>{workspace}</code> 工作目录
+        </p>
         <div class="settings-row">
-          <button class="settings-link-button" id="resetSystemPrompt" type="button">恢复默认提示词</button>
+          <button class="settings-link-button" id="resetSystemPrompt" type="button">恢复默认</button>
         </div>
       </div>
 
