@@ -35,6 +35,14 @@
     .activity-summary-reply { background: #f7fbfc; }
     .activity-summary-topic { background: #f7fbf8; }
     .activity-summary p { margin: 0; }
+    .activity-summary .code-block { position: relative; margin: 0 0 8px; }
+    .activity-summary .code-block > pre { margin: 0; }
+    .copy-code-btn { position: absolute; top: 8px; right: 8px; z-index: 1; padding: 4px 8px; font-size: 12px; line-height: 18px; color: #59636e; background: #fff; border: 1px solid #d1d9e0; border-radius: 6px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .15s, color .15s, border-color .15s; }
+    .code-block:hover .copy-code-btn, .copy-code-btn:focus-visible, .copy-code-btn.copied, .copy-code-btn.failed { opacity: 1; pointer-events: auto; }
+    @media (hover: none) { .copy-code-btn { opacity: 1; pointer-events: auto; } }
+    .copy-code-btn:hover { color: #0969da; border-color: #0969da; }
+    .copy-code-btn.copied { color: #1a7f37; border-color: #1a7f37; }
+    .copy-code-btn.failed { color: #b3261e; border-color: #b3261e; }
     .activity-summary pre { margin: 0 0 8px; font-family: Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.5; background: #f7f7f7; border-radius: 4px; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: break-word; }
     .activity-foot { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #8c959f; flex-wrap: wrap; gap: 8px; }
     .activity-foot a { color: #0969da; text-decoration: none; }
@@ -1046,6 +1054,69 @@ public class HttpsConfiguration {
     });
     elKw.addEventListener("input", filter);
     filter();
+  })();
+
+  (function () {
+    function legacyCopy(text) {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(area);
+      return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+    }
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+      }
+      return legacyCopy(text);
+    }
+    function attach(pre) {
+      if (pre.dataset.copyCodeReady) return;
+      var target = pre.querySelector('code') || pre;
+      var wrap = document.createElement('div');
+      wrap.className = 'code-block';
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy-code-btn';
+      btn.textContent = '复制';
+      btn.title = '复制代码到剪贴板';
+      btn.setAttribute('aria-label', '复制代码到剪贴板');
+      var timer;
+      btn.addEventListener('click', function () {
+        copyText(target.textContent).then(function () {
+          btn.textContent = '已复制';
+          btn.className = 'copy-code-btn copied';
+        }, function () {
+          btn.textContent = '复制失败';
+          btn.className = 'copy-code-btn failed';
+        }).then(function () {
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            btn.textContent = '复制';
+            btn.className = 'copy-code-btn';
+          }, 1600);
+        });
+      });
+      wrap.appendChild(btn);
+      pre.dataset.copyCodeReady = '1';
+    }
+    function initCodeCopy() {
+      var pres = document.querySelectorAll('.activity-summary pre');
+      for (var i = 0; i < pres.length; i++) {
+        attach(pres[i]);
+      }
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initCodeCopy);
+    } else {
+      initCodeCopy();
+    }
   })();
   </script>
 </body>
