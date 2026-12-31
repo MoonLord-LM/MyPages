@@ -5,7 +5,7 @@
 # 记录结构: [ { "id": 记录标识，"expires_at": 失效时间戳，"data": 业务数据 } ]
 
 // 写入一条记录，ttl 秒后到期删除; 写入失败返回 null
-function cache_set($file, $id, $data, $ttl) {
+function file_cache_set($file, $id, $data, $ttl) {
     if (!is_string($id) || $id === '' || !is_int($ttl) || $ttl <= 0) {
         return false;
     }
@@ -46,7 +46,7 @@ function cache_set($file, $id, $data, $ttl) {
 }
 
 // 删除一条记录; 返回是否执行成功
-function cache_delete($file, $id) {
+function file_cache_delete($file, $id) {
     $parent = dirname($file);
     if (!is_dir($parent) && !@mkdir($parent, 0700, true)) {
         return false;
@@ -83,8 +83,8 @@ function cache_delete($file, $id) {
 }
 
 // 读取一条记录，返回业务数据; 读取失败、不存在或已到期返回 null
-function cache_get($file, $id) {
-    $records = cache_list_all($file);
+function file_cache_get($file, $id) {
+    $records = file_cache_list_all($file);
     if ($records === null) {
         return null;
     }
@@ -97,7 +97,7 @@ function cache_get($file, $id) {
 }
 
 // 读取全部记录，返回记录数组; 读取失败返回 null
-function cache_list_all($file) {
+function file_cache_list_all($file) {
     $parent = dirname($file);
     if (!is_dir($parent) && !@mkdir($parent, 0700, true)) {
         return null;
