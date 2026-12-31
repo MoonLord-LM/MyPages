@@ -314,6 +314,54 @@
     .auth-submit:hover:not(:disabled) { opacity: .92; }
     .auth-submit:disabled { opacity: .6; cursor: not-allowed; }
 
+    .settings-overlay {
+      position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center;
+      padding: 20px; background: rgba(31, 35, 40, .38);
+    }
+    .settings-overlay[hidden] { display: none; }
+    .settings-dialog {
+      width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 22px 24px 20px;
+      background: #fff; border: 1px solid #e6e9ef; border-radius: 18px;
+      box-shadow: 0 18px 48px rgba(31, 35, 40, .18);
+    }
+    .settings-title { margin: 0 0 14px; color: #1f2328; font-size: 20px; line-height: 1.3; }
+    .settings-section { margin-bottom: 18px; }
+    .settings-section-title { margin: 0 0 10px; color: #30343b; font-size: 16px; font-weight: 600; }
+    .settings-textarea {
+      display: block; width: 100%; padding: 10px 12px; color: #1f2328; font-size: 14px; line-height: 1.55;
+      background: #fff; border: 1px solid #e1e5ea; border-radius: 12px; outline: none; resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      font-variant-ligatures: none;
+    }
+    .settings-textarea:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
+    .settings-select {
+      display: block; width: 100%; padding: 9px 12px; color: #1f2328; font-size: 14px;
+      background: #fff; border: 1px solid #e1e5ea; border-radius: 12px; outline: none;
+    }
+    .settings-select:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
+    .settings-check-grid { display: flex; flex-direction: column; gap: 8px; }
+    .settings-check-item { display: flex; align-items: center; gap: 8px; color: #1f2328; font-size: 14px; cursor: pointer; }
+    .settings-check-item input { width: 16px; height: 16px; cursor: pointer; }
+    .settings-check-item .check-name { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; }
+    .settings-check-item .check-desc { color: #8c959f; font-size: 12px; }
+    .settings-link-button {
+      padding: 4px 0; color: #0969da; font-size: 13px; background: transparent; border: 0; cursor: pointer;
+    }
+    .settings-link-button:hover { text-decoration: underline; }
+    .settings-hint { margin: 8px 0 0; color: #8c959f; font-size: 12px; }
+    .settings-error { min-height: 20px; margin: 4px 0 10px; color: #b3261e; font-size: 13px; }
+    .settings-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .settings-button {
+      padding: 9px 18px; color: #1f2328; font-size: 14px; background: #fff;
+      border: 1px solid #e1e5ea; border-radius: 12px; cursor: pointer;
+    }
+    .settings-button:hover:not(:disabled) { background: #f3f4f6; }
+    .settings-button-primary {
+      color: #fff; font-weight: 600; background: linear-gradient(135deg, #6ba0ea, #9b6fe0); border-color: transparent;
+    }
+    .settings-button-primary:hover:not(:disabled) { opacity: .92; }
+    .settings-button:disabled { opacity: .6; cursor: not-allowed; }
+
     @media (max-width: 600px) {
       .page-heading { margin-bottom: 16px; }
 
@@ -536,6 +584,9 @@ body { overflow-x: clip; }
           <option value="">正在加载…</option>
         </select>
         <div class="toolbar-actions">
+          <button class="plain-button" id="openSettings" type="button" title="设置" aria-label="设置">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          </button>
           <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
           <button class="plain-button" id="copyChat" type="button">复制对话</button>
           <button class="plain-button" id="clearChat" type="button">清空对话</button>
@@ -573,6 +624,48 @@ body { overflow-x: clip; }
     </form>
   </div>
 
+  <div class="settings-overlay" id="settingsOverlay" hidden>
+    <form class="settings-dialog" id="settingsForm" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <h2 class="settings-title" id="settingsTitle">会话设置</h2>
+
+      <section class="settings-section">
+        <h3 class="settings-section-title">系统提示词</h3>
+        <textarea class="settings-textarea" id="systemPrompt" rows="6" placeholder="留空则不发送系统提示词；支持 {date}、{system}、{workspace} 变量"></textarea>
+        <div class="settings-row">
+          <button class="settings-link-button" id="resetSystemPrompt" type="button">恢复默认提示词</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3 class="settings-section-title">工具选项</h3>
+        <div class="settings-check-grid" id="toolChecks"></div>
+      </section>
+
+      <section class="settings-section">
+        <h3 class="settings-section-title">报错处理</h3>
+        <select class="settings-select" id="switchMode">
+          <option value="switch">报错切换</option>
+          <option value="retry_then_switch">报错重试再切换</option>
+          <option value="retry_then_end">报错重试再终止</option>
+          <option value="fast_fail">报错直接终止</option>
+        </select>
+      </section>
+
+      <section class="settings-section">
+        <h3 class="settings-section-title">模型选择</h3>
+        <div class="settings-check-grid" id="modelChecks"></div>
+        <p class="settings-hint">至少保留 1 个模型</p>
+      </section>
+
+      <p class="settings-error" id="settingsError" role="alert"></p>
+      <div class="settings-actions">
+        <button class="settings-button" id="resetSettings" type="button">恢复默认</button>
+        <button class="settings-button" id="settingsCancel" type="button">取消</button>
+        <button class="settings-button settings-button-primary" id="settingsSave" type="submit">保存</button>
+      </div>
+    </form>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/markdown-it/14.1.0/markdown-it.min.js" integrity="sha512-LMzdh9f2IrP9SNTjJ5n7W3DNIyKn9WmMUP1zSXNR9hy388KJ2WetvVgTkxx/QHmbuVN8uiBkaiZtYjjl99oeRw==" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js" integrity="sha512-YlctBG9PGZIhh9keoqI3eZkQM9T8QUbiBi7qNYAO/TUEo8jqWX5pLp5+x1cKRQDRzJ/lyGyJ9WUVNIRduxIIFw==" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js" integrity="sha512-gzqHAlI1hVdzJ4wiQj/MkppDr6zgEdCoBsrXKRidcaZsSPvNQ3Fy5p7PpMt/8mltxTxMHj1Ur5NWbJdqIfpxgA==" crossorigin="anonymous"></script>
@@ -585,6 +678,15 @@ body { overflow-x: clip; }
     const completionsUrl = new URL(apiBase.href + '/v1/chat/completions');
     const verifyUrl = new URL(apiBase.href + '/v1/auth/verify');
     const askAnswerUrl = new URL(apiBase.href + '/v1/ask_user/answer');
+    const settingsGetUrl = new URL(apiBase.href + '/v1/settings/get');
+    const settingsSetUrl = new URL(apiBase.href + '/v1/settings/set');
+    const TOOL_NAMES = ['read_file', 'write_file', 'run_command', 'ask_user'];
+    const TOOL_LABELS = {
+      read_file: '读取文件',
+      write_file: '写入文件',
+      run_command: '执行命令',
+      ask_user: '询问用户'
+    };
     const INTERRUPTED_REPLY = '<用户消息插队，请求处理中断>';
     const STOPPED_REPLY = '<用户手动结束，请求处理中断>';
     const $ = function (id) { return document.getElementById(id); };
@@ -681,6 +783,18 @@ body { overflow-x: clip; }
     const authSubmitEl = $('authSubmit');
     const authMessageEl = $('authMessage');
     const authErrorEl = $('authError');
+    const settingsOverlayEl = $('settingsOverlay');
+    const settingsFormEl = $('settingsForm');
+    const openSettingsEl = $('openSettings');
+    const settingsCancelEl = $('settingsCancel');
+    const resetSettingsEl = $('resetSettings');
+    const settingsSaveEl = $('settingsSave');
+    const settingsErrorEl = $('settingsError');
+    const systemPromptEl = $('systemPrompt');
+    const resetSystemPromptEl = $('resetSystemPrompt');
+    const toolChecksEl = $('toolChecks');
+    const modelChecksEl = $('modelChecks');
+    const switchModeEl = $('switchMode');
 
     copyEl.style.minWidth = copyEl.offsetWidth + 'px';
 
@@ -703,6 +817,9 @@ body { overflow-x: clip; }
     let authPromise = null;
     let authResolve = null;
     let authVerifying = false;
+    let sessionSettings = null;
+    let defaultSystemPromptText = '';
+    let settingsSaving = false;
 
     function updateControls() {
       sendEl.disabled = loadingModels || models.length === 0 || !inputEl.value.trim();
@@ -1383,13 +1500,17 @@ body { overflow-x: clip; }
         const previous = modelEl.value;
         modelLoadFailed = false;
         models = loaded;
-        modelEl.replaceChildren();
-        models.forEach(function (model) {
-          modelEl.add(new Option(modelLabel(model), model.id));
-        });
-        modelEl.value = models.some(function (model) { return model.id === previous; })
-          ? previous
-          : models[0].id;
+        if (sessionSettings) {
+          applyEnabledModels(sessionSettings);
+        } else {
+          modelEl.replaceChildren();
+          models.forEach(function (model) {
+            modelEl.add(new Option(modelLabel(model), model.id));
+          });
+          modelEl.value = models.some(function (model) { return model.id === previous; })
+            ? previous
+            : models[0].id;
+        }
         if (welcomeTitleEl) welcomeTitleEl.hidden = false;
         if (welcomeInfoEl) {
           welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型报错时会自动切换';
@@ -1658,18 +1779,28 @@ body { overflow-x: clip; }
       replyView.placeholder = placeholder;
     }
 
+    function sleep(ms) {
+      return new Promise(function (resolve) { window.setTimeout(resolve, ms); });
+    }
+
     async function requestWithFallback(requestMessages, replyView, signal) {
-      const selectedIndex = Math.max(0, models.findIndex(function (model) {
-        return model.id === modelEl.value;
-      }));
-      let ordered = [];
-      for (let offset = 0; offset < models.length; offset++) {
-        ordered.push(models[(selectedIndex + offset) % models.length]);
+      const switchMode = (sessionSettings && sessionSettings.switch_mode) || 'switch';
+      const shouldRetry = switchMode === 'retry_then_switch' || switchMode === 'retry_then_end';
+
+      function buildOrdered(startId) {
+        const selectedIndex = Math.max(0, models.findIndex(function (model) {
+          return model.id === startId;
+        }));
+        const ordered = [];
+        for (let offset = 0; offset < models.length; offset++) {
+          ordered.push(models[(selectedIndex + offset) % models.length]);
+        }
+        return ordered;
       }
 
-      for (let index = 0; index < ordered.length; index++) {
-        const model = ordered[index];
-        const next = ordered[index + 1] || null;
+      let ordered = buildOrdered(modelEl.value);
+
+      async function attemptModel(model) {
         const assistantItem = replyView.item;
         activeAttemptModelId = model.id;
         modelEl.value = model.id;
@@ -1709,7 +1840,7 @@ body { overflow-x: clip; }
               try {
                 const result = await readCompletion(response, replyView);
                 activeAttemptModelId = null;
-                return { model: model, answer: result.text, finishReason: result.finishReason, trace: result.trace || [], agentMessages: result.agentMessages || [] };
+                return { ok: true, result: result };
               } catch (error) {
                 if (error && error.name === 'AbortError') throw error;
                 failure = error;
@@ -1723,23 +1854,63 @@ body { overflow-x: clip; }
           modelSwitchTarget = null;
           finalizeReplyAttempt(replyView, assistantItem);
           addNoticeBubble('用户切换模型：' + targetId, assistantItem);
-          const targetIndex = Math.max(0, models.findIndex(function (item) { return item.id === targetId; }));
-          ordered = [];
-          for (let offset = 0; offset < models.length; offset++) {
-            ordered.push(models[(targetIndex + offset) % models.length]);
-          }
+          ordered = buildOrdered(targetId);
+          return { ok: false, aborted: true };
+        }
+        finalizeReplyAttempt(replyView, assistantItem);
+        return { ok: false, failure: failure, failureReason: failureReason, model: model, assistantItem: assistantItem };
+      }
+
+      for (let index = 0; index < ordered.length; index++) {
+        const model = ordered[index];
+        const next = ordered[index + 1] || null;
+        const attempt = await attemptModel(model);
+        if (attempt.aborted) {
           index = -1;
           continue;
         }
+        if (attempt.ok) {
+          return { model: model, answer: attempt.result.text, finishReason: attempt.result.finishReason, trace: attempt.result.trace || [], agentMessages: attempt.result.agentMessages || [] };
+        }
 
-        finalizeReplyAttempt(replyView, assistantItem);
+        const failure = attempt.failure;
+        const failureReason = attempt.failureReason;
+
+        if (switchMode === 'fast_fail') {
+          if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
+          activeAttemptModelId = null;
+          throw failure || new Error('<请求失败>');
+        }
+
+        if (shouldRetry) {
+          addNoticeBubble(model.id + ' ' + failureReason + '，5 秒后重试原模型', attempt.assistantItem);
+          await sleep(5000);
+          const retry = await attemptModel(model);
+          if (retry.aborted) {
+            index = -1;
+            continue;
+          }
+          if (retry.ok) {
+            return { model: model, answer: retry.result.text, finishReason: retry.result.finishReason, trace: retry.result.trace || [], agentMessages: retry.result.agentMessages || [] };
+          }
+          if (switchMode === 'retry_then_end' || !next) {
+            if (retry.failure && typeof retry.failure === 'object') retry.failure.modelLabel = modelLabel(model);
+            activeAttemptModelId = null;
+            addAttemptError(retry.failure, model, attempt.assistantItem);
+            throw retry.failure || new Error('<请求失败>');
+          }
+          addAttemptError(retry.failure, model, attempt.assistantItem);
+          addNoticeBubble(model.id + ' 重试失败，切换 ' + next.id, attempt.assistantItem);
+          continue;
+        }
+
         if (!next) {
           if (failure && typeof failure === 'object') failure.modelLabel = modelLabel(model);
           activeAttemptModelId = null;
           throw failure || new Error('<请求失败>');
         }
-        addAttemptError(failure, model, assistantItem);
-        addNoticeBubble(model.id + ' ' + failureReason + '，切换 ' + next.id, assistantItem);
+        addAttemptError(failure, model, attempt.assistantItem);
+        addNoticeBubble(model.id + ' ' + failureReason + '，切换 ' + next.id, attempt.assistantItem);
         continue;
       }
       activeAttemptModelId = null;
@@ -1976,8 +2147,184 @@ body { overflow-x: clip; }
     });
     formEl.addEventListener('submit', submitMessage);
 
+    function renderToolChecks(tools) {
+      toolChecksEl.textContent = '';
+      const enabled = Array.isArray(tools)
+        ? tools
+        : (sessionSettings && Array.isArray(sessionSettings.tools) ? sessionSettings.tools : []);
+      TOOL_NAMES.forEach(function (name) {
+        const label = document.createElement('label');
+        label.className = 'settings-check-item';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = name;
+        input.checked = enabled.indexOf(name) !== -1;
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'check-name';
+        nameSpan.textContent = name;
+        const descSpan = document.createElement('span');
+        descSpan.className = 'check-desc';
+        descSpan.textContent = TOOL_LABELS[name] || '';
+        label.appendChild(input);
+        label.appendChild(nameSpan);
+        label.appendChild(descSpan);
+        toolChecksEl.appendChild(label);
+      });
+    }
+
+    function renderModelChecks(selectedIds) {
+      modelChecksEl.textContent = '';
+      const selected = Array.isArray(selectedIds)
+        ? selectedIds
+        : (sessionSettings && Array.isArray(sessionSettings.models) ? sessionSettings.models : []);
+      const allEnabled = selected.length === 0;
+      models.forEach(function (model) {
+        const label = document.createElement('label');
+        label.className = 'settings-check-item';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = model.id;
+        input.checked = allEnabled || selected.indexOf(model.id) !== -1;
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'check-name';
+        nameSpan.textContent = modelLabel(model);
+        label.appendChild(input);
+        label.appendChild(nameSpan);
+        modelChecksEl.appendChild(label);
+      });
+    }
+
+    function collectSettingsFromForm() {
+      const tools = [];
+      toolChecksEl.querySelectorAll('input:checked').forEach(function (input) {
+        tools.push(input.value);
+      });
+      const modelIds = [];
+      modelChecksEl.querySelectorAll('input:checked').forEach(function (input) {
+        modelIds.push(input.value);
+      });
+      return {
+        system_prompt: systemPromptEl.value,
+        tools: tools,
+        switch_mode: switchModeEl.value,
+        models: modelIds
+      };
+    }
+
+    function applySettingsToForm(settings) {
+      systemPromptEl.value = typeof settings.system_prompt === 'string' ? settings.system_prompt : '';
+      switchModeEl.value = settings.switch_mode || 'switch';
+      renderToolChecks(settings.tools);
+      renderModelChecks(settings.models);
+    }
+
+    function resetSettingsForm() {
+      applySettingsToForm({
+        system_prompt: '',
+        tools: TOOL_NAMES.slice(),
+        switch_mode: 'switch',
+        models: []
+      });
+      settingsErrorEl.textContent = '';
+    }
+
+    function openSettings() {
+      if (!sessionSettings) return;
+      settingsErrorEl.textContent = '';
+      applySettingsToForm(sessionSettings);
+      settingsOverlayEl.hidden = false;
+    }
+
+    function closeSettings() {
+      settingsOverlayEl.hidden = true;
+    }
+
+    async function saveSettings() {
+      if (settingsSaving) return;
+      const checkedModels = [];
+      modelChecksEl.querySelectorAll('input:checked').forEach(function (input) {
+        checkedModels.push(input.value);
+      });
+      if (checkedModels.length === 0) {
+        settingsErrorEl.textContent = '至少保留 1 个模型';
+        return;
+      }
+      settingsSaving = true;
+      settingsSaveEl.disabled = true;
+      settingsErrorEl.textContent = '';
+      const payload = collectSettingsFromForm();
+      try {
+        const response = await fetchWithAuth(settingsSetUrl.href, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+          let detail = '保存失败';
+          try {
+            const data = await response.json();
+            if (data && data.error) detail = data.error.message || data.error.code || detail;
+          } catch (error) {}
+          throw new Error(detail);
+        }
+        const data = await response.json();
+        sessionSettings = data;
+        applyEnabledModels(data);
+        closeSettings();
+      } catch (error) {
+        settingsErrorEl.textContent = error && error.message ? error.message : '保存失败';
+      } finally {
+        settingsSaving = false;
+        settingsSaveEl.disabled = false;
+      }
+    }
+
+    function applyEnabledModels(settings) {
+      const selected = settings && Array.isArray(settings.models) ? settings.models : [];
+      const allEnabled = selected.length === 0;
+      const filtered = models.filter(function (model) {
+        return allEnabled || selected.indexOf(model.id) !== -1;
+      });
+      if (filtered.length === 0) return;
+      const previous = modelEl.value;
+      models = filtered;
+      modelEl.replaceChildren();
+      filtered.forEach(function (model) {
+        modelEl.add(new Option(modelLabel(model), model.id));
+      });
+      modelEl.value = filtered.some(function (model) { return model.id === previous; })
+        ? previous
+        : filtered[0].id;
+      updateControls();
+    }
+
+    async function loadSettings() {
+      try {
+        const response = await fetchWithAuth(settingsGetUrl.href, { cache: 'no-store' });
+        if (!response.ok) return;
+        const data = await response.json();
+        sessionSettings = data;
+        defaultSystemPromptText = typeof data.default_system_prompt === 'string' ? data.default_system_prompt : '';
+        applyEnabledModels(data);
+      } catch (error) {}
+    }
+
+    openSettingsEl.addEventListener('click', openSettings);
+    settingsCancelEl.addEventListener('click', closeSettings);
+    resetSettingsEl.addEventListener('click', resetSettingsForm);
+    settingsFormEl.addEventListener('submit', function (event) {
+      event.preventDefault();
+      saveSettings();
+    });
+    resetSystemPromptEl.addEventListener('click', function () {
+      if (defaultSystemPromptText) {
+        systemPromptEl.value = defaultSystemPromptText;
+      }
+    });
+
     renderWelcome();
     loadModels();
+    loadSettings();
   })();
   </script>
 <!-- Cloudflare Web Analytics -->
