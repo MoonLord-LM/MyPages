@@ -61,7 +61,7 @@
 **read_file**：
 
 - 成功：{ path, size_bytes, modified_time, total_lines, content }
-- 失败：{ path, size_bytes, modified_time, is_binary }
+- 失败：{ path, error_message }，二进制文件额外返回 { size_bytes, modified_time, is_binary }
 
 **write_file**：
 
@@ -168,7 +168,7 @@
 - 路径无效
 - 目标是目录，不是文件
 - 文件不存在
-- 文件过大: {size} 字节，仅支持读取小于 512KB 的文件
+- 文件过大: {size} 字节, 仅支持读取小于 512KB 的文件
 - 文件读取失败
 - 目标是二进制文件，不支持按文本读取
 
@@ -184,7 +184,7 @@
 
 - timeout 必须是 1-3600 的整数，当前值: {timeout}
 - 启动进程失败
-- 执行超时: {timeout} 秒，进程已终止
+- 执行超时: {timeout} 秒, 进程已终止
 - 命令退出码非 0: {exit_code}
 
 **ask_user**：

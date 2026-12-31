@@ -43,6 +43,18 @@
 自动上传脚本 [cloudflare-pages-deploy.bat](./tools/cloudflare/cloudflare-pages-deploy.bat)，将 dist 目录部署到 Cloudflare Pages  
 刷新清单脚本 [cloudflare-list-refresh.bat](./tools/cloudflare/cloudflare-list-refresh.bat)，扫描 dist/static 生成静态资源清单文件  
 
+## file_cache_utils.php 的设计简化
+
+只提供 file_cache_set、file_cache_delete、file_cache_get、file_cache_list_all 4 个函数  
+新增公共函数，抽取重复代码，可以减少代码冗余，但是没有必要  
+设计的简单化和对外表现的函数的简化是更重要的  
+
+## LLM Agent 的设计简化
+
+随着 LLM 模型能力的不断提升，Agent 的设计应当逐渐简化，只以提供工具为主  
+一些问题，现在看还是问题，以后也许就不是问题：比如上下文压缩、轮次循环限制、超时时间限制、文件大小限制等等  
+因此，要注意避免过度设计  
+
 
 
 # TODO
