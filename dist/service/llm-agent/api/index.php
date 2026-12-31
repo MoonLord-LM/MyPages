@@ -920,6 +920,14 @@ function tool_replace_text($arguments, $workspace) {
     if (!is_string($mode) || ($mode !== 'text' && $mode !== 'regex')) {
         $mode = 'text';
     }
+    $regex_pattern = null;
+    if ($mode === 'regex') {
+        $delimiter = '/';
+        $regex_pattern = strpos($source, $delimiter) === 0 ? $source : $delimiter . $source . $delimiter;
+        if (@preg_match($regex_pattern, '') === false) {
+            return ['ok' => false, 'error_message' => '正则表达式无效: ' . $source];
+        }
+    }
 
     $file_list = [];
     collect_matching_files($directory, $include_patterns, $exclude_patterns, $file_list);
@@ -946,13 +954,11 @@ function tool_replace_text($arguments, $workspace) {
             $line = $lines[$i];
             $new_line = $line;
             if ($is_regex) {
-                $delimiter = '/';
-                $regex_pattern = strpos($source, $delimiter) === 0 ? $source : $delimiter . $source . $delimiter;
                 $new_line = preg_replace($regex_pattern, $replace, $line);
             } else {
                 $new_line = str_replace($source, $replace, $line);
             }
-            if ($new_line !== $line) {
+            if ($new_line !== null && $new_line !== $line) {
                 $changed_lines[] = [
                     'line_number' => $i + 1,
                     'before' => $line,
@@ -2069,27 +2075,10 @@ if (!check_session()) {
     header('X-Session-ID-Required: 1');
     output_error(401, 'session invalid');
 }
-if ($method === 'GET' && $path === '/v1/settings/get') {
-    output_json(200, array_merge(get_session_settings(), ['default_system_prompt' => default_system_prompt_text()]));
-}
-if ($method === 'POST' && $path === '/v1/settings/set') {
-    $input = file_get_contents('php://input');
-    $request = json_decode($input, true);
-    if (!is_array($request)) {
-        output_error(400, 'request invalid');
-    }
-    $saved = save_session_settings($request);
-    if (!$saved) {
-        output_error(500, 'save failed');
-    }
-    output_json(200, get_session_settings());
-}
-if ($method === 'POST' && $path === '/v1/ask_user/answer') {
-    submit_ask_user();
-}
-
 if ($method === 'GET') {
-    if ($path === '/v1/log/view') {
+    if ($path === '/v1/settings/get') {
+        output_json(200, array_merge(get_session_settings(), ['default_system_prompt' => default_system_prompt_text()]));
+    } elseif ($path === '/v1/log/view') {
         show_agent_log();
     } elseif ($path === '/v1/log/clear') {
         clear_agent_log();
@@ -2101,8 +2090,25 @@ if ($method === 'GET') {
         list_models($config);
     }
 } elseif ($method === 'POST') {
-    $config = read_model_config();
-    agent_request($config);
+    if ($path === '/v1/settings/set') {
+        $input = file_get_contents('php://input');
+        $request = json_decode($input, true);
+        if (!is_array($request)) {
+            output_error(400, 'request invalid');
+        }
+        $saved = save_session_settings($request);
+        if (!$saved) {
+            output_error(500, 'save failed');
+        }
+        output_json(200, get_session_settings());
+    } elseif ($path === '/v1/ask_user/answer') {
+        submit_ask_user();
+    } elseif ($path === '/v1/chat/completions') {
+        $config = read_model_config();
+        agent_request($config);
+    } else {
+        output_error(404, 'not found');
+    }
 } else {
     header('Allow: GET, POST');
     output_error(405, 'method not allowed');
