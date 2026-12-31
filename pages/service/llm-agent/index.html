@@ -454,7 +454,7 @@
       </div>
 
       <div class="settings-panel" id="panelPrompt" role="tabpanel">
-        <textarea class="settings-textarea" id="systemPrompt" rows="14" placeholder="留空则不发送系统提示词"></textarea>
+        <textarea class="settings-textarea" id="systemPrompt" rows="22" placeholder="留空则不发送系统提示词"></textarea>
         <p class="settings-vars">
           可替换变量：<code>{date}</code> 当前日期、<code>{system}</code> 操作系统、<code>{workspace}</code> 工作目录
         </p>
@@ -481,8 +481,12 @@
 
       <div class="settings-panel" id="panelModels" role="tabpanel" hidden>
         <div class="settings-check-grid" id="modelChecks"></div>
+        <div class="settings-row">
+          <button class="settings-link-button" id="selectAllModels" type="button">全选</button>
+          <button class="settings-link-button" id="clearModelChecks" type="button">清空</button>
+          <button class="settings-link-button" id="resetModelChecks" type="button">恢复默认</button>
+        </div>
         <p class="settings-hint">至少保留 1 个模型</p>
-        <button class="settings-link-button" id="resetModelChecks" type="button">恢复默认</button>
       </div>
 
       <p class="settings-error" id="settingsError" role="alert"></p>
@@ -2194,6 +2198,12 @@
     });
     resetModelChecksEl.addEventListener('click', function () {
       renderModelChecks([]);
+    });
+    $('selectAllModels').addEventListener('click', function () {
+      modelChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = true; });
+    });
+    $('clearModelChecks').addEventListener('click', function () {
+      modelChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
     });
     switchModeEl.addEventListener('change', renderSwitchModeHint);
 
