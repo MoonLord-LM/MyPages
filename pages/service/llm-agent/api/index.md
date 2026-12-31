@@ -3,7 +3,10 @@
 ## LLM Agent 服务
 
 基于一些免费的 API 资源，加入系统提示词和工具调用支持，实现简单的 LLM Agent 服务  
-可用工具：读取文件 `read_file`、写入文件 `write_file`、执行命令 `run_command`、询问用户 `ask_user`  
+可用工具：  
+执行命令 `run_command`、询问用户 `ask_user`、  
+读取文件 `read_file`、写入文件 `write_file`、  
+搜索文本 `search_text`、替换文本 `replace_text`  
 查看源代码：[index.php ](https://github.com/MoonLord-LM/MyPages/blob/master/pages/service/llm-agent/api/index.php)  
 
 ### 1. API 清单
@@ -28,13 +31,25 @@
 
 | 工具 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
-| `read_file`   | `path`     | 文本 | 是 | 读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB） |
-| `write_file`  | `path`     | 文本 | 是 | 写入文件路径（相对工作目录，或绝对路径） |
-|               | `content`  | 文本 | 是 | 要写入的文本内容（UTF-8 编码） |
 | `run_command` | `command`  | 文本 | 是 | 要执行的 shell 命令（在工作目录内执行） |
 |               | `timeout`  | 整数 | 否 | 执行超时时间（单位秒，范围 1-3600，默认 60 秒） |
 | `ask_user`    | `question` | 文本 | 是 | 要向用户提出的问题 |
 |               | `options`  | 数组 | 否 | 提供的选项列表（文本数组，用户可以手动输入或不选） |
+| `read_file`   | `path`     | 文本 | 是 | 读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB） |
+| `write_file`  | `path`     | 文本 | 是 | 写入文件路径（相对工作目录，或绝对路径） |
+|               | `content`  | 文本 | 是 | 要写入的文本内容（UTF-8 编码） |
+| `search_text` | `directory` | 文本 | 是 | 搜索目录（相对工作目录，或绝对路径） |
+|               | `include`   | 数组 | 否 | 包含的文件后缀数组，支持 * 通配符，默认 *（所有文件），如 `["*.php", "*.js"]` |
+|               | `exclude`   | 数组 | 否 | 排除的文件后缀数组，支持 * 通配符，如 `["*.min.js", "*.map"]` |
+|               | `source`    | 文本 | 是 | 搜索的文本内容 |
+|               | `pattern`   | 枚举 | 否 | 搜索模式：text（普通文本）或 regex（正则表达式），默认 text |
+|               | `context_lines` | 整数 | 否 | 每处匹配前后各显示的上下文行数，默认 2 |
+| `replace_text`| `directory` | 文本 | 是 | 替换目录（相对工作目录，或绝对路径） |
+|               | `include`   | 数组 | 否 | 包含的文件后缀数组，支持 * 通配符，默认 *（所有文件） |
+|               | `exclude`   | 数组 | 否 | 排除的文件后缀数组，支持 * 通配符 |
+|               | `source`    | 文本 | 是 | 要替换的文本内容 |
+|               | `pattern`   | 枚举 | 否 | 替换模式：text（普通文本）或 regex（正则表达式），默认 text |
+|               | `replace`   | 文本 | 是 | 替换后的文本 |
 
 #### 2.2 工具返回字段：
 
@@ -66,13 +81,28 @@
 - 成功：{ answer }
 - 失败：{ }
 
+**search_text**：
+
+- 成功：{ directory, scanned_files, total_matches, results }
+- 成功（溢出）：{ directory, scanned_files, total_matches, results_file, results_url, results_size_bytes }
+- results 数组元素：{ path, match_count, total_lines, matches }
+- matches 数组元素：{ line_number, context }
+- context 数组元素：{ line_number, text }
+
+**replace_text**：
+
+- 成功：{ directory, scanned_files, total_replacements, results }
+- 成功（溢出）：{ directory, scanned_files, total_replacements, results_file, results_url, results_size_bytes }
+- results 数组元素：{ path, replacements, total_lines, changed_lines, ok, size_bytes, modified_time, backup_path }
+- changed_lines 数组元素：{ line_number, before, after }
+
 ### 3. 提示词清单
 
 #### 3.1 系统提示词
 
 ```
 你是一个 LLM Agent 智能助手，可以调用 LLM 工具完成任务。
-可用工具：read_file（读取文件）、write_file（写入文件）、run_command（执行命令）、ask_user（询问用户）。
+可用工具：run_command（执行命令）、ask_user（询问用户）、read_file（读取文件）、write_file（写入文件）、search_text（搜索文本）、replace_text（替换文本）。
 
 需要用户确认同意或补充信息时，使用 ask_user 提问，不要替用户做重要的选择。
 对于关键的外部信息，或者命令执行的效果，使用工具进行确认，不做凭空猜测。
@@ -105,13 +135,25 @@
 
 | 工具 | 说明 | 参数 | 参数说明 |
 | --- | --- | --- | --- |
-| `read_file`   | 读取文本文件，返回文件内容、大小、修改时间、行数。                | `path`     | 读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB） |
-| `write_file`  | 写入文本文件，文件不存在则创建，已存在则覆盖全部内容。            | `path`     | 写入文件路径（相对工作目录，或绝对路径） |
-|                                                                            | | `content`  | 要写入的文本内容（UTF-8 编码） |
 | `run_command` | 执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。    | `command`  | 要执行的 shell 命令（在工作目录内执行） |
 |                                                                            | | `timeout`  | 执行超时时间（单位秒，范围 1-3600，默认 60 秒） |
 | `ask_user`    | 向用户提问并等待回答，用户可以从提供的选项列表中选择。            | `question` | 要向用户提出的问题 |
 |                                                                            | | `options`  | 提供的选项列表（文本数组，用户可以手动输入或不选） |
+| `read_file`   | 读取文本文件，返回文件内容、大小、修改时间、行数。                | `path`     | 读取文件路径（相对工作目录，或绝对路径，文件必须小于 512KB） |
+| `write_file`  | 写入文本文件，文件不存在则创建，已存在则覆盖全部内容。            | `path`     | 写入文件路径（相对工作目录，或绝对路径） |
+|                                                                            | | `content`  | 要写入的文本内容（UTF-8 编码） |
+| `search_text` | 在指定目录的文本文件中搜索文本或正则表达式，返回每个匹配的文件、行号和上下文。 | `directory` | 搜索目录（相对工作目录，或绝对路径） |
+|                                                                            | | `include`   | 包含的文件后缀数组，支持 * 通配符，默认 *（所有文件），如 `["*.php", "*.js"]` |
+|                                                                            | | `exclude`   | 排除的文件后缀数组，支持 * 通配符，如 `["*.min.js", "*.map"]` |
+|                                                                            | | `source`    | 搜索的文本内容 |
+|                                                                            | | `pattern`   | 搜索模式：text（普通文本）或 regex（正则表达式），默认 text |
+|                                                                            | | `context_lines` | 每处匹配前后各显示的上下文行数，默认 2 |
+| `replace_text`| 在指定目录的文本文件中批量替换文本或正则表达式，写入前自动备份原文件。 | `directory` | 替换目录（相对工作目录，或绝对路径） |
+|                                                                            | | `include`   | 包含的文件后缀数组，支持 * 通配符，默认 *（所有文件） |
+|                                                                            | | `exclude`   | 排除的文件后缀数组，支持 * 通配符 |
+|                                                                            | | `source`    | 要替换的文本内容 |
+|                                                                            | | `pattern`   | 替换模式：text（普通文本）或 regex（正则表达式），默认 text |
+|                                                                            | | `replace`   | 替换后的文本 |
 
 #### 3.3 工具执行错误（返回给模型）
 
@@ -153,3 +195,21 @@
 - 用户已断开连接
 - 用户已取消回答
 - 等待用户回答超时
+
+**search_text**：
+
+- 路径无效
+- 目录不存在
+- 缺少必填参数: source
+- 正则表达式无效: {source}
+- 无法读取文件
+- 二进制文件，跳过
+
+**replace_text**：
+
+- 路径无效
+- 目录不存在
+- 缺少必填参数: source
+- 缺少必填参数: replace
+- 备份失败，未写入文件
+- 文件写入失败
