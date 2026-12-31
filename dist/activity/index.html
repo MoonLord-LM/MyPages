@@ -281,8 +281,8 @@ body { overflow-x: clip; }
         <button class="tag-btn" data-src="v2ex">V2EX</button>
         <button class="tag-btn" data-src="linuxdo">LINUX DO</button>
         <div class="filter-search">
-          <input type="text" id="f-kw" placeholder="输入关键词…">
           <span class="count" id="count"></span>
+          <input type="text" id="f-kw" placeholder="输入关键词…">
         </div>
       </div>
     </div>
@@ -1128,6 +1128,7 @@ body { overflow-x: clip; }
       });
     });
     elKw.addEventListener("input", filter);
+    filter();
   })();
   </script>
 <!-- Cloudflare Web Analytics -->
