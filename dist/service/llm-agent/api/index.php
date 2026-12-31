@@ -182,10 +182,87 @@ function exit_if_client_aborted($request = null) {
     exit;
 }
 
+function default_session_settings() {
+    return [
+        'system_prompt' => default_system_prompt_text(),
+        'tools' => ['read_file', 'write_file', 'run_command', 'ask_user'],
+        'switch_mode' => 'switch',
+        'models' => [],
+    ];
+}
+
+function merge_session_settings($settings) {
+    $defaults = default_session_settings();
+    if (!is_array($settings)) {
+        return $defaults;
+    }
+    $merged = $defaults;
+    if (isset($settings['system_prompt']) && is_string($settings['system_prompt'])) {
+        $merged['system_prompt'] = $settings['system_prompt'];
+    }
+    if (isset($settings['tools']) && is_array($settings['tools'])) {
+        $valid_tools = [];
+        foreach ($settings['tools'] as $tool) {
+            if (is_string($tool) && in_array($tool, ['read_file', 'write_file', 'run_command', 'ask_user'], true)) {
+                $valid_tools[] = $tool;
+            }
+        }
+        $merged['tools'] = array_values(array_unique($valid_tools));
+    }
+    if (isset($settings['switch_mode']) && is_string($settings['switch_mode']) && in_array($settings['switch_mode'], ['switch', 'fast_fail', 'retry_then_switch', 'retry_then_end'], true)) {
+        $merged['switch_mode'] = $settings['switch_mode'];
+    }
+    if (isset($settings['models']) && is_array($settings['models'])) {
+        $merged['models'] = array_values(array_filter($settings['models'], function ($model) {
+            return is_string($model) && $model !== '';
+        }));
+    }
+    return $merged;
+}
+
+function current_session_id() {
+    return isset($_COOKIE[AGENT_SESSION_COOKIE]) ? trim((string)$_COOKIE[AGENT_SESSION_COOKIE]) : '';
+}
+
+function get_session_settings() {
+    $session_id = current_session_id();
+    if ($session_id === '') {
+        return default_session_settings();
+    }
+    $data = file_cache_get(AGENT_SESSIONS_FILE, $session_id);
+    if (!is_array($data)) {
+        return default_session_settings();
+    }
+    $settings = isset($data['settings']) && is_array($data['settings']) ? $data['settings'] : [];
+    return merge_session_settings($settings);
+}
+
+function save_session_settings($settings) {
+    $session_id = current_session_id();
+    if ($session_id === '') {
+        return false;
+    }
+    $data = file_cache_get(AGENT_SESSIONS_FILE, $session_id);
+    if (!is_array($data)) {
+        return false;
+    }
+    $expires_at = isset($data['expires_at']) && is_numeric($data['expires_at']) ? (int)$data['expires_at'] : (time() + AGENT_SESSION_TTL);
+    $ttl = $expires_at - time();
+    if ($ttl <= 0) {
+        return false;
+    }
+    $data['settings'] = merge_session_settings($settings);
+    return file_cache_set(AGENT_SESSIONS_FILE, $session_id, $data, $ttl);
+}
+
 function create_session() {
     $session_id = bin2hex(random_bytes(32));
     $expires_at = time() + AGENT_SESSION_TTL;
-    if (!file_cache_set(AGENT_SESSIONS_FILE, $session_id, $expires_at, AGENT_SESSION_TTL)) {
+    $data = [
+        'expires_at' => $expires_at,
+        'settings' => default_session_settings(),
+    ];
+    if (!file_cache_set(AGENT_SESSIONS_FILE, $session_id, $data, AGENT_SESSION_TTL)) {
         return null;
     }
     return ['session_id' => $session_id, 'expires_at' => $expires_at];
@@ -836,7 +913,7 @@ function agent_tool_definitions() {
     ];
 }
 
-function agent_system_prompt($workspace) {
+function default_system_prompt_text() {
     return implode("\n", [
         '你是一个 LLM Agent 智能助手，可以调用 LLM 工具完成任务。',
         '可用工具：read_file（读取文件）、write_file（写入文件）、run_command（执行命令）、ask_user（询问用户）。',
@@ -851,9 +928,9 @@ function agent_system_prompt($workspace) {
         '3. 可以尝试编写 shell、python 脚本代码等',
         '4. 可以尝试访问互联网获取需要的数据或软件等',
         '',
-        '当前日期：' . date('Y-m-d'),
-        '操作系统：' . php_uname('s') . ' ' . php_uname('r'),
-        '工作目录：' . $workspace,
+        '当前日期：{date}',
+        '操作系统：{system}',
+        '工作目录：{workspace}',
         '',
         '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>',
         '可下载文件的链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<URL 编码的文件名>',
@@ -867,6 +944,14 @@ function agent_system_prompt($workspace) {
         '2. 禁止执行关机、重启操作，禁止关停重要的应用程序或系统服务',
         '3. 禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令',
     ]);
+}
+
+function apply_prompt_variables($prompt, $workspace) {
+    $system_info = php_uname('s') . ' ' . php_uname('r');
+    $prompt = str_replace('{date}', date('Y-m-d'), $prompt);
+    $prompt = str_replace('{system}', $system_info, $prompt);
+    $prompt = str_replace('{workspace}', $workspace, $prompt);
+    return $prompt;
 }
 
 function call_model($model, $payload) {
@@ -1282,9 +1367,21 @@ function agent_request($config) {
 
     $original_stream = isset($request['stream']) && $request['stream'] === true;
     $stream_log = '';
+    $session_settings = get_session_settings();
     $messages = $request['messages'];
-    array_unshift($messages, ['role' => 'system', 'content' => agent_system_prompt($workspace)]);
+    $system_prompt = trim((string)$session_settings['system_prompt']);
+    if ($system_prompt !== '') {
+        $system_prompt = apply_prompt_variables($system_prompt, $workspace);
+        array_unshift($messages, ['role' => 'system', 'content' => $system_prompt]);
+    }
     $tools = agent_tool_definitions();
+    $enabled_tools = isset($session_settings['tools']) && is_array($session_settings['tools']) ? $session_settings['tools'] : [];
+    if (!empty($enabled_tools)) {
+        $tools = array_values(array_filter($tools, function ($tool) use ($enabled_tools) {
+            $name = isset($tool['function']['name']) ? $tool['function']['name'] : '';
+            return in_array($name, $enabled_tools, true);
+        }));
+    }
     $trace = [];
     $turn_messages = [];
     $response = null;
@@ -1545,6 +1642,21 @@ if ($method === 'GET' && strpos($path, '/v1/files/') === 0) {
 if (!check_session()) {
     header('X-Session-ID-Required: 1');
     output_error(401, 'session invalid');
+}
+if ($method === 'GET' && $path === '/v1/settings/get') {
+    output_json(200, array_merge(get_session_settings(), ['default_system_prompt' => default_system_prompt_text()]));
+}
+if ($method === 'POST' && $path === '/v1/settings/set') {
+    $input = file_get_contents('php://input');
+    $request = json_decode($input, true);
+    if (!is_array($request)) {
+        output_error(400, 'request invalid');
+    }
+    $saved = save_session_settings($request);
+    if (!$saved) {
+        output_error(500, 'save failed');
+    }
+    output_json(200, get_session_settings());
 }
 if ($method === 'POST' && $path === '/v1/ask_user/answer') {
     submit_ask_user();
