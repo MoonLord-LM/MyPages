@@ -359,6 +359,7 @@
       padding: 4px 0; color: #0969da; font-size: 13px; background: transparent; border: 0; cursor: pointer;
     }
     .settings-link-button:hover { text-decoration: underline; }
+    .settings-row { display: flex; gap: 14px; }
     .settings-hint { margin: 8px 0 0; color: #8c959f; font-size: 12px; }
     .settings-vars { margin: 8px 0 0; color: #8c959f; font-size: 12px; line-height: 1.7; }
     .settings-vars code { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; color: #59636e; }
@@ -676,9 +677,9 @@ body { overflow-x: clip; }
       <div class="settings-panel" id="panelModels" role="tabpanel" hidden>
         <div class="settings-check-grid" id="modelChecks"></div>
         <div class="settings-row">
+          <button class="settings-link-button" id="resetModelChecks" type="button">恢复默认</button>
           <button class="settings-link-button" id="selectAllModels" type="button">全选</button>
           <button class="settings-link-button" id="clearModelChecks" type="button">清空</button>
-          <button class="settings-link-button" id="resetModelChecks" type="button">恢复默认</button>
         </div>
         <p class="settings-hint">至少保留 1 个模型</p>
       </div>
