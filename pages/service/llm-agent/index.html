@@ -491,7 +491,7 @@
           <button class="settings-link-button" id="selectAllModels" type="button">全选</button>
           <button class="settings-link-button" id="clearModelChecks" type="button">清空</button>
         </div>
-        <p class="settings-hint">至少保留 1 个模型</p>
+        <p class="settings-hint" id="modelCountHint">至少选择 1 个模型</p>
       </div>
 
       <p class="settings-error" id="settingsError" role="alert"></p>
@@ -645,6 +645,7 @@
     const resetSystemPromptEl = $('resetSystemPrompt');
     const toolChecksEl = $('toolChecks');
     const modelChecksEl = $('modelChecks');
+    const modelCountHintEl = $('modelCountHint');
     const switchModeEl = $('switchMode');
     const switchModeHintEl = $('switchModeHint');
     const resetToolChecksEl = $('resetToolChecks');
@@ -2028,6 +2029,11 @@
       fitSettingsDialogHeight();
     }
 
+    function updateModelCountHint() {
+      const checkedCount = modelChecksEl.querySelectorAll('input:checked').length;
+      modelCountHintEl.hidden = checkedCount > 0;
+    }
+
     function renderModelChecks(selectedIds) {
       modelChecksEl.textContent = '';
       const selected = Array.isArray(selectedIds)
@@ -2048,6 +2054,7 @@
         label.appendChild(nameSpan);
         modelChecksEl.appendChild(label);
       });
+      updateModelCountHint();
       fitSettingsDialogHeight();
     }
 
@@ -2140,7 +2147,7 @@
         checkedModels.push(input.value);
       });
       if (checkedModels.length === 0) {
-        settingsErrorEl.textContent = '至少保留 1 个模型';
+        settingsErrorEl.textContent = '至少选择 1 个模型';
         return;
       }
       settingsSaving = true;
@@ -2236,6 +2243,7 @@
     $('clearModelChecks').addEventListener('click', function () {
       modelChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
     });
+    modelChecksEl.addEventListener('change', updateModelCountHint);
     switchModeEl.addEventListener('change', renderSwitchModeHint);
 
     renderWelcome();
