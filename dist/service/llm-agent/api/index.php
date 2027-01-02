@@ -1509,7 +1509,7 @@ function detect_local_cli_tools($commands = null) {
     if (count($commands) === 0) {
         $commands = AGENT_LOCAL_CLI_TOOLS_COMMANDS;
     }
-    $script = "for c in " . implode(' ', array_map('escapeshellarg', $commands)) . '; do p=$(command -v "$c" 2>/dev/null) || continue; v=$("$c" --version 2>/dev/null | head -n 1); printf \'%s\t%s\t%s\n\' "$c" "$p" "$v"; done';
+    $script = "for c in " . implode(' ', array_map('escapeshellarg', $commands)) . '; do p=$(command -v "$c" 2>/dev/null) || continue; case "$c" in 7z) v=$("$c" -version 2>/dev/null | grep -m1 -v \'^[[:space:]]*$\') ;; zip) v=$("$c" --version 2>/dev/null | sed -n \'2p\') ;; unzip) v=$("$c" -v 2>/dev/null | head -n 1) ;; ffmpeg) v=$("$c" -version 2>/dev/null | head -n 1) ;; *) v=$("$c" --version 2>/dev/null | head -n 1) ;; esac; printf \'%s\t%s\t%s\n\' "$c" "$p" "$v"; done';
     $result = tool_run_command(['command' => $script, 'timeout' => 45], $workspace);
     if (!is_array($result) || empty($result['ok'])) {
         $message = is_array($result) && isset($result['error_message']) ? $result['error_message'] : '探测执行失败';
@@ -1522,7 +1522,7 @@ function detect_local_cli_tools($commands = null) {
     foreach (explode("\n", $result['stdout']) as $line) {
         $parts = explode("\t", $line, 3);
         if (count($parts) === 3 && $parts[1] !== '') {
-            $tools[$parts[0]] = ['path' => $parts[1], 'version' => trim($parts[2])];
+            $tools[$parts[0]] = ['path' => $parts[1], 'version' => trim(preg_replace("/\x1B\[[0-9;]*[A-Za-z]/", '', $parts[2]))];
         }
     }
     if (count($tools) === 0) {
@@ -1546,7 +1546,7 @@ function local_cli_tools_prompt_text() {
         $lines[] = $line;
     }
     if (count($lines) === 0) {
-        return '';
+        return '<探测失败>';
     }
     return implode("\n", $lines);
 }
