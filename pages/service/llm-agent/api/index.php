@@ -1450,7 +1450,7 @@ function apply_prompt_variables($prompt, $workspace) {
     return $prompt;
 }
 
-// 探测服务器可用命令行工具的位置和版本，探测执行失败返回 null
+// 探测本地命令行工具的位置和版本，探测执行失败返回 null
 function detect_local_cli_tools() {
     $workspace = workspace_dir();
     if ($workspace === null) {
@@ -1488,7 +1488,7 @@ function local_cli_tools_prompt_text() {
     if (count($lines) === 0) {
         return '';
     }
-    return "服务器可用命令行工具:\n" . implode("\n", $lines);
+    return "本地命令行工具:\n" . implode("\n", $lines);
 }
 
 function call_model($model, $payload) {
