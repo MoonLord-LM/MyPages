@@ -1049,11 +1049,10 @@ function tool_replace_text($arguments, $workspace) {
                 $bom = "\xEF\xBB\xBF";
                 $line = substr($line, 3);
             }
-            $new_line = $line;
             if ($is_regex) {
-                $new_line = preg_replace($regex_pattern, $replace, $line);
+                $new_line = preg_replace($regex_pattern, $replace, $line, -1, $line_replacements);
             } else {
-                $new_line = str_replace($source, $replace, $line);
+                $new_line = str_replace($source, $replace, $line, $line_replacements);
             }
             if ($new_line !== null && $new_line !== $line) {
                 $changed_lines[] = [
@@ -1061,7 +1060,7 @@ function tool_replace_text($arguments, $workspace) {
                     'before' => $line,
                     'after' => $new_line,
                 ];
-                $file_replacements++;
+                $file_replacements += $line_replacements;
                 $line = $new_line;
             }
             fwrite($temp_handle, ($total_lines === 1 ? $bom : '') . $line . $line_end);
