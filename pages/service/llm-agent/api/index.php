@@ -580,8 +580,26 @@ function tool_write_file($arguments, $workspace) {
     if (!array_key_exists('content', $arguments) || !is_string($arguments['content'])) {
         return ['ok' => false, 'path' => $path, 'error_message' => '缺少必填参数: content'];
     }
-    $content = str_replace(["\r\n", "\r"], "\n", utf8_text($arguments['content']));
+    $content = utf8_text($arguments['content']);
+    if (strpos($content, "\xEF\xBB\xBF") === 0) {
+        $content = substr($content, 3);
+    }
+    $content = str_replace(["\r\n", "\r"], "\n", $content);
+    $total_lines = $content === '' ? 0 : substr_count($content, "\n") + 1;
     $existed = is_file($path);
+    if ($existed) {
+        // 保持原文件的 BOM 和换行符
+        clearstatcache(true, $path);
+        $head = (string)@file_get_contents($path, false, null, 0, 8192);
+        if (strpos($head, "\xEF\xBB\xBF") === 0) {
+            $content = "\xEF\xBB\xBF" . $content;
+        }
+        if (strpos($head, "\r\n") !== false) {
+            $content = str_replace("\n", "\r\n", $content);
+        } elseif (strpos($head, "\r") !== false) {
+            $content = str_replace("\n", "\r", $content);
+        }
+    }
     $backup_path = null;
     $source_modified_time = $existed ? @filemtime($path) : false;
     if ($existed) {
@@ -616,7 +634,7 @@ function tool_write_file($arguments, $workspace) {
         'path' => $path,
         'size_bytes' => $bytes,
         'modified_time' => date('Y-m-d H:i:s', (int)@filemtime($path)),
-        'total_lines' => $content === '' ? 0 : substr_count($content, "\n") + 1,
+        'total_lines' => $total_lines,
         'created' => !$existed,
     ];
     if ($existed) {
@@ -731,6 +749,10 @@ function normalize_extension_patterns($value) {
 }
 
 function search_text_in_file($path, $pattern, $mode, $context_lines) {
+    clearstatcache(true, $path);
+    if ((int)@filesize($path) >= READ_FILE_MAX_BYTES) {
+        return ['ok' => false, 'error' => '文件过大，跳过'];
+    }
     $handle = @fopen($path, 'rb');
     if ($handle === false) {
         return ['ok' => false, 'error' => '无法读取文件'];
@@ -799,7 +821,7 @@ function search_text_in_file($path, $pattern, $mode, $context_lines) {
         }
 
         $window[] = ['line_number' => $total_lines, 'text' => $line];
-        if ($context_lines > 0 && count($window) > $context_lines) {
+        if (count($window) > $context_lines) {
             array_shift($window);
         }
     }
@@ -1006,13 +1028,27 @@ function tool_replace_text($arguments, $workspace) {
             continue;
         }
 
+        // 保持原文件的 BOM 和换行符
         $changed_lines = [];
         $file_replacements = 0;
         $total_lines = 0;
+        $bom = '';
         while (($raw_line = fgets($handle)) !== false) {
             $total_lines++;
-            $had_newline = substr($raw_line, -1) === "\n";
+            if (substr($raw_line, -2) === "\r\n") {
+                $line_end = "\r\n";
+            } elseif (substr($raw_line, -1) === "\n") {
+                $line_end = "\n";
+            } elseif (substr($raw_line, -1) === "\r") {
+                $line_end = "\r";
+            } else {
+                $line_end = '';
+            }
             $line = utf8_text(rtrim($raw_line, "\r\n"));
+            if ($total_lines === 1 && strpos($line, "\xEF\xBB\xBF") === 0) {
+                $bom = "\xEF\xBB\xBF";
+                $line = substr($line, 3);
+            }
             $new_line = $line;
             if ($is_regex) {
                 $new_line = preg_replace($regex_pattern, $replace, $line);
@@ -1028,7 +1064,7 @@ function tool_replace_text($arguments, $workspace) {
                 $file_replacements++;
                 $line = $new_line;
             }
-            fwrite($temp_handle, $line . ($had_newline ? "\n" : ''));
+            fwrite($temp_handle, ($total_lines === 1 ? $bom : '') . $line . $line_end);
         }
         fclose($handle);
         fclose($temp_handle);
@@ -1360,7 +1396,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'write_file',
-                'description' => '写入文本文件，文件不存在则创建，已存在则覆盖全部内容。',
+                'description' => '写入文本文件，文件不存在则创建，已存在则覆盖全部内容，并保持原文件的 BOM 和换行符。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -1375,7 +1411,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'search_text',
-                'description' => '在指定目录的文本文件中搜索文本或正则表达式，返回每个匹配的文件、行号和上下文。',
+                'description' => '在指定目录的文本文件中搜索文本或正则表达式，返回每个匹配的文件、行号和上下文。超过 512KB 的文件跳过。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -1394,7 +1430,7 @@ function agent_tool_definitions() {
             'type' => 'function',
             'function' => [
                 'name' => 'replace_text',
-                'description' => '在指定目录的文本文件中批量替换文本或正则表达式，写入前自动备份原文件。',
+                'description' => '在指定目录的文本文件中批量替换文本或正则表达式，写入前自动备份原文件，并保持原文件的 BOM 和换行符。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
