@@ -481,7 +481,11 @@
 
       <div class="settings-panel" id="panelTools" role="tabpanel" hidden>
         <div class="settings-check-grid" id="toolChecks"></div>
-        <button class="settings-link-button" id="resetToolChecks" type="button">恢复默认</button>
+        <div class="settings-row">
+          <button class="settings-link-button" id="resetToolChecks" type="button">恢复默认</button>
+          <button class="settings-link-button" id="selectAllTools" type="button">全选</button>
+          <button class="settings-link-button" id="clearToolChecks" type="button">清空</button>
+        </div>
       </div>
 
       <div class="settings-panel" id="panelLocalCliTools" role="tabpanel" hidden>
@@ -489,6 +493,7 @@
         <div class="settings-row">
           <button class="settings-link-button" id="resetLocalCliToolChecks" type="button">恢复默认</button>
           <button class="settings-link-button" id="selectAllLocalCliTools" type="button">全选</button>
+          <button class="settings-link-button" id="clearLocalCliTools" type="button">清空</button>
         </div>
         <p class="settings-hint">至少选择 1 项</p>
         <p class="settings-hint">{local_cli_tools} 变量的当前值</p>
@@ -673,11 +678,14 @@
     const switchModeEl = $('switchMode');
     const switchModeHintEl = $('switchModeHint');
     const resetToolChecksEl = $('resetToolChecks');
+    const selectAllToolsEl = $('selectAllTools');
+    const clearToolChecksEl = $('clearToolChecks');
     const resetSwitchModeEl = $('resetSwitchMode');
     const resetModelChecksEl = $('resetModelChecks');
     const localCliToolChecksEl = $('localCliToolChecks');
     const resetLocalCliToolChecksEl = $('resetLocalCliToolChecks');
     const selectAllLocalCliToolsEl = $('selectAllLocalCliTools');
+    const clearLocalCliToolsEl = $('clearLocalCliTools');
     const localCliToolsListEl = $('localCliToolsList');
 
     copyEl.style.minWidth = copyEl.offsetWidth + 'px';
@@ -2263,6 +2271,9 @@
       if (checkedModels.length === 0) {
         return;
       }
+      if (!localCliToolChecksEl.querySelector('input:checked')) {
+        return;
+      }
       settingsSaving = true;
       settingsSaveEl.disabled = true;
       settingsErrorEl.textContent = '';
@@ -2344,12 +2355,22 @@
     resetToolChecksEl.addEventListener('click', function () {
       renderToolChecks(TOOL_NAMES.slice());
     });
+    selectAllToolsEl.addEventListener('click', function () {
+      toolChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = true; });
+    });
+    clearToolChecksEl.addEventListener('click', function () {
+      toolChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
+    });
     resetLocalCliToolChecksEl.addEventListener('click', function () {
       renderLocalCliToolChecks(LOCAL_CLI_TOOL_NAMES.slice());
       loadLocalCliTools();
     });
     selectAllLocalCliToolsEl.addEventListener('click', function () {
       localCliToolChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = true; });
+      loadLocalCliTools();
+    });
+    clearLocalCliToolsEl.addEventListener('click', function () {
+      localCliToolChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
       loadLocalCliTools();
     });
     localCliToolChecksEl.addEventListener('change', function (event) {
@@ -2367,9 +2388,11 @@
     });
     $('selectAllModels').addEventListener('click', function () {
       modelChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = true; });
+      updateModelCountHint();
     });
     $('clearModelChecks').addEventListener('click', function () {
       modelChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
+      updateModelCountHint();
     });
     modelChecksEl.addEventListener('change', updateModelCountHint);
     switchModeEl.addEventListener('change', renderSwitchModeHint);
