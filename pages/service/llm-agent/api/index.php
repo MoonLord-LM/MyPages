@@ -1429,6 +1429,7 @@ function default_system_prompt_text() {
         '当前日期：{date}',
         '操作系统：{system}',
         '工作目录：{workspace}',
+        '{common_tools}',
         '',
         '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>',
         '可下载文件的链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<URL 编码的文件名>',
@@ -1444,11 +1445,12 @@ function default_system_prompt_text() {
     ]);
 }
 
-function apply_prompt_variables($prompt, $workspace) {
+function apply_prompt_variables($prompt, $workspace, $include_common_tools = false) {
     $system_info = php_uname('s') . ' ' . php_uname('r');
     $prompt = str_replace('{date}', date('Y-m-d'), $prompt);
     $prompt = str_replace('{system}', $system_info, $prompt);
     $prompt = str_replace('{workspace}', $workspace, $prompt);
+    $prompt = str_replace('{common_tools}', $include_common_tools ? common_tools_prompt_text() : '', $prompt);
     return $prompt;
 }
 
@@ -1469,15 +1471,20 @@ function detect_common_tools() {
     return $tools;
 }
 
-// 生成追加到系统提示词的常用命令清单
-function common_tools_prompt_text() {
+// 读取常用命令探测结果，结果缓存 1 小时，未命中时探测
+function get_common_tools() {
     $tools = file_cache_get(AGENT_COMMON_TOOLS_FILE, 'common_tools');
     if (!is_array($tools)) {
         $tools = detect_common_tools();
         file_cache_set(AGENT_COMMON_TOOLS_FILE, 'common_tools', $tools, AGENT_COMMON_TOOLS_TTL);
     }
+    return $tools;
+}
+
+// 生成 {common_tools} 变量的替换内容
+function common_tools_prompt_text() {
     $lines = [];
-    foreach ($tools as $name => $tool) {
+    foreach (get_common_tools() as $name => $tool) {
         if (!is_array($tool) || !isset($tool['path'])) {
             continue;
         }
@@ -1909,11 +1916,8 @@ function agent_request($config) {
     $session_settings = get_session_settings();
     $messages = $request['messages'];
     $system_prompt = trim((string)$session_settings['system_prompt']);
-    if (!empty($session_settings['common_tools'])) {
-        $system_prompt .= "\n\n" . common_tools_prompt_text();
-    }
     if ($system_prompt !== '') {
-        $system_prompt = apply_prompt_variables($system_prompt, $workspace);
+        $system_prompt = apply_prompt_variables($system_prompt, $workspace, !empty($session_settings['common_tools']));
         array_unshift($messages, ['role' => 'system', 'content' => $system_prompt]);
     }
     $tools = agent_tool_definitions();
@@ -2192,6 +2196,8 @@ if ($method === 'GET') {
         show_agent_log();
     } elseif ($path === '/v1/log/clear') {
         clear_agent_log();
+    } elseif ($path === '/v1/common-tools') {
+        output_json(200, get_common_tools());
     } elseif (strpos($path, '/v1/models/') === 0) {
         $config = read_model_config();
         get_model_info($config, urldecode(substr($path, strlen('/v1/models/'))));
