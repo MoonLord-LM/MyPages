@@ -450,12 +450,14 @@ function serve_agent_download($token, $name) {
     if ($dir === null) {
         output_error(404, 'file not found');
     }
-    $path = $dir . '/' . $token;
-    if (is_link($path) || !is_file($path)) {
+    $subdir = $dir . '/' . $token;
+    $path = $subdir . '/' . $name;
+    if (is_link($subdir) || !is_dir($subdir) || is_link($path) || !is_file($path)) {
         output_error(404, 'file not found');
     }
+    $real_subdir = realpath($subdir);
     $real = realpath($path);
-    if ($real === false || strpos($real, $dir . '/') !== 0 || !is_readable($real)) {
+    if ($real === false || $real_subdir === false || strpos($real, $real_subdir . '/') !== 0 || !is_readable($real)) {
         output_error(404, 'file not found');
     }
     $handle = @fopen($real, 'rb');
@@ -679,7 +681,10 @@ function append_command_output(&$stdout, &$stderr, &$spills, $stream_index, $chu
     $spills = [];
     foreach (['stdout', 'stderr'] as $index => $stream_name) {
         $token = create_download_token();
-        $path = $dir . '/' . $token;
+        $subdir = $dir . '/' . $token;
+        @mkdir($subdir, 0700, true);
+        $filename = $stream_name . '.log';
+        $path = $subdir . '/' . $filename;
         $handle = @fopen($path, 'wb');
         if ($handle === false) {
             foreach ($spills as $spill) {
@@ -690,7 +695,7 @@ function append_command_output(&$stdout, &$stderr, &$spills, $stream_index, $chu
             return;
         }
         @chmod($path, 0600);
-        $spills[$index] = ['token' => $token, 'name' => $stream_name . '.log', 'path' => $path, 'handle' => $handle];
+        $spills[$index] = ['token' => $token, 'name' => $filename, 'path' => $path, 'handle' => $handle];
     }
     fwrite($spills[0]['handle'], $stdout);
     fwrite($spills[1]['handle'], $stderr);
@@ -940,7 +945,9 @@ function tool_search_text($arguments, $workspace) {
         $dir = download_dir();
         if ($dir !== null) {
             $token = create_download_token();
-            $spill_path = $dir . '/' . $token;
+            $subdir = $dir . '/' . $token;
+            @mkdir($subdir, 0700, true);
+            $spill_path = $subdir . '/search_results.json';
             $handle = @fopen($spill_path, 'wb');
             if ($handle !== false) {
                 @fwrite($handle, json_encode($return_value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -1144,7 +1151,9 @@ function tool_replace_text($arguments, $workspace) {
         $dir = download_dir();
         if ($dir !== null) {
             $token = create_download_token();
-            $spill_path = $dir . '/' . $token;
+            $subdir = $dir . '/' . $token;
+            @mkdir($subdir, 0700, true);
+            $spill_path = $subdir . '/replace_results.json';
             $handle = @fopen($spill_path, 'wb');
             if ($handle !== false) {
                 @fwrite($handle, json_encode($return_value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -1474,11 +1483,11 @@ function default_system_prompt_text() {
         '工作目录：{workspace}',
         '本地命令行工具：{local_cli_tools}',
         '',
-        '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>',
+        '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>/<文件名>',
         '可下载文件的链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<URL 编码的文件名>',
         '用户无法直接访问服务器的文件',
-        '因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `<token>`，作为临时文件名，写入到指定位置',
-        '然后，按指定的格式拼接，得到下载链接，提供给用户',
+        '因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `<token>`，作为临时文件夹，保存到指定位置',
+        '然后，按指定的格式拼接，得到下载链接，提供给用户，可以使用 markdown 代码来展示',
         '其它不需要下载的普通的临时文件，放到 `/var/tmp/` 中的 `my-llm-agent-downloads` 文件夹以外的位置',
         '',
         '需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：',
