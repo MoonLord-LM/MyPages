@@ -351,6 +351,10 @@
     }
     .settings-select:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
     .settings-check-grid { display: flex; flex-direction: column; gap: 8px; }
+    .local-cli-tools-box {
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 10px 12px; background: #f6f8fa; border: 1px solid #eef0f3; border-radius: 10px;
+    }
     .settings-check-item { display: flex; align-items: center; gap: 8px; color: #1f2328; font-size: 14px; cursor: pointer; }
     .settings-check-item input { width: 16px; height: 16px; cursor: pointer; }
     .settings-check-item .check-name { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; }
@@ -665,7 +669,7 @@ body { overflow-x: clip; }
       </div>
 
       <div class="settings-panel" id="panelLocalCliTools" role="tabpanel" hidden>
-        <p class="settings-hint">{local_cli_tools} 变量的当前值：这些命令行工具不是 Agent 工具，LLM 可通过 run_command 调用</p>
+        <p class="settings-hint">{local_cli_tools} 变量的当前值</p>
         <div class="settings-check-grid" id="localCliToolsList"></div>
       </div>
 
@@ -2296,11 +2300,14 @@ body { overflow-x: clip; }
 
     function renderLocalCliTools(tools) {
       localCliToolsListEl.textContent = '';
+      const box = document.createElement('div');
+      box.className = 'local-cli-tools-box';
+      localCliToolsListEl.appendChild(box);
       if (tools && typeof tools._error === 'string' && tools._error) {
         const error = document.createElement('span');
         error.className = 'check-desc';
         error.textContent = tools._error;
-        localCliToolsListEl.appendChild(error);
+        box.appendChild(error);
         return;
       }
       const names = Object.keys(tools || {});
@@ -2308,7 +2315,7 @@ body { overflow-x: clip; }
         const empty = document.createElement('span');
         empty.className = 'check-desc';
         empty.textContent = '未检测到可用命令行工具';
-        localCliToolsListEl.appendChild(empty);
+        box.appendChild(empty);
         return;
       }
       names.forEach(function (name) {
@@ -2325,7 +2332,7 @@ body { overflow-x: clip; }
         descSpan.textContent = pathText + versionText;
         row.appendChild(nameSpan);
         row.appendChild(descSpan);
-        localCliToolsListEl.appendChild(row);
+        box.appendChild(row);
       });
     }
 
