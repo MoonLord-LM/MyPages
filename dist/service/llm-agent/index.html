@@ -319,12 +319,12 @@
     .auth-submit:disabled { opacity: .6; cursor: not-allowed; }
 
     .settings-overlay {
-      position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center;
-      padding: 20px 24px; background: rgba(31, 35, 40, .38);
+      position: fixed; inset: 0; z-index: 3000; display: flex; align-items: flex-start; justify-content: center;
+      padding: calc(var(--nav-h, 54px) + 42px) 24px 20px; background: rgba(31, 35, 40, .38);
     }
     .settings-overlay[hidden] { display: none; }
     .settings-dialog {
-      width: 100%; max-width: 900px; height: calc(100vh - var(--nav-h, 54px) - 132px); overflow: hidden; padding: 22px 24px 20px;
+      width: 100%; max-width: 900px; height: calc(100vh - var(--nav-h, 54px) - 108px); overflow: hidden; padding: 22px 24px 20px;
       background: #fff; border: 1px solid #e6e9ef; border-radius: 18px;
       box-shadow: 0 18px 48px rgba(31, 35, 40, .18);
       display: flex; flex-direction: column;
@@ -355,7 +355,7 @@
     }
     .settings-select:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
     .settings-check-grid { display: flex; flex-direction: column; gap: 8px; }
-    .local-cli-tool-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; }
+    .local-cli-tool-checks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 12px; }
     .local-cli-tools-box {
       display: flex; flex-direction: column; gap: 8px;
       padding: 10px 12px; background: #f6f8fa; border: 1px solid #eef0f3; border-radius: 10px;
@@ -668,6 +668,7 @@ body { overflow-x: clip; }
         </p>
         <div class="settings-row">
           <button class="settings-link-button" id="resetSystemPrompt" type="button">恢复默认</button>
+          <button class="settings-link-button" id="clearSystemPrompt" type="button">清空</button>
         </div>
       </div>
 
@@ -687,7 +688,6 @@ body { overflow-x: clip; }
           <button class="settings-link-button" id="selectAllLocalCliTools" type="button">全选</button>
           <button class="settings-link-button" id="clearLocalCliTools" type="button">清空</button>
         </div>
-        <p class="settings-hint settings-hint-error" id="localCliToolCountHint">至少选择 1 项命令行工具</p>
         <p class="settings-hint">{local_cli_tools} 变量的当前值</p>
         <div class="settings-check-grid" id="localCliToolsList"></div>
       </div>
@@ -715,6 +715,7 @@ body { overflow-x: clip; }
       <p class="settings-error" id="settingsError" role="alert"></p>
       <div class="settings-actions">
         <p class="settings-hint settings-hint-error" id="modelCountHint" hidden>至少选择 1 个模型</p>
+        <p class="settings-hint settings-hint-error" id="localCliToolCountHint" hidden>至少选择 1 项命令行工具</p>
         <button class="settings-button" id="resetSettings" type="button">全部恢复默认</button>
         <button class="settings-button" id="settingsCancel" type="button">取消</button>
         <button class="settings-button settings-button-primary" id="settingsSave" type="submit">保存</button>
@@ -747,10 +748,10 @@ body { overflow-x: clip; }
     };
     const LOCAL_CLI_TOOL_NAMES = ['curl', 'netstat', 'nmap', 'gpg', 'openssl', 'htpasswd', 'jq', 'git', 'mvn', 'rsync', '7z', 'zip', 'unzip', 'python3', 'pip3', 'java', 'node', 'npm', 'make', 'cmake', 'gcc', 'g++', 'ffmpeg'];
     const SWITCH_MODE_HINTS = {
-      switch: '当前模型报错后，切换到下一个模型继续；全部失败则结束。',
-      retry_then_switch: '报错后等 5 秒用当前模型重试一次；仍失败且还有下一个模型时切换，否则结束。',
-      retry_then_end: '报错后等 5 秒用当前模型重试一次；仍失败即结束，不再切换。',
-      fast_fail: '报错后立即结束，不重试也不切换。'
+      switch: '当前模型报错后，切换到下一个模型继续尝试。全部失败则结束。',
+      retry_then_switch: '报错后等待 5 秒，然后用当前模型重试一次，如果仍失败则切换下一个模型继续尝试。全部失败则结束。',
+      retry_then_end: '报错后等待 5 秒，然后用当前模型重试一次，如果仍失败则结束。不切换模型。',
+      fast_fail: '报错后直接结束。不重试也不切换模型。'
     };
     const INTERRUPTED_REPLY = '<用户消息插队，请求处理中断>';
     const STOPPED_REPLY = '<用户手动结束，请求处理中断>';
@@ -864,6 +865,7 @@ body { overflow-x: clip; }
     const settingsErrorEl = $('settingsError');
     const systemPromptEl = $('systemPrompt');
     const resetSystemPromptEl = $('resetSystemPrompt');
+    const clearSystemPromptEl = $('clearSystemPrompt');
     const toolChecksEl = $('toolChecks');
     const modelChecksEl = $('modelChecks');
     const modelCountHintEl = $('modelCountHint');
@@ -2530,6 +2532,9 @@ body { overflow-x: clip; }
       if (defaultSystemPromptText) {
         systemPromptEl.value = defaultSystemPromptText;
       }
+    });
+    clearSystemPromptEl.addEventListener('click', function () {
+      systemPromptEl.value = '';
     });
     resetToolChecksEl.addEventListener('click', function () {
       renderToolChecks(TOOL_NAMES.slice());
