@@ -707,15 +707,14 @@ body { overflow-x: clip; }
           <button class="settings-link-button" id="selectAllLocalCliTools" type="button">全选</button>
           <button class="settings-link-button" id="clearLocalCliTools" type="button">清空</button>
         </div>
-        <p class="settings-hint">{local_cli_tools} 变量的当前值</p>
         <div class="settings-check-grid" id="localCliToolsList"></div>
       </div>
 
       <div class="settings-panel" id="panelMode" role="tabpanel" hidden>
         <select class="settings-select" id="switchMode">
           <option value="switch">切换下一个模型</option>
-          <option value="retry_then_switch">重试后切换</option>
-          <option value="retry_then_end">重试后终止</option>
+          <option value="retry_then_switch">重试后，切换下一个模型</option>
+          <option value="retry_then_end">重试后，终止</option>
           <option value="fast_fail">直接终止</option>
         </select>
         <p class="settings-hint" id="switchModeHint"></p>
@@ -2473,9 +2472,7 @@ body { overflow-x: clip; }
         nameSpan.textContent = name;
         const descSpan = document.createElement('span');
         descSpan.className = 'check-desc';
-        const pathText = typeof tool.path === 'string' ? tool.path : '';
-        const versionText = typeof tool.version === 'string' && tool.version !== '' ? ' · 版本 ' + tool.version : '';
-        descSpan.textContent = pathText + versionText;
+        descSpan.textContent = typeof tool.path === 'string' ? tool.path : '';
         row.appendChild(nameSpan);
         row.appendChild(descSpan);
         box.appendChild(row);
@@ -2538,11 +2535,16 @@ body { overflow-x: clip; }
       settingsErrorEl.textContent = '';
       applySettingsToForm(sessionSettings);
       activateSettingsTab(0);
+      const overlayRect = settingsOverlayEl.getBoundingClientRect();
+      const rect = panelEl.getBoundingClientRect();
+      const shift = (overlayRect.left + overlayRect.right) / 2 - (rect.left + rect.right) / 2;
+      settingsFormEl.style.transform = shift ? 'translateX(' + (-shift) + 'px)' : '';
       settingsOverlayEl.hidden = false;
     }
 
     function closeSettings() {
       settingsOverlayEl.hidden = true;
+      settingsFormEl.style.transform = '';
     }
 
     async function saveSettings() {
