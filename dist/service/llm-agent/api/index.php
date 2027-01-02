@@ -1456,7 +1456,7 @@ function detect_local_cli_tools() {
     if ($workspace === null) {
         return ['_error' => '工作目录不可用'];
     }
-    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
+    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . '; do p=$(command -v "$c" 2>/dev/null) || continue; v=$("$c" --version 2>/dev/null | head -n 1); printf \'%s\t%s\t%s\n\' "$c" "$p" "$v"; done';
     $result = tool_run_command(['command' => $script, 'timeout' => 15], $workspace);
     if (!is_array($result) || empty($result['ok'])) {
         $message = is_array($result) && isset($result['error_message']) ? $result['error_message'] : '探测执行失败';
