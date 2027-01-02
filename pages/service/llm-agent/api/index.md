@@ -115,16 +115,16 @@
 3. 可以尝试编写 shell、python 脚本代码等
 4. 可以尝试访问互联网获取需要的数据或软件等
 
-当前日期：`{date}`
-操作系统：`{system}`
-工作目录：`{workspace}`
-本地命令行工具：`{local_cli_tools}`
+当前日期：{date}
+操作系统：{system}
+工作目录：{workspace}
+本地命令行工具：{local_cli_tools}
 
-可下载文件的保存位置：`/var/tmp/my-llm-agent-downloads/<token>`
+可下载文件的保存位置：`/var/tmp/my-llm-agent-downloads/<token>/<文件名>`
 可下载文件的链接格式：`https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/<token>/<URL 编码的文件名>`
 用户无法直接访问服务器的文件
-因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `<token>`，作为临时文件名，写入到指定位置
-然后，按指定的格式拼接，得到下载链接，提供给用户
+因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `<token>`，作为临时文件夹，保存到指定位置
+然后，按指定的格式拼接，得到下载链接，提供给用户，可以使用 markdown 代码来展示
 其它不需要下载的普通的临时文件，放到 `/var/tmp/` 中的 `my-llm-agent-downloads` 文件夹以外的位置
 
 需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：
