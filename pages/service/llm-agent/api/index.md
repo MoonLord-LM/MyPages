@@ -23,6 +23,7 @@
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/get](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/get) | 获取会话设置 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/set](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/set) | POST 修改会话设置 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer) | POST 提交回复 |
+| [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/local-cli-tools](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/local-cli-tools) | 查看本地命令行工具 |
 | https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/`<token>`/`<filename>` | 下载生成的文件 |
 
 ### 2. 工具清单
@@ -132,7 +133,7 @@
 3. 禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令
 ```
 
-其中 `{date}`、`{system}`、`{workspace}`、`{local_cli_tools}` 为变量替换。
+其中 `{date}`、`{system}`、`{workspace}`、`{local_cli_tools}` 为变量替换。  
 
 #### 3.2 工具描述（发送给模型）
 
