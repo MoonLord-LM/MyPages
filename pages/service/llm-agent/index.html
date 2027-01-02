@@ -266,6 +266,21 @@
     .composer textarea:focus { border: 0; box-shadow: none; }
     .composer textarea::placeholder { color: #9aa1aa; }
     .composer-hint { display: block; margin: 0 0 4px; color: #8c959f; font-size: 12px; line-height: 20px; text-align: center; }
+    .composer.dragover { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
+    .attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
+    .attachments:empty { display: none; }
+    .attachment-item {
+      display: flex; align-items: center; gap: 4px; max-width: 100%;
+      padding: 3px 4px 3px 10px; color: #59636e; font-size: 12px; line-height: 18px;
+      background: #f3f4f6; border: 1px solid #e1e5ea; border-radius: 8px;
+    }
+    .attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .attachment-remove {
+      display: flex; align-items: center; justify-content: center;
+      width: 18px; height: 18px; padding: 0; color: #7a828d; font-size: 14px; line-height: 1;
+      background: transparent; border: 0; border-radius: 50%;
+    }
+    .attachment-remove:hover { color: #b3261e; background: #ffebe9; }
     .send-button {
       position: absolute; right: 20px; bottom: 12px; display: flex;
       align-items: center; justify-content: center; width: 38px; height: 38px;
@@ -424,6 +439,7 @@
           <button class="plain-button" id="reloadModels" type="button">刷新模型</button>
           <button class="plain-button" id="copyChat" type="button">复制对话</button>
           <button class="plain-button" id="clearChat" type="button">清空对话</button>
+          <button class="plain-button" id="attachFiles" type="button">上传文件</button>
           <button class="plain-button" id="openSettings" type="button">会话设置</button>
           <a class="plain-button docs-link" href="https://www.moonlord.cc/service/llm-agent/api/index.html" target="_blank" rel="noopener">API 文档</a>
         </div>
@@ -434,6 +450,7 @@
       <div class="ask-queue" id="askQueue" role="region" aria-label="待回答的问题" aria-live="polite"></div>
       <div class="pending-queue" id="pendingQueue" role="list" aria-label="等待发送的消息" aria-live="polite"></div>
       <form class="composer" id="chatForm">
+        <div class="attachments" id="attachments"></div>
         <label class="sr-only" for="messageInput">输入消息</label>
         <div class="composer-row">
           <textarea id="messageInput" rows="2" placeholder="输入消息…" autocomplete="off"></textarea>
@@ -444,7 +461,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>
           </button>
         </div>
-        <p class="composer-hint">Enter 发送，Shift + Enter 换行</p>
+        <p class="composer-hint">Enter 发送，Shift + Enter 换行，拖入文件到输入框可上传</p>
+        <input type="file" id="fileInput" multiple hidden>
       </form>
     </section>
   </main>
@@ -545,6 +563,7 @@
     const completionsUrl = new URL(apiBase.href + '/v1/chat/completions');
     const verifyUrl = new URL(apiBase.href + '/v1/auth/verify');
     const askAnswerUrl = new URL(apiBase.href + '/v1/ask_user/answer');
+    const uploadUrl = new URL(apiBase.href + '/v1/files/upload');
     const settingsGetUrl = new URL(apiBase.href + '/v1/settings/get');
     const settingsSetUrl = new URL(apiBase.href + '/v1/settings/set');
     const TOOL_NAMES = ['run_command', 'ask_user', 'read_file', 'write_file', 'search_text', 'replace_text'];
@@ -653,6 +672,9 @@
     const inputEl = $('messageInput');
     const sendEl = $('sendButton');
     const stopEl = $('stopButton');
+    const attachmentsEl = $('attachments');
+    const attachFilesEl = $('attachFiles');
+    const fileInputEl = $('fileInput');
     const authOverlayEl = $('authOverlay');
     const authFormEl = $('authForm');
     const authInputEl = $('authPassword');
@@ -719,9 +741,10 @@
     let defaultSystemPromptText = '';
     let settingsSaving = false;
     let localCliToolsLoadSeq = 0;
+    let attachments = [];
 
     function updateControls() {
-      sendEl.disabled = loadingModels || models.length === 0 || !inputEl.value.trim();
+      sendEl.disabled = loadingModels || models.length === 0 || (!inputEl.value.trim() && attachments.length === 0);
       modelEl.disabled = loadingModels || models.length === 0;
       reloadEl.disabled = loadingModels || sending;
       stopEl.hidden = !sending;
@@ -794,6 +817,71 @@
       if (hours > 0) return hours + ' 小时 ' + minutes + ' 分 ' + seconds + ' 秒';
       if (minutes > 0) return minutes + ' 分 ' + seconds + ' 秒';
       return seconds + ' 秒';
+    }
+
+    function formatFileSize(bytes) {
+      const value = Number(bytes) || 0;
+      if (value < 1024) return value + ' B';
+      if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
+      if (value < 1024 * 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + ' MB';
+      return (value / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+    }
+
+    async function uploadFile(file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await fetchWithAuth(uploadUrl.href, { method: 'POST', body: formData });
+      if (!response.ok) {
+        const info = await responseError(response);
+        throw new Error(info.detail);
+      }
+      return response.json();
+    }
+
+    async function addFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      for (const file of files) {
+        try {
+          attachments.push(await uploadFile(file));
+        } catch (error) {
+          addNoticeBubble('文件上传失败：' + ((error && error.message) || file.name), null);
+        }
+      }
+      renderAttachments();
+    }
+
+    function renderAttachments() {
+      attachmentsEl.textContent = '';
+      attachments.forEach(function (entry, index) {
+        const item = document.createElement('div');
+        item.className = 'attachment-item';
+        const name = document.createElement('span');
+        name.className = 'attachment-name';
+        name.textContent = entry.name + '（' + formatFileSize(entry.size_bytes) + '）';
+        name.title = entry.download_url;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'attachment-remove';
+        remove.textContent = '×';
+        remove.title = '移除';
+        remove.setAttribute('aria-label', '移除附件');
+        remove.addEventListener('click', function () {
+          attachments.splice(index, 1);
+          renderAttachments();
+        });
+        item.appendChild(name);
+        item.appendChild(remove);
+        attachmentsEl.appendChild(item);
+      });
+      updateControls();
+    }
+
+    function attachmentInfoText() {
+      const lines = attachments.map(function (entry) {
+        return '- ' + entry.name + '（' + formatFileSize(entry.size_bytes) + '）\n  服务器路径：' + entry.path + '\n  下载链接：' + entry.download_url;
+      });
+      return '用户上传的文件：\n' + lines.join('\n');
     }
 
     function renderWelcome() {
@@ -1813,14 +1901,17 @@
     }
 
     async function sendMessage(text) {
+      const messageText = attachments.length ? text + '\n\n' + attachmentInfoText() : text;
+      attachments = [];
+      renderAttachments();
       const messageSession = sessionId;
       if (viewEl.querySelector('.welcome')) {
         viewEl.textContent = '';
         welcomeInfoEl = null;
         welcomeTitleEl = null;
       }
-      messages.push({ role: 'user', content: text });
-      addMessage('user', text);
+      messages.push({ role: 'user', content: messageText });
+      addMessage('user', messageText);
       const assistant = addMessage('assistant', '正在思考中…');
       const replyView = {
         item: assistant.item,
@@ -1847,7 +1938,7 @@
           messages.push({ role: 'assistant', content: answer });
         }
         conversationRecords.push({
-          '用户输入': text,
+          '用户输入': messageText,
           '模型名称': modelLabel(result.model),
           '模型回复': answer
         });
@@ -1869,7 +1960,7 @@
           lastAbortReply = INTERRUPTED_REPLY;
           messages.push({ role: 'assistant', content: interruptedReply });
           conversationRecords.push({
-            '用户输入': text,
+            '用户输入': messageText,
             '模型名称': replyView.modelLabel,
             '模型回复': interruptedReply
           });
@@ -1926,7 +2017,7 @@
       event.preventDefault();
       if (loadingModels || !models.length) return;
       const text = inputEl.value.trim();
-      if (!text) return;
+      if (!text && !attachments.length) return;
 
       inputEl.value = '';
       inputEl.style.height = '';
@@ -2020,6 +2111,7 @@
       messages = [];
       conversationRecords = [];
       pendingMessages = [];
+      attachments = [];
       askQueueEl.textContent = '';
       sending = false;
       renderPendingMessages();
@@ -2038,6 +2130,26 @@
       }
     });
     formEl.addEventListener('submit', submitMessage);
+
+    attachFilesEl.addEventListener('click', function () {
+      fileInputEl.click();
+    });
+    fileInputEl.addEventListener('change', function () {
+      addFiles(fileInputEl.files);
+      fileInputEl.value = '';
+    });
+    formEl.addEventListener('dragover', function (event) {
+      event.preventDefault();
+      formEl.classList.add('dragover');
+    });
+    formEl.addEventListener('dragleave', function (event) {
+      if (!formEl.contains(event.relatedTarget)) formEl.classList.remove('dragover');
+    });
+    formEl.addEventListener('drop', function (event) {
+      event.preventDefault();
+      formEl.classList.remove('dragover');
+      addFiles(event.dataTransfer.files);
+    });
 
     function renderToolChecks(tools) {
       toolChecksEl.textContent = '';

@@ -490,6 +490,39 @@ function serve_agent_download($token, $name) {
     exit;
 }
 
+// 用户上传的文件：保存到下载目录的随机 token 子目录，文件名净化，不限制大小（由 nginx、php 层限制）
+function upload_agent_file() {
+    $file = isset($_FILES['file']) ? $_FILES['file'] : null;
+    if (!is_array($file) || !isset($file['tmp_name']) || !is_string($file['tmp_name']) || $file['tmp_name'] === '' || !is_uploaded_file($file['tmp_name'])) {
+        output_error(400, 'file required');
+    }
+    if ((int)$file['error'] !== UPLOAD_ERR_OK) {
+        output_error(400, 'upload failed');
+    }
+    $dir = download_dir();
+    if ($dir === null) {
+        output_error(500, 'storage unavailable');
+    }
+    $token = create_download_token();
+    $subdir = $dir . '/' . $token;
+    if (!@mkdir($subdir, 0700, true)) {
+        output_error(500, 'storage unavailable');
+    }
+    $name = sanitize_download_name(isset($file['name']) ? $file['name'] : '', $token);
+    $path = $subdir . '/' . $name;
+    if (!@move_uploaded_file($file['tmp_name'], $path)) {
+        output_error(500, 'save failed');
+    }
+    @chmod($path, 0600);
+    clearstatcache(true, $path);
+    output_json(200, [
+        'name' => $name,
+        'path' => $path,
+        'size_bytes' => (int)@filesize($path),
+        'download_url' => download_url($token, $name),
+    ]);
+}
+
 function tool_read_file($arguments, $workspace) {
     $path_argument = isset($arguments['path']) ? $arguments['path'] : '';
     if (!is_string($path_argument) || trim($path_argument) === '') {
@@ -1489,6 +1522,7 @@ function default_system_prompt_text() {
         '因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `<token>`，作为临时文件夹，保存到指定位置',
         '然后，按指定的格式拼接，得到下载链接，提供给用户，可以使用 markdown 代码来展示',
         '其它不需要下载的普通的临时文件，放到 `/var/tmp/` 中的 `my-llm-agent-downloads` 文件夹以外的位置',
+        '用户上传的文件也保存在上述保存位置，用户消息中会给出服务器路径和下载链接，文本文件可以用 read_file 读取',
         '',
         '需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：',
         '1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件',
@@ -2294,6 +2328,8 @@ if ($method === 'GET') {
         output_json(200, get_session_settings());
     } elseif ($path === '/v1/ask_user/answer') {
         submit_ask_user();
+    } elseif ($path === '/v1/files/upload') {
+        upload_agent_file();
     } elseif ($path === '/v1/chat/completions') {
         $config = read_model_config();
         agent_request($config);

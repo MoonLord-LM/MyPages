@@ -23,8 +23,16 @@
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/get](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/get) | 获取会话设置 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/set](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/settings/set) | POST 修改会话设置 |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/ask_user/answer) | POST 提交回复 |
+| [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/upload](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/upload) | POST 上传文件（multipart/form-data，字段名 file） |
 | [https://www.moonlord.cc/service/llm-agent/api/index.php/v1/local-cli-tools](https://www.moonlord.cc/service/llm-agent/api/index.php/v1/local-cli-tools) | 查看本地命令行工具 |
 | https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/`<token>`/`<filename>` | 下载生成的文件 |
+
+### 上传文件
+
+`POST /v1/files/upload`，multipart/form-data 表单，字段名 `file`  
+返回：`{ name, path, size_bytes, download_url }`  
+文件保存到 `/var/tmp/my-llm-agent-downloads/<token>/<文件名>`，可下载，不限制大小（由 nginx、php 层限制）  
+前端把服务器路径和下载链接附到用户消息中，供模型用 read_file 读取
 
 ### 2. 工具清单
 
@@ -126,6 +134,7 @@
 因此，需要向用户提供文件时，用 `openssl rand -hex 64` 生成随机 `<token>`，作为临时文件夹，保存到指定位置
 然后，按指定的格式拼接，得到下载链接，提供给用户，可以使用 markdown 代码来展示
 其它不需要下载的普通的临时文件，放到 `/var/tmp/` 中的 `my-llm-agent-downloads` 文件夹以外的位置
+用户上传的文件也保存在上述保存位置，用户消息中会给出服务器路径和下载链接，文本文件可以用 read_file 读取
 
 需要注意，后续的所有操作，都必须严格按照以下规范执行，除非得到用户的额外确认和明确同意：
 1. 只允许在当前工程所在文件夹和系统临时文件夹内新增、修改、删除文件，禁止直接访问其它文件夹的文件
