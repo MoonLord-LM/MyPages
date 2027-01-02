@@ -3,7 +3,7 @@
 header('Access-Control-Allow-Origin: *');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
-const ALLOWED_HOST_SUFFIX = '.moonlord.cc';
+const ALLOWED_HOST = 'moonlord.cc';
 const GREEN_LIMIT = 5;
 const PROBE_TIMEOUT = 15;
 
@@ -22,7 +22,8 @@ function is_allowed_url($url) {
         return false;
     }
     $host = strtolower($parts['host']);
-    return substr($host, -strlen(ALLOWED_HOST_SUFFIX)) === ALLOWED_HOST_SUFFIX;
+    // 仅允许主域 ALLOWED_HOST 与其子域名
+    return $host === ALLOWED_HOST || substr($host, -strlen(ALLOWED_HOST) - 1) === '.' . ALLOWED_HOST;
 }
 
 function test_url($url) {

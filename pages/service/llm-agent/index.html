@@ -1059,7 +1059,7 @@
       renderToolCalls(tools);
     }
 
-    function addAskUserCard(payload) {
+    function addAskUserCard(payload, pendingAskCards) {
       const card = document.createElement('div');
       card.className = 'ask-card';
       card.setAttribute('aria-label', '向用户提问');
@@ -1079,6 +1079,7 @@
       status.textContent = '等待你的回答…';
       const controls = [];
       let submitting = false;
+      let submissionFailed = false;
       let expired = false;
       let closed = false;
       const waitMs = (typeof payload.wait_seconds === 'number' && payload.wait_seconds > 0 ? Math.floor(payload.wait_seconds) : 0) * 1000;
@@ -1105,36 +1106,32 @@
         if (expired || closed) return;
         const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
         if (remaining > 0) {
-          status.textContent = '等待你的回答…（剩余 ' + remaining + ' 秒）';
+          if (!submitting && !submissionFailed) {
+            status.textContent = '等待你的回答…（剩余 ' + remaining + ' 秒）';
+          }
           return;
         }
         expired = true;
-        stopCountdown();
-        setDisabled(true);
         removeCard();
       }
       function removeCard() {
+        closed = true;
+        pendingAskCards.delete(cancelCard);
         stopCountdown();
         document.removeEventListener('visibilitychange', onVisibilityChange);
         window.removeEventListener('focus', renderCountdown);
-        if (card.parentNode) card.parentNode.removeChild(card);
+        card.remove();
       }
-      closeButton.addEventListener('click', function () {
+      function cancelCard() {
         if (closed) return;
-        closed = true;
         removeCard();
-        fetchWithAuth(askAnswerUrl.href, {
+        fetch(askAnswerUrl.href, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: payload.id, action: 'cancel' })
         }).catch(function () {});
-      });
-      if (expiresAt > 0) {
-        document.addEventListener('visibilitychange', onVisibilityChange);
-        window.addEventListener('focus', renderCountdown);
-        countdownTimer = window.setInterval(renderCountdown, 500);
-        renderCountdown();
       }
+      closeButton.addEventListener('click', cancelCard);
       async function submitAnswer(answer, chosen) {
         if (submitting || expired || closed) return;
         submitting = true;
@@ -1157,17 +1154,15 @@
             requestError.status = response.status;
             throw requestError;
           }
-          stopCountdown();
           removeCard();
         } catch (error) {
+          if (closed) return;
           submitting = false;
           if (error && error.status === 410) {
-            expired = true;
-            stopCountdown();
-            setDisabled(true);
             removeCard();
             return;
           }
+          submissionFailed = true;
           setDisabled(false);
           if (chosen) chosen.classList.remove('selected');
           status.textContent = '提交失败：' + (error && error.message ? error.message : '未知错误');
@@ -1210,7 +1205,14 @@
       form.appendChild(submit);
       card.appendChild(form);
       card.appendChild(status);
+      pendingAskCards.add(cancelCard);
       askQueueEl.appendChild(card);
+      if (expiresAt > 0) {
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('focus', renderCountdown);
+        countdownTimer = window.setInterval(renderCountdown, 500);
+        renderCountdown();
+      }
       scrollToBottom();
     }
 
