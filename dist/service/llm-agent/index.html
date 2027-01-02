@@ -2296,6 +2296,13 @@ body { overflow-x: clip; }
 
     function renderLocalCliTools(tools) {
       localCliToolsListEl.textContent = '';
+      if (tools && typeof tools._error === 'string' && tools._error) {
+        const error = document.createElement('span');
+        error.className = 'check-desc';
+        error.textContent = tools._error;
+        localCliToolsListEl.appendChild(error);
+        return;
+      }
       const names = Object.keys(tools || {});
       if (names.length === 0) {
         const empty = document.createElement('span');

@@ -1450,16 +1450,20 @@ function apply_prompt_variables($prompt, $workspace) {
     return $prompt;
 }
 
-// 探测本地命令行工具的位置和版本，探测执行失败返回 null
+// 探测本地命令行工具的位置和版本，失败时返回 ['_error' => 原因]
 function detect_local_cli_tools() {
     $workspace = workspace_dir();
     if ($workspace === null) {
-        return null;
+        return ['_error' => '工作目录不可用'];
     }
     $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
     $result = tool_run_command(['command' => $script, 'timeout' => 15], $workspace);
-    if (!is_array($result) || !isset($result['stdout']) || !is_string($result['stdout'])) {
-        return null;
+    if (!is_array($result) || empty($result['ok'])) {
+        $message = is_array($result) && isset($result['error_message']) ? $result['error_message'] : '探测执行失败';
+        return ['_error' => $message];
+    }
+    if (!isset($result['stdout']) || !is_string($result['stdout'])) {
+        return ['_error' => '探测无输出'];
     }
     $tools = [];
     foreach (explode("\n", $result['stdout']) as $line) {
@@ -1467,6 +1471,9 @@ function detect_local_cli_tools() {
         if (count($parts) === 3 && $parts[1] !== '') {
             $tools[$parts[0]] = ['path' => $parts[1], 'version' => trim($parts[2])];
         }
+    }
+    if (count($tools) === 0) {
+        return ['_error' => '服务器上均未找到这些命令'];
     }
     return $tools;
 }
