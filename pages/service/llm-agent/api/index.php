@@ -1971,14 +1971,11 @@ function agent_request($config) {
         $system_prompt = apply_prompt_variables($system_prompt, $workspace);
         array_unshift($messages, ['role' => 'system', 'content' => $system_prompt]);
     }
-    $tools = agent_tool_definitions();
-    $enabled_tools = isset($session_settings['tools']) && is_array($session_settings['tools']) ? $session_settings['tools'] : [];
-    if (!empty($enabled_tools)) {
-        $tools = array_values(array_filter($tools, function ($tool) use ($enabled_tools) {
-            $name = isset($tool['function']['name']) ? $tool['function']['name'] : '';
-            return in_array($name, $enabled_tools, true);
-        }));
-    }
+    $enabled_tools = $session_settings['tools'];
+    $tools = array_values(array_filter(agent_tool_definitions(), function ($tool) use ($enabled_tools) {
+        $name = isset($tool['function']['name']) ? $tool['function']['name'] : '';
+        return in_array($name, $enabled_tools, true);
+    }));
     $trace = [];
     $turn_messages = [];
     $response = null;
@@ -2039,8 +2036,12 @@ function agent_request($config) {
         $payload = $request;
         $payload['model'] = $model['id'];
         $payload['messages'] = $messages;
-        $payload['tools'] = $tools;
-        $payload['tool_choice'] = 'auto';
+        if ($tools === []) {
+            unset($payload['tools'], $payload['tool_choice']);
+        } else {
+            $payload['tools'] = $tools;
+            $payload['tool_choice'] = 'auto';
+        }
         $payload['stream'] = $original_stream;
         if ($original_stream) {
             $payload['stream_options'] = ['include_usage' => true];
@@ -2169,7 +2170,9 @@ function agent_request($config) {
                 output_agent_tool_event($stream_log, count($trace), $round, $call_name, $display_arguments);
                 exit_if_client_aborted($request);
             }
-            if (!$arguments_valid) {
+            if (!in_array($call_name, $enabled_tools, true)) {
+                $tool_result = ['ok' => false, 'error_message' => '工具未启用'];
+            } elseif (!$arguments_valid) {
                 $tool_result = ['ok' => false, 'error_message' => '工具参数不是合法的 JSON 对象'];
             } else {
                 $tool_result = execute_tool($call_name, $arguments, $workspace, $ask_user_emit, $stream_log);
