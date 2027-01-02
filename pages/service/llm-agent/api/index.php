@@ -21,7 +21,14 @@ const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
 const AGENT_ASK_USER_WAIT_SECONDS = 300;
 const AGENT_ASK_USER_CLEANUP_SECONDS = 300;
 const AGENT_ASK_USER_POLL_SECONDS = 5;
-const AGENT_LOCAL_CLI_TOOLS_COMMANDS = ['curl', 'netstat', 'nmap', 'gpg', 'openssl', 'htpasswd', 'jq', 'git', 'mvn', 'rsync', '7z', 'zip', 'unzip', 'python3', 'pip3', 'java', 'node', 'npm', 'make', 'cmake', 'gcc', 'g++', 'ffmpeg'];
+const AGENT_LOCAL_CLI_TOOLS_COMMANDS = ['wget', 'curl', 'netstat', 'nmap', 'gpg', 'openssl', 'htpasswd', 'jq', 'git', 'mvn', 'rsync', '7z', 'zip', 'unzip', 'python3', 'pip3', 'java', 'node', 'npm', 'make', 'cmake', 'gcc', 'g++', 'ffmpeg'];
+const AGENT_LOCAL_CLI_TOOLS_SPECIAL_CASES_GET_VERSION = [
+    '7z' => '$("$c" -version 2>/dev/null | grep -m1 -v \'^[[:space:]]*$\')',
+    'zip' => '$("$c" --version 2>/dev/null | sed -n \'2p\')',
+    'unzip' => '$("$c" -v 2>/dev/null | head -n 1)',
+    'ffmpeg' => '$("$c" -version 2>/dev/null | head -n 1)',
+    'htpasswd' => '$(dpkg-query -W -f=\'${Version}\' "$(dpkg -S "$p" 2>/dev/null | cut -d: -f1 | head -n1)" 2>/dev/null)',
+];
 const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
 const AGENT_PASSWORD_ITERATIONS = 10000000;
@@ -1508,7 +1515,11 @@ function detect_local_cli_tools($commands = null) {
     if (count($commands) === 0) {
         $commands = AGENT_LOCAL_CLI_TOOLS_COMMANDS;
     }
-    $script = "for c in " . implode(' ', array_map('escapeshellarg', $commands)) . '; do p=$(command -v "$c" 2>/dev/null) || continue; case "$c" in 7z) v=$("$c" -version 2>/dev/null | grep -m1 -v \'^[[:space:]]*$\') ;; zip) v=$("$c" --version 2>/dev/null | sed -n \'2p\') ;; unzip) v=$("$c" -v 2>/dev/null | head -n 1) ;; ffmpeg) v=$("$c" -version 2>/dev/null | head -n 1) ;; *) v=$("$c" --version 2>/dev/null | head -n 1) ;; esac; printf \'%s\t%s\t%s\n\' "$c" "$p" "$v"; done';
+    $special_cases = [];
+    foreach (array_intersect(array_keys(AGENT_LOCAL_CLI_TOOLS_SPECIAL_CASES_GET_VERSION), $commands) as $name) {
+        $special_cases[] = $name . ') v=' . AGENT_LOCAL_CLI_TOOLS_SPECIAL_CASES_GET_VERSION[$name];
+    }
+    $script = "for c in " . implode(' ', array_map('escapeshellarg', $commands)) . '; do p=$(command -v "$c" 2>/dev/null) || continue; case "$c" in ' . implode(' ;; ', $special_cases) . ' ;; *) v=$("$c" --version 2>/dev/null | head -n 1) ;; esac; printf \'%s\t%s\t%s\n\' "$c" "$p" "$v"; done';
     $result = tool_run_command(['command' => $script, 'timeout' => 45], $workspace);
     if (!is_array($result) || empty($result['ok'])) {
         $message = is_array($result) && isset($result['error_message']) ? $result['error_message'] : '探测执行失败';
