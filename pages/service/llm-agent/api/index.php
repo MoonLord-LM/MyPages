@@ -21,9 +21,9 @@ const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
 const AGENT_ASK_USER_WAIT_SECONDS = 300;
 const AGENT_ASK_USER_CLEANUP_SECONDS = 300;
 const AGENT_ASK_USER_POLL_SECONDS = 5;
-const AGENT_COMMON_TOOLS_FILE = '/var/www/config/common-tools.json';
-const AGENT_COMMON_TOOLS_TTL = 3600;
-const AGENT_COMMON_TOOLS_COMMANDS = ['netstat', 'curl', 'gpg', 'openssl', 'htpasswd', 'git', 'mvn', 'rsync', '7z', 'python3', 'java', 'make', 'cmake', 'gcc', 'g++'];
+const AGENT_LOCAL_CLI_TOOLS_FILE = '/var/www/config/local-cli-tools.json';
+const AGENT_LOCAL_CLI_TOOLS_TTL = 3600;
+const AGENT_LOCAL_CLI_TOOLS_COMMANDS = ['netstat', 'curl', 'gpg', 'openssl', 'htpasswd', 'git', 'mvn', 'rsync', '7z', 'python3', 'java', 'make', 'cmake', 'gcc', 'g++'];
 const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
 const AGENT_PASSWORD_ITERATIONS = 10000000;
@@ -191,7 +191,7 @@ function default_session_settings() {
         'tools' => ['run_command', 'ask_user', 'read_file', 'write_file', 'search_text', 'replace_text'],
         'switch_mode' => 'switch',
         'models' => [],
-        'common_tools' => false,
+        'local_cli_tools' => false,
     ];
 }
 
@@ -221,8 +221,8 @@ function merge_session_settings($settings) {
             return is_string($model) && $model !== '';
         }));
     }
-    if (isset($settings['common_tools']) && is_bool($settings['common_tools'])) {
-        $merged['common_tools'] = $settings['common_tools'];
+    if (isset($settings['local_cli_tools']) && is_bool($settings['local_cli_tools'])) {
+        $merged['local_cli_tools'] = $settings['local_cli_tools'];
     }
     return $merged;
 }
@@ -1429,7 +1429,7 @@ function default_system_prompt_text() {
         '当前日期：{date}',
         '操作系统：{system}',
         '工作目录：{workspace}',
-        '{common_tools}',
+        '{local_cli_tools}',
         '',
         '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>',
         '可下载文件的链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<URL 编码的文件名>',
@@ -1445,18 +1445,18 @@ function default_system_prompt_text() {
     ]);
 }
 
-function apply_prompt_variables($prompt, $workspace, $include_common_tools = false) {
+function apply_prompt_variables($prompt, $workspace, $include_local_cli_tools = false) {
     $system_info = php_uname('s') . ' ' . php_uname('r');
     $prompt = str_replace('{date}', date('Y-m-d'), $prompt);
     $prompt = str_replace('{system}', $system_info, $prompt);
     $prompt = str_replace('{workspace}', $workspace, $prompt);
-    $prompt = str_replace('{common_tools}', $include_common_tools ? common_tools_prompt_text() : '', $prompt);
+    $prompt = str_replace('{local_cli_tools}', $include_local_cli_tools ? local_cli_tools_prompt_text() : '', $prompt);
     return $prompt;
 }
 
 // 探测常用命令的位置和版本，结果缓存 1 小时
-function detect_common_tools() {
-    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_COMMON_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
+function detect_local_cli_tools() {
+    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
     $result = tool_run_command(['command' => $script, 'timeout' => 15], AGENT_WORKSPACE);
     $tools = [];
     if (!is_array($result) || !isset($result['stdout']) || !is_string($result['stdout'])) {
@@ -1472,19 +1472,19 @@ function detect_common_tools() {
 }
 
 // 读取常用命令探测结果，结果缓存 1 小时，未命中时探测
-function get_common_tools() {
-    $tools = file_cache_get(AGENT_COMMON_TOOLS_FILE, 'common_tools');
+function get_local_cli_tools() {
+    $tools = file_cache_get(AGENT_LOCAL_CLI_TOOLS_FILE, 'local_cli_tools');
     if (!is_array($tools)) {
-        $tools = detect_common_tools();
-        file_cache_set(AGENT_COMMON_TOOLS_FILE, 'common_tools', $tools, AGENT_COMMON_TOOLS_TTL);
+        $tools = detect_local_cli_tools();
+        file_cache_set(AGENT_LOCAL_CLI_TOOLS_FILE, 'local_cli_tools', $tools, AGENT_LOCAL_CLI_TOOLS_TTL);
     }
     return $tools;
 }
 
-// 生成 {common_tools} 变量的替换内容
-function common_tools_prompt_text() {
+// 生成 {local_cli_tools} 变量的替换内容
+function local_cli_tools_prompt_text() {
     $lines = [];
-    foreach (get_common_tools() as $name => $tool) {
+    foreach (get_local_cli_tools() as $name => $tool) {
         if (!is_array($tool) || !isset($tool['path'])) {
             continue;
         }
@@ -1917,7 +1917,7 @@ function agent_request($config) {
     $messages = $request['messages'];
     $system_prompt = trim((string)$session_settings['system_prompt']);
     if ($system_prompt !== '') {
-        $system_prompt = apply_prompt_variables($system_prompt, $workspace, !empty($session_settings['common_tools']));
+        $system_prompt = apply_prompt_variables($system_prompt, $workspace, !empty($session_settings['local_cli_tools']));
         array_unshift($messages, ['role' => 'system', 'content' => $system_prompt]);
     }
     $tools = agent_tool_definitions();
@@ -2196,8 +2196,8 @@ if ($method === 'GET') {
         show_agent_log();
     } elseif ($path === '/v1/log/clear') {
         clear_agent_log();
-    } elseif ($path === '/v1/common-tools') {
-        output_json(200, get_common_tools());
+    } elseif ($path === '/v1/local-cli-tools') {
+        output_json(200, get_local_cli_tools());
     } elseif (strpos($path, '/v1/models/') === 0) {
         $config = read_model_config();
         get_model_info($config, urldecode(substr($path, strlen('/v1/models/'))));

@@ -454,7 +454,7 @@
       <div class="settings-tabs" role="tablist">
         <button class="settings-tab settings-tab-active" id="tabPrompt" type="button" role="tab" aria-selected="true">系统提示词</button>
         <button class="settings-tab" id="tabTools" type="button" role="tab" aria-selected="false">工具选项</button>
-        <button class="settings-tab" id="tabCommonTools" type="button" role="tab" aria-selected="false">服务器可用命令</button>
+        <button class="settings-tab" id="tabLocalCliTools" type="button" role="tab" aria-selected="false">服务器可用命令</button>
         <button class="settings-tab" id="tabModels" type="button" role="tab" aria-selected="false">模型选择</button>
         <button class="settings-tab" id="tabMode" type="button" role="tab" aria-selected="false">报错处理</button>
       </div>
@@ -462,7 +462,7 @@
       <div class="settings-panel" id="panelPrompt" role="tabpanel">
         <textarea class="settings-textarea" id="systemPrompt" rows="22" placeholder="留空则不发送系统提示词"></textarea>
         <p class="settings-vars">
-          可替换变量：<code>{date}</code> 当前日期、<code>{system}</code> 操作系统、<code>{workspace}</code> 工作目录、<code>{common_tools}</code> 服务器可用命令（需开启 common_tools）
+          可替换变量：<code>{date}</code> 当前日期、<code>{system}</code> 操作系统、<code>{workspace}</code> 工作目录、<code>{local_cli_tools}</code> 服务器可用命令（需开启 local_cli_tools）
         </p>
         <div class="settings-row">
           <button class="settings-link-button" id="resetSystemPrompt" type="button">恢复默认</button>
@@ -471,17 +471,17 @@
 
       <div class="settings-panel" id="panelTools" role="tabpanel" hidden>
         <label class="settings-check-item">
-          <input type="checkbox" id="commonTools">
-          <span class="check-name">common_tools</span>
-          <span class="check-desc">将服务器可用命令（位置、版本）注入系统提示词的 {common_tools} 变量，LLM 可通过 run_command 调用这些命令行工具</span>
+          <input type="checkbox" id="localCliTools">
+          <span class="check-name">local_cli_tools</span>
+          <span class="check-desc">将服务器可用命令（位置、版本）注入系统提示词的 {local_cli_tools} 变量，LLM 可通过 run_command 调用这些命令行工具</span>
         </label>
         <div class="settings-check-grid" id="toolChecks"></div>
         <button class="settings-link-button" id="resetToolChecks" type="button">恢复默认</button>
       </div>
 
-      <div class="settings-panel" id="panelCommonTools" role="tabpanel" hidden>
-        <p class="settings-hint">{common_tools} 变量的当前值：这些命令行工具不是 Agent 工具，LLM 可通过 run_command 调用</p>
-        <div class="settings-check-grid" id="commonToolsList"></div>
+      <div class="settings-panel" id="panelLocalCliTools" role="tabpanel" hidden>
+        <p class="settings-hint">{local_cli_tools} 变量的当前值：这些命令行工具不是 Agent 工具，LLM 可通过 run_command 调用</p>
+        <div class="settings-check-grid" id="localCliToolsList"></div>
       </div>
 
       <div class="settings-panel" id="panelMode" role="tabpanel" hidden>
@@ -647,7 +647,7 @@
     const settingsTabs = [
       { tabEl: $('tabPrompt'), panelEl: $('panelPrompt') },
       { tabEl: $('tabTools'), panelEl: $('panelTools') },
-      { tabEl: $('tabCommonTools'), panelEl: $('panelCommonTools') },
+      { tabEl: $('tabLocalCliTools'), panelEl: $('panelLocalCliTools') },
       { tabEl: $('tabModels'), panelEl: $('panelModels') },
       { tabEl: $('tabMode'), panelEl: $('panelMode') },
     ];
@@ -663,8 +663,8 @@
     const resetToolChecksEl = $('resetToolChecks');
     const resetSwitchModeEl = $('resetSwitchMode');
     const resetModelChecksEl = $('resetModelChecks');
-    const commonToolsEl = $('commonTools');
-    const commonToolsListEl = $('commonToolsList');
+    const localCliToolsEl = $('localCliTools');
+    const localCliToolsListEl = $('localCliToolsList');
 
     copyEl.style.minWidth = copyEl.offsetWidth + 'px';
 
@@ -2107,18 +2107,18 @@
         tools: tools,
         switch_mode: switchModeEl.value,
         models: modelIds,
-        common_tools: commonToolsEl.checked
+        local_cli_tools: localCliToolsEl.checked
       };
     }
 
-    function renderCommonTools(tools) {
-      commonToolsListEl.textContent = '';
+    function renderLocalCliTools(tools) {
+      localCliToolsListEl.textContent = '';
       const names = Object.keys(tools || {});
       if (names.length === 0) {
         const empty = document.createElement('span');
         empty.className = 'check-desc';
         empty.textContent = '未检测到可用命令';
-        commonToolsListEl.appendChild(empty);
+        localCliToolsListEl.appendChild(empty);
         return;
       }
       names.forEach(function (name) {
@@ -2135,15 +2135,15 @@
         descSpan.textContent = pathText + versionText;
         row.appendChild(nameSpan);
         row.appendChild(descSpan);
-        commonToolsListEl.appendChild(row);
+        localCliToolsListEl.appendChild(row);
       });
     }
 
-    async function loadCommonTools() {
+    async function loadLocalCliTools() {
       try {
-        const response = await fetchWithAuth(new URL(apiBase.href + '/v1/common-tools'), { cache: 'no-store' });
+        const response = await fetchWithAuth(new URL(apiBase.href + '/v1/local-cli-tools'), { cache: 'no-store' });
         if (!response.ok) return;
-        renderCommonTools(await response.json());
+        renderLocalCliTools(await response.json());
       } catch (error) {}
     }
 
@@ -2155,7 +2155,7 @@
       systemPromptEl.value = typeof settings.system_prompt === 'string' ? settings.system_prompt : '';
       switchModeEl.value = settings.switch_mode || 'switch';
       renderSwitchModeHint();
-      commonToolsEl.checked = !!settings.common_tools;
+      localCliToolsEl.checked = !!settings.local_cli_tools;
       renderToolChecks(settings.tools);
       renderModelChecks(settings.models);
     }
@@ -2265,7 +2265,7 @@
     settingsTabs.forEach(function (entry, tabIndex) {
       entry.tabEl.addEventListener('click', function () {
         activateSettingsTab(tabIndex);
-        if (entry.panelEl.id === 'panelCommonTools') loadCommonTools();
+        if (entry.panelEl.id === 'panelLocalCliTools') loadLocalCliTools();
       });
     });
     settingsCancelEl.addEventListener('click', closeSettings);
