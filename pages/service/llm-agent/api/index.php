@@ -21,7 +21,7 @@ const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
 const AGENT_ASK_USER_WAIT_SECONDS = 300;
 const AGENT_ASK_USER_CLEANUP_SECONDS = 300;
 const AGENT_ASK_USER_POLL_SECONDS = 5;
-const AGENT_LOCAL_CLI_TOOLS_COMMANDS = ['netstat', 'curl', 'gpg', 'openssl', 'htpasswd', 'git', 'mvn', 'rsync', '7z', 'python3', 'java', 'make', 'cmake', 'gcc', 'g++'];
+const AGENT_LOCAL_CLI_TOOLS_COMMANDS = ['netstat', 'curl', 'gpg', 'openssl', 'htpasswd', 'git', 'mvn', 'rsync', '7z', 'python3', 'pip3', 'java', 'node', 'make', 'cmake', 'gcc', 'g++', 'ffmpeg'];
 const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
 const AGENT_PASSWORD_ITERATIONS = 10000000;
@@ -187,6 +187,7 @@ function default_session_settings() {
     return [
         'system_prompt' => default_system_prompt_text(),
         'tools' => ['run_command', 'ask_user', 'read_file', 'write_file', 'search_text', 'replace_text'],
+        'local_cli_tools' => AGENT_LOCAL_CLI_TOOLS_COMMANDS,
         'switch_mode' => 'switch',
         'models' => [],
     ];
@@ -209,6 +210,12 @@ function merge_session_settings($settings) {
             }
         }
         $merged['tools'] = array_values(array_unique($valid_tools));
+    }
+    if (isset($settings['local_cli_tools']) && is_array($settings['local_cli_tools'])) {
+        $valid_commands = array_values(array_intersect(AGENT_LOCAL_CLI_TOOLS_COMMANDS, array_filter($settings['local_cli_tools'], 'is_string')));
+        if (count($valid_commands) > 0) {
+            $merged['local_cli_tools'] = $valid_commands;
+        }
     }
     if (isset($settings['switch_mode']) && is_string($settings['switch_mode']) && in_array($settings['switch_mode'], ['switch', 'fast_fail', 'retry_then_switch', 'retry_then_end'], true)) {
         $merged['switch_mode'] = $settings['switch_mode'];
@@ -1451,12 +1458,22 @@ function apply_prompt_variables($prompt, $workspace) {
 }
 
 // 探测本地命令行工具的位置和版本，失败时返回 ['_error' => 原因]
-function detect_local_cli_tools() {
+function detect_local_cli_tools($commands = null) {
     $workspace = workspace_dir();
     if ($workspace === null) {
         return ['_error' => '工作目录不可用'];
     }
-    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . '; do p=$(command -v "$c" 2>/dev/null) || continue; v=$("$c" --version 2>/dev/null | head -n 1); printf \'%s\t%s\t%s\n\' "$c" "$p" "$v"; done';
+    if ($commands === null) {
+        $settings = get_session_settings();
+        $commands = isset($settings['local_cli_tools']) && is_array($settings['local_cli_tools'])
+            ? $settings['local_cli_tools']
+            : AGENT_LOCAL_CLI_TOOLS_COMMANDS;
+    }
+    $commands = array_values(array_intersect(AGENT_LOCAL_CLI_TOOLS_COMMANDS, array_filter((array)$commands, 'is_string')));
+    if (count($commands) === 0) {
+        $commands = AGENT_LOCAL_CLI_TOOLS_COMMANDS;
+    }
+    $script = "for c in " . implode(' ', array_map('escapeshellarg', $commands)) . '; do p=$(command -v "$c" 2>/dev/null) || continue; v=$("$c" --version 2>/dev/null | head -n 1); printf \'%s\t%s\t%s\n\' "$c" "$p" "$v"; done';
     $result = tool_run_command(['command' => $script, 'timeout' => 15], $workspace);
     if (!is_array($result) || empty($result['ok'])) {
         $message = is_array($result) && isset($result['error_message']) ? $result['error_message'] : '探测执行失败';
@@ -2195,7 +2212,8 @@ if ($method === 'GET') {
     } elseif ($path === '/v1/log/clear') {
         clear_agent_log();
     } elseif ($path === '/v1/local-cli-tools') {
-        $tools = detect_local_cli_tools();
+        $commands = isset($_GET['tools']) && is_string($_GET['tools']) ? explode(',', $_GET['tools']) : null;
+        $tools = detect_local_cli_tools($commands);
         output_json(200, is_array($tools) ? $tools : []);
     } elseif (strpos($path, '/v1/models/') === 0) {
         $config = read_model_config();
