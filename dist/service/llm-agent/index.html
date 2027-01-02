@@ -25,7 +25,7 @@
     .chat-panel {
       display: flex; flex-direction: column;
       height: calc(100vh - var(--nav-h, 54px) - 108px);
-      padding: 16px 18px 12px; background: #fff;
+      padding: 10px 18px 12px; background: #fff;
       border: 1px solid #e6e9ef; border-radius: 20px;
       box-shadow: 0 6px 20px rgba(31, 35, 40, .035);
     }
@@ -335,7 +335,7 @@
 
     .settings-overlay {
       position: fixed; inset: 0; z-index: 3000; display: flex; align-items: flex-start; justify-content: center;
-      padding: calc(var(--nav-h, 54px) + 42px) 24px 20px; background: rgba(31, 35, 40, .38);
+      padding: calc(var(--nav-h, 54px) + 82px) 24px 25px; background: rgba(31, 35, 40, .38);
     }
     .settings-overlay[hidden] { display: none; }
     .settings-dialog {
@@ -390,7 +390,8 @@
     .settings-vars code { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; color: #59636e; }
     .settings-error { min-height: 20px; margin: 4px 0 10px; color: #b3261e; font-size: 13px; flex: 0 0 auto; }
     .settings-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 0 0 auto; margin-top: auto; }
-    .settings-actions .settings-hint { margin: 0; margin-right: auto; }
+    .settings-actions .settings-hint { margin: 0; }
+    .settings-actions .settings-hint + .settings-hint { margin-left: auto; }
     .settings-button {
       padding: 9px 18px; color: #1f2328; font-size: 14px; background: #fff;
       border: 1px solid #e1e5ea; border-radius: 12px; cursor: pointer;
@@ -651,7 +652,7 @@ body { overflow-x: clip; }
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>
           </button>
         </div>
-        <p class="composer-hint">Enter 发送，Shift + Enter 换行，拖入文件到输入框可上传</p>
+        <p class="composer-hint">Enter 发送，Shift + Enter 换行，可拖入文件</p>
         <input type="file" id="fileInput" multiple hidden>
       </form>
     </section>
