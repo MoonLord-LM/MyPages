@@ -117,7 +117,7 @@
 当前日期：`{date}`
 操作系统：`{system}`
 工作目录：`{workspace}`
-{local_cli_tools}
+本地命令行工具：`{local_cli_tools}`
 
 可下载文件的保存位置：`/var/tmp/my-llm-agent-downloads/<token>`
 可下载文件的链接格式：`https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/<token>/<URL 编码的文件名>`
@@ -132,7 +132,7 @@
 3. 禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令
 ```
 
-其中 `{date}`、`{system}`、`{workspace}`、`{local_cli_tools}` 为变量替换：`{local_cli_tools}` 在会话开启 local_cli_tools 时替换为服务器可用命令行工具清单（位置、版本），否则替换为空。
+其中 `{date}`、`{system}`、`{workspace}`、`{local_cli_tools}` 为变量替换。
 
 #### 3.2 工具描述（发送给模型）
 

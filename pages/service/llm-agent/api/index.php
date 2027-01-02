@@ -21,8 +21,6 @@ const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
 const AGENT_ASK_USER_WAIT_SECONDS = 300;
 const AGENT_ASK_USER_CLEANUP_SECONDS = 300;
 const AGENT_ASK_USER_POLL_SECONDS = 5;
-const AGENT_LOCAL_CLI_TOOLS_FILE = '/var/www/config/local-cli-tools.json';
-const AGENT_LOCAL_CLI_TOOLS_TTL = 3600;
 const AGENT_LOCAL_CLI_TOOLS_COMMANDS = ['netstat', 'curl', 'gpg', 'openssl', 'htpasswd', 'git', 'mvn', 'rsync', '7z', 'python3', 'java', 'make', 'cmake', 'gcc', 'g++'];
 const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
@@ -191,7 +189,6 @@ function default_session_settings() {
         'tools' => ['run_command', 'ask_user', 'read_file', 'write_file', 'search_text', 'replace_text'],
         'switch_mode' => 'switch',
         'models' => [],
-        'local_cli_tools' => false,
     ];
 }
 
@@ -220,9 +217,6 @@ function merge_session_settings($settings) {
         $merged['models'] = array_values(array_filter($settings['models'], function ($model) {
             return is_string($model) && $model !== '';
         }));
-    }
-    if (isset($settings['local_cli_tools']) && is_bool($settings['local_cli_tools'])) {
-        $merged['local_cli_tools'] = $settings['local_cli_tools'];
     }
     return $merged;
 }
@@ -1445,23 +1439,29 @@ function default_system_prompt_text() {
     ]);
 }
 
-function apply_prompt_variables($prompt, $workspace, $include_local_cli_tools = false) {
+function apply_prompt_variables($prompt, $workspace) {
     $system_info = php_uname('s') . ' ' . php_uname('r');
     $prompt = str_replace('{date}', date('Y-m-d'), $prompt);
     $prompt = str_replace('{system}', $system_info, $prompt);
     $prompt = str_replace('{workspace}', $workspace, $prompt);
-    $prompt = str_replace('{local_cli_tools}', $include_local_cli_tools ? local_cli_tools_prompt_text() : '', $prompt);
+    if (strpos($prompt, '{local_cli_tools}') !== false) {
+        $prompt = str_replace('{local_cli_tools}', local_cli_tools_prompt_text(), $prompt);
+    }
     return $prompt;
 }
 
-// 探测服务器可用命令行工具的位置和版本，结果缓存 1 小时
+// 探测服务器可用命令行工具的位置和版本，探测执行失败返回 null
 function detect_local_cli_tools() {
-    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
-    $result = tool_run_command(['command' => $script, 'timeout' => 15], AGENT_WORKSPACE);
-    $tools = [];
-    if (!is_array($result) || !isset($result['stdout']) || !is_string($result['stdout'])) {
-        return $tools;
+    $workspace = workspace_dir();
+    if ($workspace === null) {
+        return null;
     }
+    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
+    $result = tool_run_command(['command' => $script, 'timeout' => 15], $workspace);
+    if (!is_array($result) || !isset($result['stdout']) || !is_string($result['stdout'])) {
+        return null;
+    }
+    $tools = [];
     foreach (explode("\n", $result['stdout']) as $line) {
         $parts = explode("\t", $line, 3);
         if (count($parts) === 3 && $parts[1] !== '') {
@@ -1471,20 +1471,11 @@ function detect_local_cli_tools() {
     return $tools;
 }
 
-// 读取服务器可用命令行工具的探测结果，结果缓存 1 小时，未命中时探测
-function get_local_cli_tools() {
-    $tools = file_cache_get(AGENT_LOCAL_CLI_TOOLS_FILE, 'local_cli_tools');
-    if (!is_array($tools)) {
-        $tools = detect_local_cli_tools();
-        file_cache_set(AGENT_LOCAL_CLI_TOOLS_FILE, 'local_cli_tools', $tools, AGENT_LOCAL_CLI_TOOLS_TTL);
-    }
-    return $tools;
-}
-
 // 生成 {local_cli_tools} 变量的替换内容
 function local_cli_tools_prompt_text() {
+    $tools = detect_local_cli_tools();
     $lines = [];
-    foreach (get_local_cli_tools() as $name => $tool) {
+    foreach (is_array($tools) ? $tools : [] as $name => $tool) {
         if (!is_array($tool) || !isset($tool['path'])) {
             continue;
         }
@@ -1917,7 +1908,7 @@ function agent_request($config) {
     $messages = $request['messages'];
     $system_prompt = trim((string)$session_settings['system_prompt']);
     if ($system_prompt !== '') {
-        $system_prompt = apply_prompt_variables($system_prompt, $workspace, !empty($session_settings['local_cli_tools']));
+        $system_prompt = apply_prompt_variables($system_prompt, $workspace);
         array_unshift($messages, ['role' => 'system', 'content' => $system_prompt]);
     }
     $tools = agent_tool_definitions();
@@ -2197,7 +2188,8 @@ if ($method === 'GET') {
     } elseif ($path === '/v1/log/clear') {
         clear_agent_log();
     } elseif ($path === '/v1/local-cli-tools') {
-        output_json(200, get_local_cli_tools());
+        $tools = detect_local_cli_tools();
+        output_json(200, is_array($tools) ? $tools : []);
     } elseif (strpos($path, '/v1/models/') === 0) {
         $config = read_model_config();
         get_model_info($config, urldecode(substr($path, strlen('/v1/models/'))));
