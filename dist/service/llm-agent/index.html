@@ -370,10 +370,12 @@
     .settings-link-button:hover { text-decoration: underline; }
     .settings-row { display: flex; gap: 14px; }
     .settings-hint { margin: 8px 0 0; color: #8c959f; font-size: 12px; }
+    .settings-hint-error { color: #b3261e; }
     .settings-vars { margin: 8px 0 0; color: #8c959f; font-size: 12px; line-height: 1.7; }
     .settings-vars code { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-variant-ligatures: none; color: #59636e; }
     .settings-error { min-height: 20px; margin: 4px 0 10px; color: #b3261e; font-size: 13px; flex: 0 0 auto; }
-    .settings-actions { display: flex; justify-content: flex-end; gap: 10px; flex: 0 0 auto; margin-top: auto; }
+    .settings-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 0 0 auto; margin-top: auto; }
+    .settings-actions .settings-hint { margin: 0; margin-right: auto; }
     .settings-button {
       padding: 9px 18px; color: #1f2328; font-size: 14px; background: #fff;
       border: 1px solid #e1e5ea; border-radius: 12px; cursor: pointer;
@@ -685,7 +687,7 @@ body { overflow-x: clip; }
           <button class="settings-link-button" id="selectAllLocalCliTools" type="button">全选</button>
           <button class="settings-link-button" id="clearLocalCliTools" type="button">清空</button>
         </div>
-        <p class="settings-hint">至少选择 1 项</p>
+        <p class="settings-hint settings-hint-error" id="localCliToolCountHint">至少选择 1 项命令行工具</p>
         <p class="settings-hint">{local_cli_tools} 变量的当前值</p>
         <div class="settings-check-grid" id="localCliToolsList"></div>
       </div>
@@ -708,11 +710,11 @@ body { overflow-x: clip; }
           <button class="settings-link-button" id="selectAllModels" type="button">全选</button>
           <button class="settings-link-button" id="clearModelChecks" type="button">清空</button>
         </div>
-        <p class="settings-hint" id="modelCountHint">至少选择 1 个模型</p>
       </div>
 
       <p class="settings-error" id="settingsError" role="alert"></p>
       <div class="settings-actions">
+        <p class="settings-hint settings-hint-error" id="modelCountHint" hidden>至少选择 1 个模型</p>
         <button class="settings-button" id="resetSettings" type="button">全部恢复默认</button>
         <button class="settings-button" id="settingsCancel" type="button">取消</button>
         <button class="settings-button settings-button-primary" id="settingsSave" type="submit">保存</button>
@@ -873,6 +875,7 @@ body { overflow-x: clip; }
     const resetSwitchModeEl = $('resetSwitchMode');
     const resetModelChecksEl = $('resetModelChecks');
     const localCliToolChecksEl = $('localCliToolChecks');
+    const localCliToolCountHintEl = $('localCliToolCountHint');
     const resetLocalCliToolChecksEl = $('resetLocalCliToolChecks');
     const selectAllLocalCliToolsEl = $('selectAllLocalCliTools');
     const clearLocalCliToolsEl = $('clearLocalCliTools');
@@ -1685,7 +1688,7 @@ body { overflow-x: clip; }
       replyView.currentToolBlock = null;
     }
 
-    async function readCompletion(response, replyView) {
+    async function readCompletion(response, replyView, pendingAskCards, signal) {
       function appendMessageDelta(update) {
         if (update.reasoning_content != null) appendReasoning(replyView, update.reasoning_content);
         if (update.content != null) appendContent(replyView, update.content);
@@ -1742,7 +1745,7 @@ body { overflow-x: clip; }
           return;
         }
         if (payload && payload.type === 'agent_ask_user') {
-          addAskUserCard(payload);
+          if (!signal.aborted) addAskUserCard(payload, pendingAskCards);
           return;
         }
         if (payload && payload.type === 'agent_error') {
@@ -1909,14 +1912,22 @@ body { overflow-x: clip; }
               failure.responseBody = info.body;
               failureReason = '返回 ' + response.status;
             } else {
+              const pendingAskCards = new Set();
+              const cancelPendingCards = function () {
+                pendingAskCards.forEach(function (cancelCard) { cancelCard(); });
+              };
+              signal.addEventListener('abort', cancelPendingCards);
               try {
-                const result = await readCompletion(response, replyView);
+                const result = await readCompletion(response, replyView, pendingAskCards, signal);
                 activeAttemptModelId = null;
                 return { ok: true, result: result };
               } catch (error) {
                 if (error && error.name === 'AbortError') throw error;
                 failure = error;
                 failureReason = error && error.status ? '返回 ' + error.status : '响应异常';
+              } finally {
+                signal.removeEventListener('abort', cancelPendingCards);
+                cancelPendingCards();
               }
             }
           }
@@ -2049,9 +2060,6 @@ body { overflow-x: clip; }
             '用户输入': text,
             '模型名称': replyView.modelLabel,
             '模型回复': interruptedReply
-          });
-          askQueueEl.querySelectorAll('.ask-close').forEach(function (button) {
-            button.click();
           });
           removePlaceholder(replyView);
           closeProcessBlocks(replyView);
@@ -2264,11 +2272,16 @@ body { overflow-x: clip; }
         label.appendChild(nameSpan);
         localCliToolChecksEl.appendChild(label);
       });
+      updateLocalCliToolCountHint();
     }
 
     function updateModelCountHint() {
       const checkedCount = modelChecksEl.querySelectorAll('input:checked').length;
       modelCountHintEl.hidden = checkedCount > 0;
+    }
+
+    function updateLocalCliToolCountHint() {
+      localCliToolCountHintEl.hidden = localCliToolChecksEl.querySelector('input:checked') !== null;
     }
 
     function renderModelChecks(selectedIds) {
@@ -2355,6 +2368,7 @@ body { overflow-x: clip; }
     }
 
     async function loadLocalCliTools() {
+      updateLocalCliToolCountHint();
       const seq = ++localCliToolsLoadSeq;
       const selected = [];
       localCliToolChecksEl.querySelectorAll('input:checked').forEach(function (input) {
@@ -2423,9 +2437,11 @@ body { overflow-x: clip; }
         checkedModels.push(input.value);
       });
       if (checkedModels.length === 0) {
+        settingsErrorEl.textContent = '请至少选择 1 个模型';
         return;
       }
       if (!localCliToolChecksEl.querySelector('input:checked')) {
+        settingsErrorEl.textContent = '请至少选择 1 项命令行工具';
         return;
       }
       settingsSaving = true;
