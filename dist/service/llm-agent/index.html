@@ -880,6 +880,7 @@ body { overflow-x: clip; }
 
     copyEl.style.minWidth = copyEl.offsetWidth + 'px';
 
+    let allModels = [];
     let models = [];
     let welcomeTitleEl = null;
     let modelLoadFailed = false;
@@ -1580,25 +1581,11 @@ body { overflow-x: clip; }
         });
         if (!loaded.length) throw new Error('接口没有返回可用模型');
 
-        const previous = modelEl.value;
         modelLoadFailed = false;
-        models = loaded;
-        if (sessionSettings) {
-          applyEnabledModels(sessionSettings);
-        } else {
-          modelEl.replaceChildren();
-          models.forEach(function (model) {
-            modelEl.add(new Option(modelLabel(model), model.id));
-          });
-          modelEl.value = models.some(function (model) { return model.id === previous; })
-            ? previous
-            : models[0].id;
-        }
-        if (welcomeTitleEl) welcomeTitleEl.hidden = false;
-        if (welcomeInfoEl) {
-          welcomeInfoEl.textContent = '已加载 ' + models.length + ' 个模型，模型报错时会自动切换';
-        }
+        allModels = loaded;
+        applyEnabledModels(sessionSettings);
       } catch (error) {
+        allModels = [];
         models = [];
         modelLoadFailed = true;
         if (welcomeTitleEl) welcomeTitleEl.hidden = true;
@@ -2288,7 +2275,7 @@ body { overflow-x: clip; }
         ? selectedIds
         : (sessionSettings && Array.isArray(sessionSettings.models) ? sessionSettings.models : []);
       const allEnabled = selected.length === 0;
-      models.forEach(function (model) {
+      allModels.forEach(function (model) {
         const label = document.createElement('label');
         label.className = 'settings-check-item';
         const input = document.createElement('input');
@@ -2472,19 +2459,28 @@ body { overflow-x: clip; }
     function applyEnabledModels(settings) {
       const selected = settings && Array.isArray(settings.models) ? settings.models : [];
       const allEnabled = selected.length === 0;
-      const filtered = models.filter(function (model) {
+      if (!allModels.length) return;
+      const previous = modelEl.value;
+      models = allModels.filter(function (model) {
         return allEnabled || selected.indexOf(model.id) !== -1;
       });
-      if (filtered.length === 0) return;
-      const previous = modelEl.value;
-      models = filtered;
       modelEl.replaceChildren();
-      filtered.forEach(function (model) {
-        modelEl.add(new Option(modelLabel(model), model.id));
-      });
-      modelEl.value = filtered.some(function (model) { return model.id === previous; })
-        ? previous
-        : filtered[0].id;
+      if (!models.length) {
+        modelEl.add(new Option('请在设置中重新选择模型', ''));
+      } else {
+        models.forEach(function (model) {
+          modelEl.add(new Option(modelLabel(model), model.id));
+        });
+        modelEl.value = models.some(function (model) { return model.id === previous; })
+          ? previous
+          : models[0].id;
+      }
+      if (welcomeTitleEl) welcomeTitleEl.hidden = !models.length;
+      if (welcomeInfoEl) {
+        welcomeInfoEl.textContent = models.length
+          ? '已加载 ' + models.length + ' 个模型，模型报错时会自动切换'
+          : '请在设置中重新选择模型';
+      }
       updateControls();
     }
 
