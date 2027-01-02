@@ -117,7 +117,7 @@
 当前日期：`{date}`
 操作系统：`{system}`
 工作目录：`{workspace}`
-{common_tools}
+{local_cli_tools}
 
 可下载文件的保存位置：`/var/tmp/my-llm-agent-downloads/<token>`
 可下载文件的链接格式：`https://www.moonlord.cc/service/llm-agent/api/index.php/v1/files/<token>/<URL 编码的文件名>`
