@@ -1472,7 +1472,7 @@ function default_system_prompt_text() {
         '当前日期：{date}',
         '操作系统：{system}',
         '工作目录：{workspace}',
-        '本地命令行工具：`{local_cli_tools}`',
+        '本地命令行工具：{local_cli_tools}',
         '',
         '可下载文件的保存位置：' . AGENT_DOWNLOAD_DIR . '/<token>',
         '可下载文件的链接格式：' . AGENT_DOWNLOAD_URL . '/<token>/<URL 编码的文件名>',
