@@ -1454,7 +1454,7 @@ function apply_prompt_variables($prompt, $workspace, $include_local_cli_tools = 
     return $prompt;
 }
 
-// 探测常用命令的位置和版本，结果缓存 1 小时
+// 探测服务器可用命令行工具的位置和版本，结果缓存 1 小时
 function detect_local_cli_tools() {
     $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_LOCAL_CLI_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
     $result = tool_run_command(['command' => $script, 'timeout' => 15], AGENT_WORKSPACE);
@@ -1471,7 +1471,7 @@ function detect_local_cli_tools() {
     return $tools;
 }
 
-// 读取常用命令探测结果，结果缓存 1 小时，未命中时探测
+// 读取服务器可用命令行工具的探测结果，结果缓存 1 小时，未命中时探测
 function get_local_cli_tools() {
     $tools = file_cache_get(AGENT_LOCAL_CLI_TOOLS_FILE, 'local_cli_tools');
     if (!is_array($tools)) {
@@ -1497,7 +1497,7 @@ function local_cli_tools_prompt_text() {
     if (count($lines) === 0) {
         return '';
     }
-    return "服务器可用常用命令:\n" . implode("\n", $lines);
+    return "服务器可用命令行工具:\n" . implode("\n", $lines);
 }
 
 function call_model($model, $payload) {

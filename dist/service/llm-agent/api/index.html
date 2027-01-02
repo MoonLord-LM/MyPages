@@ -580,6 +580,7 @@ body { overflow-x: clip; }
 2. 禁止执行关机、重启操作，禁止关停重要的应用程序或系统服务
 3. 禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令
 </code></pre>
+<p>其中 <code>{date}</code>、<code>{system}</code>、<code>{workspace}</code>、<code>{local_cli_tools}</code> 为变量替换：<code>{local_cli_tools}</code> 在会话开启 local_cli_tools 时替换为服务器可用命令行工具清单（位置、版本），否则替换为空。</p>
 <h4>3.2 工具描述（发送给模型）</h4>
 <table>
 <thead>
