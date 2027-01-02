@@ -652,7 +652,7 @@ body { overflow-x: clip; }
       <div class="settings-panel" id="panelPrompt" role="tabpanel">
         <textarea class="settings-textarea" id="systemPrompt" rows="22" placeholder="留空则不发送系统提示词"></textarea>
         <p class="settings-vars">
-          可替换变量：<code>{date}</code> 当前日期、<code>{system}</code> 操作系统、<code>{workspace}</code> 工作目录、<code>{local_cli_tools}</code> 服务器可用命令行工具（需开启 local_cli_tools）
+          可替换变量：<code>{date}</code> 当前日期、<code>{system}</code> 操作系统、<code>{workspace}</code> 工作目录、<code>{local_cli_tools}</code> 服务器可用命令行工具
         </p>
         <div class="settings-row">
           <button class="settings-link-button" id="resetSystemPrompt" type="button">恢复默认</button>
@@ -660,11 +660,6 @@ body { overflow-x: clip; }
       </div>
 
       <div class="settings-panel" id="panelTools" role="tabpanel" hidden>
-        <label class="settings-check-item">
-          <input type="checkbox" id="localCliTools">
-          <span class="check-name">local_cli_tools</span>
-          <span class="check-desc">将服务器可用命令行工具（位置、版本）注入系统提示词的 {local_cli_tools} 变量，LLM 可通过 run_command 调用这些命令行工具</span>
-        </label>
         <div class="settings-check-grid" id="toolChecks"></div>
         <button class="settings-link-button" id="resetToolChecks" type="button">恢复默认</button>
       </div>
@@ -853,7 +848,6 @@ body { overflow-x: clip; }
     const resetToolChecksEl = $('resetToolChecks');
     const resetSwitchModeEl = $('resetSwitchMode');
     const resetModelChecksEl = $('resetModelChecks');
-    const localCliToolsEl = $('localCliTools');
     const localCliToolsListEl = $('localCliToolsList');
 
     copyEl.style.minWidth = copyEl.offsetWidth + 'px';
@@ -2296,8 +2290,7 @@ body { overflow-x: clip; }
         system_prompt: systemPromptEl.value,
         tools: tools,
         switch_mode: switchModeEl.value,
-        models: modelIds,
-        local_cli_tools: localCliToolsEl.checked
+        models: modelIds
       };
     }
 
@@ -2345,7 +2338,6 @@ body { overflow-x: clip; }
       systemPromptEl.value = typeof settings.system_prompt === 'string' ? settings.system_prompt : '';
       switchModeEl.value = settings.switch_mode || 'switch';
       renderSwitchModeHint();
-      localCliToolsEl.checked = !!settings.local_cli_tools;
       renderToolChecks(settings.tools);
       renderModelChecks(settings.models);
     }
