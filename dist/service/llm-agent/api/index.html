@@ -608,7 +608,7 @@ body { overflow-x: clip; }
 <tbody>
 <tr>
 <td><code>run_command</code></td>
-<td>执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。</td>
+<td>执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。实际以 <code>timeout -k 5 &lt;秒&gt; sh -c &lt;命令&gt;</code> 方式执行，命令由 sh 解释执行，超时后进程被强制终止。</td>
 <td><code>command</code></td>
 <td>要执行的 shell 命令（在工作目录内执行）</td>
 </tr>

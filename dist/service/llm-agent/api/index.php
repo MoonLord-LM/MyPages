@@ -1399,8 +1399,8 @@ function agent_tool_definitions() {
         [
             'type' => 'function',
             'function' => [
-                'name' => 'run_command',
-                'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。',
+                        'name' => 'run_command',
+                        'description' => '执行 shell 命令，返回退出码、stdout、stderr、耗时和是否超时。实际以 `timeout -k 5 <秒> sh -c <命令>` 方式执行，命令由 sh 解释执行，超时后进程被强制终止。',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
