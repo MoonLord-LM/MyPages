@@ -351,6 +351,7 @@
     }
     .settings-select:focus { border-color: #9b8be8; box-shadow: 0 0 0 3px rgba(155, 139, 232, .14); }
     .settings-check-grid { display: flex; flex-direction: column; gap: 8px; }
+    .local-cli-tool-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; }
     .local-cli-tools-box {
       display: flex; flex-direction: column; gap: 8px;
       padding: 10px 12px; background: #f6f8fa; border: 1px solid #eef0f3; border-radius: 10px;
@@ -394,6 +395,7 @@
       .message { margin-bottom: 20px; }
       .composer { border-radius: 20px; }
       .composer textarea { min-height: 124px; max-height: 50vh; padding: 8px 58px 38px 12px; border-radius: 20px; }
+      .local-cli-tool-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .send-button { right: 18px; bottom: 10px; width: 36px; height: 36px; min-width: 36px; }
       .stop-button { right: 18px; bottom: 54px; width: 36px; height: 36px; min-width: 36px; }
       .stop-button svg { width: 15px; height: 15px; }
@@ -669,6 +671,12 @@ body { overflow-x: clip; }
       </div>
 
       <div class="settings-panel" id="panelLocalCliTools" role="tabpanel" hidden>
+        <div class="settings-check-grid local-cli-tool-checks" id="localCliToolChecks"></div>
+        <div class="settings-row">
+          <button class="settings-link-button" id="resetLocalCliToolChecks" type="button">恢复默认</button>
+          <button class="settings-link-button" id="selectAllLocalCliTools" type="button">全选</button>
+        </div>
+        <p class="settings-hint">至少选择 1 项</p>
         <p class="settings-hint">{local_cli_tools} 变量的当前值</p>
         <div class="settings-check-grid" id="localCliToolsList"></div>
       </div>
@@ -726,6 +734,7 @@ body { overflow-x: clip; }
       search_text: '搜索文本',
       replace_text: '替换文本'
     };
+    const LOCAL_CLI_TOOL_NAMES = ['netstat', 'curl', 'gpg', 'openssl', 'htpasswd', 'git', 'mvn', 'rsync', '7z', 'python3', 'pip3', 'java', 'node', 'make', 'cmake', 'gcc', 'g++', 'ffmpeg'];
     const SWITCH_MODE_HINTS = {
       switch: '当前模型报错后，切换到下一个模型继续；全部失败则结束。',
       retry_then_switch: '报错后等 5 秒用当前模型重试一次；仍失败且还有下一个模型时切换，否则结束。',
@@ -852,6 +861,9 @@ body { overflow-x: clip; }
     const resetToolChecksEl = $('resetToolChecks');
     const resetSwitchModeEl = $('resetSwitchMode');
     const resetModelChecksEl = $('resetModelChecks');
+    const localCliToolChecksEl = $('localCliToolChecks');
+    const resetLocalCliToolChecksEl = $('resetLocalCliToolChecks');
+    const selectAllLocalCliToolsEl = $('selectAllLocalCliTools');
     const localCliToolsListEl = $('localCliToolsList');
 
     copyEl.style.minWidth = copyEl.offsetWidth + 'px';
@@ -878,6 +890,7 @@ body { overflow-x: clip; }
     let sessionSettings = null;
     let defaultSystemPromptText = '';
     let settingsSaving = false;
+    let localCliToolsLoadSeq = 0;
 
     function updateControls() {
       sendEl.disabled = loadingModels || models.length === 0 || !inputEl.value.trim();
@@ -2231,6 +2244,29 @@ body { overflow-x: clip; }
       fitSettingsDialogHeight();
     }
 
+    function renderLocalCliToolChecks(selected) {
+      localCliToolChecksEl.textContent = '';
+      let enabled = selected;
+      if (!Array.isArray(enabled) || enabled.length === 0) {
+        enabled = LOCAL_CLI_TOOL_NAMES;
+      }
+      LOCAL_CLI_TOOL_NAMES.forEach(function (name) {
+        const label = document.createElement('label');
+        label.className = 'settings-check-item';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = name;
+        input.checked = enabled.indexOf(name) !== -1;
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'check-name';
+        nameSpan.textContent = name;
+        label.appendChild(input);
+        label.appendChild(nameSpan);
+        localCliToolChecksEl.appendChild(label);
+      });
+      fitSettingsDialogHeight();
+    }
+
     function updateModelCountHint() {
       const checkedCount = modelChecksEl.querySelectorAll('input:checked').length;
       modelCountHintEl.hidden = checkedCount > 0;
@@ -2286,6 +2322,10 @@ body { overflow-x: clip; }
       toolChecksEl.querySelectorAll('input:checked').forEach(function (input) {
         tools.push(input.value);
       });
+      const localCliTools = [];
+      localCliToolChecksEl.querySelectorAll('input:checked').forEach(function (input) {
+        localCliTools.push(input.value);
+      });
       const modelIds = [];
       modelChecksEl.querySelectorAll('input:checked').forEach(function (input) {
         modelIds.push(input.value);
@@ -2293,6 +2333,7 @@ body { overflow-x: clip; }
       return {
         system_prompt: systemPromptEl.value,
         tools: tools,
+        local_cli_tools: localCliTools,
         switch_mode: switchModeEl.value,
         models: modelIds
       };
@@ -2337,9 +2378,18 @@ body { overflow-x: clip; }
     }
 
     async function loadLocalCliTools() {
+      const seq = ++localCliToolsLoadSeq;
+      const selected = [];
+      localCliToolChecksEl.querySelectorAll('input:checked').forEach(function (input) {
+        selected.push(input.value);
+      });
+      const url = new URL(apiBase.href + '/v1/local-cli-tools');
+      if (selected.length > 0) {
+        url.searchParams.set('tools', selected.join(','));
+      }
       try {
-        const response = await fetchWithAuth(new URL(apiBase.href + '/v1/local-cli-tools'), { cache: 'no-store' });
-        if (!response.ok) return;
+        const response = await fetchWithAuth(url, { cache: 'no-store' });
+        if (!response.ok || seq !== localCliToolsLoadSeq) return;
         renderLocalCliTools(await response.json());
       } catch (error) {}
     }
@@ -2353,6 +2403,7 @@ body { overflow-x: clip; }
       switchModeEl.value = settings.switch_mode || 'switch';
       renderSwitchModeHint();
       renderToolChecks(settings.tools);
+      renderLocalCliToolChecks(settings.local_cli_tools);
       renderModelChecks(settings.models);
     }
 
@@ -2360,6 +2411,7 @@ body { overflow-x: clip; }
       applySettingsToForm({
         system_prompt: defaultSystemPromptText || '',
         tools: TOOL_NAMES.slice(),
+        local_cli_tools: LOCAL_CLI_TOOL_NAMES.slice(),
         switch_mode: 'switch',
         models: []
       });
@@ -2477,6 +2529,20 @@ body { overflow-x: clip; }
     });
     resetToolChecksEl.addEventListener('click', function () {
       renderToolChecks(TOOL_NAMES.slice());
+    });
+    resetLocalCliToolChecksEl.addEventListener('click', function () {
+      renderLocalCliToolChecks(LOCAL_CLI_TOOL_NAMES.slice());
+      loadLocalCliTools();
+    });
+    selectAllLocalCliToolsEl.addEventListener('click', function () {
+      localCliToolChecksEl.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = true; });
+      loadLocalCliTools();
+    });
+    localCliToolChecksEl.addEventListener('change', function (event) {
+      if (!localCliToolChecksEl.querySelector('input:checked')) {
+        event.target.checked = true;
+      }
+      loadLocalCliTools();
     });
     resetSwitchModeEl.addEventListener('click', function () {
       switchModeEl.value = 'switch';
