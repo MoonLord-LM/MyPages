@@ -21,6 +21,9 @@ const AGENT_ASK_USER_FILE = '/var/www/config/agent.ask-user.json';
 const AGENT_ASK_USER_WAIT_SECONDS = 300;
 const AGENT_ASK_USER_CLEANUP_SECONDS = 300;
 const AGENT_ASK_USER_POLL_SECONDS = 5;
+const AGENT_COMMON_TOOLS_FILE = '/var/www/config/common-tools.json';
+const AGENT_COMMON_TOOLS_TTL = 3600;
+const AGENT_COMMON_TOOLS_COMMANDS = ['netstat', 'curl', 'gpg', 'openssl', 'htpasswd', 'git', 'mvn', 'rsync', '7z', 'python3', 'java', 'make', 'cmake', 'gcc', 'g++'];
 const AGENT_PASSWORD_SALT = '4e6fd9e2475197875d130ff936c7238d';
 const AGENT_PASSWORD_HASH = '8e95609ae42199de00a552a577fe140fc12e970a6386887786f4f753d427693f';
 const AGENT_PASSWORD_ITERATIONS = 10000000;
@@ -188,6 +191,7 @@ function default_session_settings() {
         'tools' => ['run_command', 'ask_user', 'read_file', 'write_file', 'search_text', 'replace_text'],
         'switch_mode' => 'switch',
         'models' => [],
+        'common_tools' => false,
     ];
 }
 
@@ -216,6 +220,9 @@ function merge_session_settings($settings) {
         $merged['models'] = array_values(array_filter($settings['models'], function ($model) {
             return is_string($model) && $model !== '';
         }));
+    }
+    if (isset($settings['common_tools']) && is_bool($settings['common_tools'])) {
+        $merged['common_tools'] = $settings['common_tools'];
     }
     return $merged;
 }
@@ -1445,6 +1452,47 @@ function apply_prompt_variables($prompt, $workspace) {
     return $prompt;
 }
 
+// 探测常用命令的位置和版本，结果缓存 1 小时
+function detect_common_tools() {
+    $script = "for c in " . implode(' ', array_map('escapeshellarg', AGENT_COMMON_TOOLS_COMMANDS)) . "; do p=$(command -v \"$c\" 2>/dev/null) || continue; v=$(\"$c\" --version 2>/dev/null | head -n 1); printf '%s\\t%s\\t%s\\n' \"$c\" \"$p\" \"$v\"; done";
+    $result = tool_run_command(['command' => $script, 'timeout' => 15], AGENT_WORKSPACE);
+    $tools = [];
+    if (!is_array($result) || !isset($result['stdout']) || !is_string($result['stdout'])) {
+        return $tools;
+    }
+    foreach (explode("\n", $result['stdout']) as $line) {
+        $parts = explode("\t", $line, 3);
+        if (count($parts) === 3 && $parts[1] !== '') {
+            $tools[$parts[0]] = ['path' => $parts[1], 'version' => trim($parts[2])];
+        }
+    }
+    return $tools;
+}
+
+// 生成追加到系统提示词的常用命令清单
+function common_tools_prompt_text() {
+    $tools = file_cache_get(AGENT_COMMON_TOOLS_FILE, 'common_tools');
+    if (!is_array($tools)) {
+        $tools = detect_common_tools();
+        file_cache_set(AGENT_COMMON_TOOLS_FILE, 'common_tools', $tools, AGENT_COMMON_TOOLS_TTL);
+    }
+    $lines = [];
+    foreach ($tools as $name => $tool) {
+        if (!is_array($tool) || !isset($tool['path'])) {
+            continue;
+        }
+        $line = '- ' . $name . ': ' . $tool['path'];
+        if (isset($tool['version']) && $tool['version'] !== '') {
+            $line .= ', 版本 ' . $tool['version'];
+        }
+        $lines[] = $line;
+    }
+    if (count($lines) === 0) {
+        return '';
+    }
+    return "服务器可用常用命令:\n" . implode("\n", $lines);
+}
+
 function call_model($model, $payload) {
     if (!function_exists('curl_init')) {
         return ['ok' => false, 'status' => 500, 'data' => null, 'error' => 'curl unavailable'];
@@ -1861,6 +1909,9 @@ function agent_request($config) {
     $session_settings = get_session_settings();
     $messages = $request['messages'];
     $system_prompt = trim((string)$session_settings['system_prompt']);
+    if (!empty($session_settings['common_tools'])) {
+        $system_prompt .= "\n\n" . common_tools_prompt_text();
+    }
     if ($system_prompt !== '') {
         $system_prompt = apply_prompt_variables($system_prompt, $workspace);
         array_unshift($messages, ['role' => 'system', 'content' => $system_prompt]);
