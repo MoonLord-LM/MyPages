@@ -132,6 +132,8 @@
 3. 禁止修改当前工程的代码记录。例如禁止执行 Git Commit、Revert 等命令
 ```
 
+其中 `{date}`、`{system}`、`{workspace}`、`{local_cli_tools}` 为变量替换：`{local_cli_tools}` 在会话开启 local_cli_tools 时替换为服务器可用命令行工具清单（位置、版本），否则替换为空。
+
 #### 3.2 工具描述（发送给模型）
 
 | 工具 | 说明 | 参数 | 参数说明 |
